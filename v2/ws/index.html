@@ -16021,7 +16021,8 @@ function amMhExport(storeTable){
   const rows=storeTable?[['項目',...AM_BANDS.map(b=>b.label)],['人の比',...(m.ratio||AM_BANDS.map(()=>''))],['レジの人数',...(m.register||AM_BANDS.map(()=>''))]]:
     [['作業ID','作業名','タグ','場所','帯の回数','時刻','曜日・くり返し','目標分','人数','分','必須／追加'],
      ...amNxOrdered().map(w=>[w.id,w.name,amKindName(w.kind),amNxPlace(w),amSch(w).join('/'),amTimes(w).join('/'),
-       amIsRep(w)?JSON.stringify(amRepOf(w)):(w.days||[0,1,2,3,4,5,6]).map(i=>'日月火水木金土'[i]).join(''),amGoalOf(w)||'','','',''])];
+       amIsRep(w)?JSON.stringify(amRepOf(w)):(w.days||[0,1,2,3,4,5,6]).map(i=>'日月火水木金土'[i]).join(''),amGoalOf(w)||'',
+       w.mhN??'',w.mhMin??'',w.mhCls==='must'?'必須':w.mhCls==='add'?'追加':''])];
   const url=URL.createObjectURL(new Blob([amMhCsv(rows)],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a'); a.href=url; a.download=storeTable?'ws-mh-bands.csv':'ws-mh-works.csv'; a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -16042,10 +16043,14 @@ function amMhImportRows(rows){
     body.forEach(row=>{
       const id=(row[cols[0]]||'').trim(), raw=cols.slice(1).map(i=>row[i]===undefined?null:row[i].trim());
       const [n,min,type]=raw, mhN=amMhNum(n), mhMin=amMhNum(min), mhCls=({必須:'must',追加:'add',must:'must',add:'add'})[type];
-      if(!works.has(id)||seen.has(id)||raw.includes(null)||(n&&mhN===null)||(min&&mhMin===null)||(type&&mhCls!=='must'&&mhCls!=='add')){
+      if(!works.has(id)||seen.has(id)||raw.includes(null)||(n&&n!=='-'&&mhN===null)||(min&&min!=='-'&&mhMin===null)||(type&&type!=='-'&&mhCls!=='must'&&mhCls!=='add')){
         rejected.push(id||'（空欄）'); return;
       }
-      seen.add(id); edits.set(id,{mhN,mhMin,mhCls:mhCls||null});
+      const values={};
+      if(n) values.mhN=mhN;
+      if(min) values.mhMin=mhMin;
+      if(type) values.mhCls=mhCls||null;
+      seen.add(id); edits.set(id,values);
     });
     if(edits.size) backup.works=[...edits.keys()].map(id=>[id,amMhValues(works.get(id))]);
   } else if(head&&head[0]==='項目'&&AM_BANDS.every((b,i)=>head[i+1]===b.label)){
@@ -17616,11 +17621,20 @@ function amMhKey(w,s,re){
   return JSON.stringify([w.id,s,re||0]);
 }
 function amMhPlan(day,now){
-  const frame=typeof _am5392Forgot==='undefined'?null:_am5392Forgot;
-  const plans=frame&&(frame.mhPlans||(frame.mhPlans=new Map())), key=day+'|'+now;
-  if(plans&&plans.has(key)) return plans.get(key);
+  const m=state.amMh, entry=m&&m.days&&m.days[day];
+  if(!entry) return null;
+  const remote=amMhPlan.remote;
+  const remoteRuns=remote&&remote.state===state&&remote.runs===state.amRun?remote.remote:null;
+  // 配分に使う値を比べる。同じ入れ物に 記録を足した時も 作り直す。
+  const inputs=JSON.stringify([m.ratio,m.register,entry.mh,amWorks(),state.amTags,state.amNx,
+    state.wsOverdueSince,state.areaChecks,state.amRun,remoteRuns,amLogKeys().map(k=>[k,state[k]])]);
+  if(!amMhPlan.cache||amMhPlan.cache.state!==state||amMhPlan.cache.now!==now){
+    amMhPlan.cache={state,now,days:new Map()};
+  }
+  const plans=amMhPlan.cache.days, cached=plans.get(day);
+  if(cached&&cached.inputs===inputs) return cached.result;
   const bands=amMhSettings(day);
-  if(!bands) return null;
+  if(!bands){ plans.set(day,{inputs,result:null}); return null; }
   const dayMs=amLogDayMs(day), ctx=amOccCtx(dayMs,dayMs,now);
   ctx.mhRaw=true;
   const rows=amDayOcc(dayMs,ctx), rank=amTagRank(), order=new Map(amNxOrdered(ctx.works).map((w,i)=>[w.id,i]));
@@ -17632,9 +17646,8 @@ function amMhPlan(day,now){
       if(r&&r.nf&&r.miss&&!r.u&&!r.af&&!r.sa&&!log['x'+id.slice(1)]&&r.s&&Date.parse(r.at)<=now) runs.push({w:String(r.w),s:Date.parse(r.s)});
     });
   });
-  const remote=amMhPlan.remote;
-  if(remote&&remote.state===state&&remote.runs===state.amRun){
-    Object.entries(remote.remote||{}).forEach(([k,r])=>{
+  if(remoteRuns){
+    Object.entries(remoteRuns).forEach(([k,r])=>{
       if(!Object.prototype.hasOwnProperty.call(state.amRun||{},k)&&amRunOk(r)&&!r.sa&&now<amNext3am(Date.parse(r.s))) runs.push({w:String(r.w),s:Date.parse(r.s)});
     });
   }
@@ -17688,7 +17701,7 @@ function amMhPlan(day,now){
     } else skipped.add(amMhKey(o.w,o.s,o.re));
   });
   const result={bands,daily,missing:missing.size,skipped};
-  if(plans) plans.set(key,result);
+  plans.set(day,{inputs,result});
   return result;
 }
 function amMhSkipped(w,slot,now,plans){

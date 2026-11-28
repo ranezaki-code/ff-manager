@@ -251,3 +251,64 @@ test('日の MH 保存直前に、別端末で始めた回を読み直す',async
     assert.equal(c.state.amRun.other,undefined);
   }finally{for(const store of stores) clearTimeout(store.flushT);}
 });
+
+test('登録表①の書き出しと再取り込みで工数が変わらない',()=>{
+  const c=setup(source,[job('A',30,'add',1,{mhN:0}),job('B',15,'must',1,{mhN:2}),
+    {id:'C',name:'工数なし',kind:'a',sch7:[0,1,0,0,0,0,0]}]);
+  let csv='';
+  Object.assign(c,{
+    isAdmin:true,amNxPlace:()=>'',setTimeout:()=>{},
+    Blob:class{constructor(parts){csv=parts.join('');}},
+    URL:{createObjectURL:()=>'',revokeObjectURL:()=>{}},
+    document:{createElement:()=>({click(){}})}
+  });
+  run(c,fn('amMhExport',source)+'\namMhExport(false)');
+  c.csv=csv;
+  const before=JSON.stringify(c.state.amWorks);
+  const rows=run(c,'amMhCsvRead(csv)');
+  assert.deepEqual(Array.from(rows.slice(1),r=>Array.from(r.slice(-3))),[['0','30','追加'],['2','15','必須'],['','','']]);
+  const result=run(c,'amMhImportRows(amMhCsvRead(csv))');
+  assert.equal(result.count,3);
+  assert.equal(result.rejected.length,0);
+  assert.equal(JSON.stringify(c.state.amWorks),before);
+});
+
+test('登録表①の空欄は工数を残し、半角ハイフンはその欄だけ消す',()=>{
+  const c=setup(source,[job('A',30),job('B',15,'must'),job('C',20)]);
+  const result=run(c,'amMhImportRows([["作業ID","人数","分","必須／追加"],["A","","-"," "],["B","-","","-"],["C","","",""]])');
+  assert.equal(result.count,3);
+  assert.equal(result.rejected.length,0);
+  assert.deepEqual(c.state.amWorks.map(w=>[w.mhN,w.mhMin,w.mhCls]),[[1,undefined,'add'],[undefined,15,undefined],[1,20,'add']]);
+  assert.equal(c.state.amMh.backup.works[0][1].mhMin,30);
+});
+
+test('同じ日と状態の配分を使い回し、作業・MH・記録・開始の変更で作り直す',()=>{
+  const c=setup(source,[job('A',20),job('B',20)]);
+  setMh(c,0);
+  run(c,'let builds=0; const settings=amMhSettings; amMhSettings=d=>{ builds++; return settings(d); };');
+  statuses(c);
+  assert.equal(run(c,'builds'),1);
+  const initial=plan(c);
+  assert.strictEqual(plan(c),initial);
+  assert.deepEqual(Array.from(initial.skipped).map(k=>JSON.parse(k)[0]),['A','B']);
+  c.state.amWorks[0].mhMin=0;
+  const works=plan(c);
+  assert.notStrictEqual(works,initial);
+  assert.equal(works.skipped.size,1);
+  c.state.amMh.days[day].mh=1000;
+  const mh=plan(c);
+  assert.equal(mh.skipped.size,0);
+  c.state[key]={};
+  const empty=plan(c);
+  c.state[key].done={w:'B',at:iso(at(6,59))};
+  const record=plan(c);
+  assert.notStrictEqual(record,empty);
+  assert.equal(record.bands[1].used,20);
+  delete c.state[key].done;
+  c.state.amRun.active={w:'B',s:iso(at(6,59))};
+  const active=plan(c);
+  assert.notStrictEqual(active,record);
+  assert.equal(active.bands[1].used,20);
+  assert.strictEqual(plan(c),active);
+  assert.equal(run(c,'builds'),6);
+});
