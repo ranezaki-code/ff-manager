@@ -5245,7 +5245,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.41.0'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.42.0'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -12215,15 +12215,19 @@ function amStatus(w, now){
   const last=amLast(w.id), lt=last?new Date(last.at).getTime():-Infinity, min=last?Math.max(0,Math.floor((now-lt)/60000)):null;
   const sl=amSlots(w,now), R={last, min, lv:0};
   if(!sl.length) return Object.assign(R,{st:'none',rank:-1});
+  const plans=typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'?new Map():null;
+  const skipped=plans?sl.map(x=>amMhSkipped(w,x,now,plans)):null;
+  const hidden=skipped&&sl.some((x,i)=>skipped[i]&&x.s<=now&&amLogDay(x.s)===amLogDay(now));
   let ci=-1, pi=-1;
-  for(let i=0;i<sl.length;i++){ if(sl[i].e<=now) pi=i; if(sl[i].s<=now&&now<sl[i].e) ci=i; }
+  for(let i=0;i<sl.length;i++){ if(skipped&&skipped[i]) continue; if(sl[i].e<=now&&(!hidden||amLogDay(sl[i].s)===amLogDay(now))) pi=i; if(sl[i].s<=now&&now<sl[i].e) ci=i; }
   const winStart=i=>i>0?sl[i-1].e:-Infinity;
-  R.next=sl.find(x=>x.s>now)||null; R.cur=ci>=0?sl[ci]:null;
+  R.next=sl.find((x,i)=>x.s>now&&(!skipped||!skipped[i]))||null; R.cur=ci>=0?sl[ci]:null;
   if(ci>=0&&lt>=winStart(ci)) return Object.assign(R,{st:'done',rank:0});
-  let missed=0; for(let i=pi;i>=0;i--){ if(winStart(i)>lt) missed++; else break; if(missed>=3)break; }
+  let missed=0; for(let i=pi;i>=0;i--){ if(hidden&&amLogDay(sl[i].s)!==amLogDay(now)) break; if(skipped&&skipped[i]) continue; if(winStart(i)>lt) missed++; else break; if(missed>=3)break; }
   if(!last) missed=Math.min(missed,1);                      // まだ一度も記録が無い作業は 🔥 1つから
   if(missed>0) return Object.assign(R,{st:'fire',lv:missed,rank:2+missed,deadline:sl[pi].e});
   if(ci>=0){ const f=(now-sl[ci].s)/(sl[ci].e-sl[ci].s); return Object.assign(R, f>=0.5?{st:'soon',rank:2}:{st:'todo',rank:1}); }
+  if(hidden&&(!isFinite(lt)||amLogDay(lt)!==amLogDay(now))) return Object.assign(R,{st:'none',rank:-1,mhSkipped:true});
   return Object.assign(R,{st:'done',rank:0});
 }
 /* 5.23：売場の 時刻の作業の 状態。amOffStatus（時刻の前＝todo＋lock／時刻−lead〜締切＝soon／締切の後＝fire（次の回が 押せるか 3:00 で 外れる）／done／none）を、
@@ -12231,6 +12235,7 @@ function amStatus(w, now){
 function amFloorTmStatus(w, now){
   const o=amOffStatus(w,now), last=amLast(w.id), lt=last?new Date(last.at).getTime():-Infinity, min=last?Math.max(0,Math.floor((now-lt)/60000)):null;
   const R={last, min, lv:0, st:o.st, rank:{fire:3,soon:2,todo:1,done:0,none:-1}[o.st], tm:true, lock:!!o.lock, slot:o.slot||null, cur:o.slot?{s:o.slot.s,e:o.slot.e}:null, next:o.next?{s:o.next.s,e:o.next.e}:null};
+  if(o.mhSkipped) R.mhSkipped=true;
   if(o.st==='fire'){ R.lv=1; R.deadline=o.deadline; }
   else if(o.st==='soon') R.deadline=o.deadline;
   return R;
@@ -12364,7 +12369,7 @@ function renderMapView(){ if(AM_HO_LIST){ amHoMount(); amHoRender(); }
   const list=inP.slice().sort((a,b)=>amCmp(a,b,sts,num));
   const nx=amNextUp(list.filter(a=>!rnw[a.id]),sts), top=nx.top||nx.idle;   // つぎにやる作業＝列のいちばん上（決まりは今までの「つぎはこれ」のまま）
   /* ---- 右：作業の列（1本）。いま やる物（おくれ → そろそろ → これから）を上から。数字は 上から 1・2・3。済・予定なしは、いちばん下に たたむ ---- */
-  const rows=list.filter(a=>AM_GROUP[sts[a.id].st]>0&&!rnw[a.id]), dn=list.filter(a=>sts[a.id].st==='done'&&!rnw[a.id]), nn=list.filter(a=>sts[a.id].st==='none'&&!rnw[a.id]), runL=list.filter(a=>rnw[a.id]);
+  const rows=list.filter(a=>AM_GROUP[sts[a.id].st]>0&&!rnw[a.id]), dn=list.filter(a=>sts[a.id].st==='done'&&!rnw[a.id]), nn=list.filter(a=>sts[a.id].st==='none'&&!sts[a.id].mhSkipped&&!rnw[a.id]), runL=list.filter(a=>rnw[a.id]);
   _amfNo={}; rows.forEach((a,i)=>{ _amfNo[a.id]=i+1; }); _amfAt=now;
   const afUp=amAfterList(now).filter(o=>o.up&&o.k!=='done');   // 5.10：元の作業に場所がある「あとの作業」（上の列の いちばん上）。無い時は 何も足さない
   const nFireUp=rows.filter(a=>sts[a.id].st==='fire').length+afUp.filter(o=>o.k==='fire').length, split=amOffWorks().length>0, oc=split?amOffColData(now):null, nFire=nFireUp+(oc?oc.nF:0), vis=rows.filter(a=>sts[a.id].st!=='todo'), shown=vis.concat(runL,_amDoneOpen?dn.concat(nn):[]);
@@ -12383,6 +12388,7 @@ function renderMapView(){ if(AM_HO_LIST){ amHoMount(); amHoRender(); }
   if(kcv) col=amKcColHtml(now);
   if(map||amKcOn()) col=`<div class="amf-seg" role="group" aria-label="列と地図に出す持ち場">${(map?[['all','すべて'],['blue',`${AM_ZONE.blue.ico} 周辺`],['red',`${AM_ZONE.red.ico} 外`]]:[]).map(([k,l])=>`<button type="button" class="${(!kcv&&_amPatrol===k)?'on':''}" aria-pressed="${!kcv&&_amPatrol===k}" onclick="amSetPatrol('${k}')">${l}</button>`).join('')}${amKcOn()?`<button type="button" class="kc${kcv?' on':''}" aria-pressed="${kcv}" onclick="amKcToggle()">🍳 厨房</button>`:''}</div>`+col;
   if(split&&!kcv) col=amFSplitHtml(col,nFireUp,rows.filter(a=>sts[a.id].st==='soon').length+afUp.filter(o=>o.k==='soon').length,oc);   // 5.9：上＝今までの列／下＝売場以外
+  if(state.amMh) col=amMhSummary(now)+col;
   /* ---- 左：地図。マスの色（おくれ＝赤・そろそろ＝黄）は今までどおり。番号の丸と 小さい🔥 は出さない。マスを押すと、今までどおり開く ---- */
   let mapH='';
   if(map){
@@ -13877,7 +13883,7 @@ function am5391Slots(w,now,rs){
 function am5391Rounds(w,now,observed=now,dayOnly=''){
  if(!am5391Enabled()||!amIsTimed(w)||amIsRep(w))return [];
  const since=Math.max(amWorkSince(w),am5391Since(observed)),timeSince=am5391TimeSince(w);
- const rounds=new Map();
+ const rounds=new Map(), plans=new Map();
  const rs=amOffRecsOf(w,now).concat((_amChecksRead()[w.id]||[]).map(r=>({t:new Date(r.at).getTime(),by:r.by,wsScheduled:r.wsScheduled}))),slots=am5391Slots(w,now,rs).filter(x=>!x.re);
  const days=slots.map(x=>amLogDay(x.s));
  slots.forEach((x,i)=>{const day=days[i];if(dayOnly&&day!==dayOnly)return;if(!rounds.has(day))rounds.set(day,[]);rounds.get(day).push(x.s);});
@@ -13885,7 +13891,7 @@ function am5391Rounds(w,now,observed=now,dayOnly=''){
   if(dayOnly&&days[i]!==dayOnly)return null;
   const nx=slots[i+1],end=am5391Cut(w,x,nx),recEnd=am5391Keep(w)?Infinity:nx?nx.o:Infinity,done=rs.some(r=>r.wsScheduled!=null?r.wsScheduled===x.s:(r.t>=x.o&&r.t<recEnd)||(r.s&&new Date(r.s).getTime()>=x.o&&new Date(r.s).getTime()<recEnd)),day=days[i];
   return {w:w.id,name:w.name||'',s:x.s,e:x.e,o:x.o,end,day,round:rounds.get(day).filter(t=>t<=x.s).length,done,eligible:x.e>since&&x.s>=timeSince};
- }).filter(Boolean);
+ }).filter(Boolean).filter(x=>typeof state==='undefined'||!state.amMh||w.mhCls!=='add'||!amMhSkipped(w,x,observed,plans));
 }
 function am5391Missed(day,now){
  const rows=new Map(),key=AM_LOG_PRE+day;
@@ -13902,7 +13908,7 @@ function am5391Missed(day,now){
 function am5393Plan(now){
  const D=86400000,today=amLogDay(now),works=amWorks();
  const previous=am5393Plan.memo,buckets=new Map(),dirty=new Set();
- const config=JSON.stringify([works,works.map(amWorkSince),state.amTags,am5391Since(now),Object.keys(state).filter(k=>k.indexOf('wsTimeChange_')===0).map(k=>[k,state[k]])]);
+ const config=JSON.stringify([works,works.map(amWorkSince),state.amTags,am5391Since(now),state.amMh&&state.amMh.days,Object.keys(state).filter(k=>k.indexOf('wsTimeChange_')===0).map(k=>[k,state[k]])]);
  const copy=v=>v&&typeof v==='object'?JSON.parse(JSON.stringify(v)):v;
  const record=(r,day)=>{
   // 締めの判定に使う欄だけを覚える。名前・人数・点数などの複製は要らない。
@@ -13933,7 +13939,7 @@ function am5393Plan(now){
  }
  for(let i=0;i<AM_LOG_DAYS;i++){
   const day=amLogDay(now-i*D),entry=!reset&&previous.entries.get(day);
-  if(!entry){days.add(day);continue;}
+  if(!entry||(state.amMh&&state.amMh.days&&state.amMh.days[day])){days.add(day);continue;}
   entries.set(day,entry);
   if(now>=entry.next||(previous.today!==today&&(day===previous.today||day===today))||changed.some(v=>{
    if(v.day===day)return true;
@@ -13994,7 +14000,7 @@ function am5391Settle(now){
  }finally{if(rounds)am5391Rounds=rounds;if(read)amLogRange=read;if(slots)amOffSlots=slots;if(dayRead)amLogDay=dayRead;if(typeof _am5392Forgot!=='undefined')_am5392Forgot=forgot;}
 }
 function am5391Html(day,now){
- const rows=am5391Missed(day,now);if(!rows.length)return '';
+ const rows=typeof amMhMissRows==='function'?amMhMissRows(am5391Missed(day,now),now):am5391Missed(day,now);if(!rows.length)return '';
  return '<details class="ws5391-missed"><summary>間に合わなかった '+rows.length+'件</summary><small>見るだけ'+amTr2('Missed rounds: view only','छुटेका पालाहरू: हेर्न मात्र')+'</small>'+rows.map(r=>'<div>'+escapeHtml(r.name||r.w)+'・'+r.round+'回目・'+amHM(Date.parse(r.scheduled))+'<small>下げた時刻 '+amHM(Date.parse(r.hiddenAt))+'</small></div>').join('')+'</details>';
 }
 function am5391Admin(now){
@@ -14883,7 +14889,7 @@ function amNxRenderBody(view){
   else {
     if(ph&&M) h+=`<div class="nxa-prun" style="left:${M.x+M.w+8}px;top:${M.y}px;width:${W-2*g-M.w-8}px;height:${M.h}px">${runsH||ban}</div>`;
     const vngH=amNxVngHtml(vng,now), stkIn=(ph&&M)?vngH+trbH:((act.length||lgA.length||trbH)?vngH+secRun+trbH+runRows:vngH);   // 5.28：範囲の 外の 赤い 札を 帯の 上に   // 5.27（店長「取り掛かり中は下にスクロールしても表示させてたい」）：困った の 帯と 取りかかり中は 列の 上に 貼り付く（.nxa-stk）
-    let col=(!kcv?amNxTabsHtml(cq):'')+hoH+(stkIn?`<div class="nxa-stk" id="nxa-stk">${stkIn}</div>`:'')+((ph&&M)?'':ban);   // 種類の 小さい 札は 列の いちばん 上
+    let col=(state.amMh?amMhSummary(now):'')+(!kcv?amNxTabsHtml(cq):'')+hoH+(stkIn?`<div class="nxa-stk" id="nxa-stk">${stkIn}</div>`:'')+((ph&&M)?'':ban);   // 種類の 小さい 札は 列の いちばん 上
     if(ph&&M&&runsH) col+=ban;
     if(kcv) col+=amKcNxColHtml(q,now,ph,sel,x=>amNxOpenHtml(x,q,here,hold,now));   // 5.29：厨房スケジュール（時刻の 順）
     const shown=amNxShown(cq,now), nums=amNxRowNums(shown);
@@ -15913,6 +15919,176 @@ function amNxGvOfOcc(o){
 }
 function amNxGvTag(o,names){ const g=amNxGvOfOcc(o); if(!g) return ''; const d=amNxGvDef(String(g.y||'')); return `<span class="aw-tg gv">🏳 諦めた：${escapeHtml(d.t)}・${amHM(new Date(g.t).getTime())}${g.by?'・'+escapeHtml(g.by):''}${g.b?'・一括':''}</span> `; }
 /* 🧰 の 設定（管理者）：新しい画面の オン／オフ・交代の 時刻 */
+
+function amMhNumberInput(id,value,label){
+  return '<label class="amw-f"><span>'+label+'</span><input type="number" min="0" step="any" id="'+id+'" value="'+(amMhNum(value)??'')+'"></label>';
+}
+function amMhWorkFields(w){
+  w=w||{};
+  return '<div class="amw-lbl">MH の 工数 '+amTr2('Workload','कार्यभार')+'</div>'+
+    amMhNumberInput('amw-mhn',w.mhN,'1回の 人数')+amMhNumberInput('amw-mhmin',w.mhMin,'1回の 分')+
+    '<label class="amw-f"><span>必須／追加</span><select id="amw-mhcls"><option value="">未登録</option>'+
+    ['must','add'].map((k,i)=>'<option value="'+k+'"'+(w.mhCls===k?' selected':'')+'>'+['必須','追加'][i]+'</option>').join('')+'</select></label>';
+}
+function amMhSummary(now){
+  if(!state.amMh||!state.amMh.days) return '';
+  const day=amLogDay(now), entry=state.amMh.days[day];
+  if(!entry) return '';
+  const p=amMhPlan(day,now);
+  if(!p) return '';
+  const short=b=>b.short?'・'+Math.ceil(b.short)+'分 足りない':'';
+  return '<div class="amw-note" id="am-mh-summary">MH '+amMhNum(entry.mh)+'人時'+short(p.daily)+
+    (p.missing?'・工数が無い必須 '+p.missing+'件':'')+
+    '<div style="display:flex;flex-wrap:wrap;gap:2px 12px">'+p.bands.map((b,i)=>'<span>'+AM_BANDS[i].label+' '+b.level+short(b)+'</span>').join('')+'</div></div>';
+}
+function amMhOpen(){
+  if(!isAdmin) return;
+  const now=Date.now(), day=amLogDay(now), m=state.amMh||{}, entry=(m.days||{})[day];
+  _amSheet('<div class="nx-sh"><button class="am-x" onclick="amNxCfgOpen()" aria-label="閉じる">×</button>'+
+    '<div class="am-title">MH の 設定</div>'+amMhNumberInput('am-mh-day',entry&&entry.mh,day+' の MH（人時）')+
+    '<div class="amw-note">空欄で 今日の MH を 外す</div>'+amMhSummary(now)+
+    '<div class="amw-lbl">帯ごとの 人の比・レジの人数</div>'+
+    AM_BANDS.map((b,i)=>'<div style="display:flex;flex-wrap:wrap;gap:8px">'+
+      amMhNumberInput('am-mh-r'+i,(m.ratio||[])[i],b.label+' の 人の比')+
+      amMhNumberInput('am-mh-c'+i,(m.register||[])[i],b.label+' の レジ人数')+'</div>').join('')+
+    '<div class="nx-sh-f"><button type="button" class="btn-primary" data-day="'+day+'" onclick="amMhSave(this)">保存</button></div>'+
+    '<div class="amw-lbl">登録表 CSV</div>'+
+    '<button type="button" class="btn-secondary" onclick="amMhExport(false)">① 作業の 工数</button> '+
+    '<button type="button" class="btn-secondary" onclick="amMhExport(true)">②③ 人の比・レジの人数</button>'+
+    '<label class="amw-f"><span>CSV を 取り込む</span><input type="file" accept=".csv,text/csv" onchange="amMhImport(this)"></label>'+
+    (m.backup?'<button type="button" class="btn-secondary" onclick="amMhRestore()">取り込み前に 戻す</button>':'')+
+    '<div class="amw-note" id="am-mh-result" role="status"></div></div>','wide','mh');
+}
+function amMhPrune(days,now){
+  const cutoff=amLogDay(now-AM_LOG_DAYS*86400000);
+  Object.keys(days).sort().reverse().slice(AM_LOG_DAYS).forEach(d=>{ if(d<cutoff) delete days[d]; });
+}
+async function amMhSave(button){
+  if(!isAdmin||button.disabled) return;
+  const day=button.dataset.day, now=Date.now();
+  if(day!==amLogDay(now)){ amMhOpen(); return; }
+  const inputs=['am-mh-day',...AM_BANDS.map((_,i)=>'am-mh-r'+i),...AM_BANDS.map((_,i)=>'am-mh-c'+i)].map(id=>document.getElementById(id));
+  if(inputs.some(e=>!e.validity.valid||(e.value!==''&&amMhNum(e.value)===null))){ alert('0 以上の 数を 入れてください'); return; }
+  const values=inputs.map(e=>amMhNum(e.value)), mh=values[0], n=AM_BANDS.length;
+  button.disabled=true;
+  try{
+    const v=window.__v2;
+    if(v){
+      const st=v.store, id=st.id('r',v.coll.name,'s:amRun');
+      await st.settle();
+      const remote=await st.be.txn([id],docs=>docs[id]&&!docs[id].del?JSON.parse(docs[id].d):{});
+      amMhPlan.remote={state,runs:state.amRun,remote};
+    }
+    if(!button.isConnected||day!==amLogDay(Date.now())||!isAdmin||v!==window.__v2) return;
+    const old=state.amMh||{}, days={...old.days};
+    const ratio=values.slice(1,1+n), register=values.slice(1+n);
+    if(mh===null) delete days[day]; else days[day]={mh};
+    amMhPrune(days,now);
+    if(!state.amMh&&mh===null&&ratio.concat(register).every(x=>x===null)) return;
+    state.amMh={...old,ratio,register,days};
+    const p=amMhPlan(day,now);
+    if(p) days[day].plan={skipped:[...p.skipped]};
+    amSave(); renderMapView(); amMhOpen(); amSnack('MH を 保存しました',false);
+  }catch(_){ amSnack('同期を 確かめられませんでした',false); }
+  finally{ button.disabled=false; }
+}
+function amMhCsv(rows){
+  return '\uFEFF'+rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')+'\r\n';
+}
+function amMhCsvRead(source){
+  const rows=[]; let row=[], value='', open=false, closed=false;
+  const end=()=>{row.push(value);value='';closed=false;};
+  const s=source.replace(/^\uFEFF/,'');
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(open){
+      if(c==='"'&&s[i+1]==='"'){ value+='"'; i++; }
+      else if(c==='"'){ open=false; closed=true; }
+      else value+=c;
+    } else if(c===',') end();
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&s[i+1]==='\n') i++; end(); rows.push(row); row=[]; }
+    else if(c==='"'&&!value&&!closed) open=true;
+    else if(closed||c==='"') throw Error('CSV の 引用符を 確かめてください');
+    else value+=c;
+  }
+  if(open) throw Error('CSV の 引用符を 確かめてください');
+  if(row.length||value||closed){ end(); rows.push(row); }
+  return rows.filter(r=>r.some(v=>v!==''));
+}
+function amMhExport(storeTable){
+  if(!isAdmin) return;
+  const m=state.amMh||{};
+  const rows=storeTable?[['項目',...AM_BANDS.map(b=>b.label)],['人の比',...(m.ratio||AM_BANDS.map(()=>''))],['レジの人数',...(m.register||AM_BANDS.map(()=>''))]]:
+    [['作業ID','作業名','タグ','場所','帯の回数','時刻','曜日・くり返し','目標分','人数','分','必須／追加'],
+     ...amNxOrdered().map(w=>[w.id,w.name,amKindName(w.kind),amNxPlace(w),amSch(w).join('/'),amTimes(w).join('/'),
+       amIsRep(w)?JSON.stringify(amRepOf(w)):(w.days||[0,1,2,3,4,5,6]).map(i=>'日月火水木金土'[i]).join(''),amGoalOf(w)||'','','',''])];
+  const url=URL.createObjectURL(new Blob([amMhCsv(rows)],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a'); a.href=url; a.download=storeTable?'ws-mh-bands.csv':'ws-mh-works.csv'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function amMhValues(w){
+  return {mhN:w.mhN??null,mhMin:w.mhMin??null,mhCls:w.mhCls??null};
+}
+function amMhPutWork(w,values){
+  Object.keys(values).forEach(k=>{ if(values[k]===null) delete w[k]; else w[k]=values[k]; });
+}
+function amMhImportRows(rows){
+  const [head,...body]=rows, fields=['作業ID','人数','分','必須／追加'];
+  const cols=fields.map(k=>head?head.indexOf(k):-1);
+  const edits=new Map(), rejected=[], seen=new Set(), storeEdit={};
+  const m=state.amMh||{}, backup={};
+  if(cols.every(i=>i>=0)){
+    const works=new Map(amWorks().map(w=>[String(w.id),w]));
+    body.forEach(row=>{
+      const id=(row[cols[0]]||'').trim(), raw=cols.slice(1).map(i=>row[i]===undefined?null:row[i].trim());
+      const [n,min,type]=raw, mhN=amMhNum(n), mhMin=amMhNum(min), mhCls=({必須:'must',追加:'add',must:'must',add:'add'})[type];
+      if(!works.has(id)||seen.has(id)||raw.includes(null)||(n&&mhN===null)||(min&&mhMin===null)||(type&&mhCls!=='must'&&mhCls!=='add')){
+        rejected.push(id||'（空欄）'); return;
+      }
+      seen.add(id); edits.set(id,{mhN,mhMin,mhCls:mhCls||null});
+    });
+    if(edits.size) backup.works=[...edits.keys()].map(id=>[id,amMhValues(works.get(id))]);
+  } else if(head&&head[0]==='項目'&&AM_BANDS.every((b,i)=>head[i+1]===b.label)){
+    body.forEach(([label,...raw])=>{
+      const k=label==='人の比'?'ratio':label==='レジの人数'?'register':'';
+      const values=raw.map(amMhNum);
+      if(!k||seen.has(k)||values.length!==AM_BANDS.length||values.includes(null)){ rejected.push(label||'（空欄）'); return; }
+      seen.add(k); storeEdit[k]=values; backup[k]=m[k]||null;
+    });
+  } else throw Error('登録表の 見出しを 確かめてください');
+  const count=edits.size+Object.keys(storeEdit).length;
+  if(count){
+    if(edits.size) amWorksEdit().forEach(w=>{ if(edits.has(String(w.id))) amMhPutWork(w,edits.get(String(w.id))); });
+    state.amMh={...m,...storeEdit,backup};
+    amSave(); renderMapView();
+  }
+  return {count,rejected};
+}
+async function amMhImport(input){
+  if(!isAdmin||!input.files.length) return;
+  const file=input.files[0]; input.disabled=true;
+  try{
+    const csv=await file.text();
+    if(!input.isConnected||!isAdmin) return;
+    const {count,rejected}=amMhImportRows(amMhCsvRead(csv));
+    amMhOpen();
+    document.getElementById('am-mh-result').textContent='取り込み '+count+'件・取り込めない '+rejected.length+'件'+(rejected.length?'（'+rejected.join('、')+'）':'');
+  }catch(e){
+    const r=document.getElementById('am-mh-result'); if(r) r.textContent=e.message;
+  }finally{ input.disabled=false; input.value=''; }
+}
+function amMhRestore(){
+  if(!isAdmin||!state.amMh||!state.amMh.backup||!confirm('取り込み前の 値に 戻しますか？')) return;
+  const m=state.amMh, b=m.backup;
+  if(b.works){
+    const edits=new Map(b.works);
+    amWorksEdit().forEach(w=>{ if(edits.has(String(w.id))) amMhPutWork(w,edits.get(String(w.id))); });
+  }
+  ['ratio','register'].forEach(k=>{ if(k in b){ if(b[k]===null) delete m[k]; else m[k]=b[k]; } });
+  delete m.backup;
+  amSave(); renderMapView(); amMhOpen();
+}
+
 function amNxCfgOpen(){
   if(!isAdmin) return; _amfHold=amFT()+AM_HOLD_MS; const on=amNxOn(), sh=amNxShifts();
   _amSheet(`<div class="nx-sh"><button class="am-x" onclick="amOpenWorks()" aria-label="閉じる">×</button><div class="am-title">🆕 新しい 画面（次は これ） <small id="nx-version">v${APP_VERSION}</small></div>
@@ -15927,6 +16103,7 @@ function amNxCfgOpen(){
     <label class="rg-f nx-cfg-f"><span>⏳ 忙しい 時間（くじの 質問を 出さない・数えない。「12:00-13:00」を「,」で 区切る）</span><input type="text" id="nx-cfg-bz" value="${escapeHtml(amNxBz().map(b=>b.t).join(', '))}" placeholder="例：12:00-13:00, 18:00-19:00" autocomplete="off"></label>
     <label class="rg-f nx-cfg-f"><span>👀 リーダーの ぬき打ち（1日に 何件。3:00 に くじで えらび、管理者の 帯「見てきて」に 出る）</span><select id="nx-cfg-lc">${[0,1,2,3].map(n=>`<option value="${n}"${amNxLc()===n?' selected':''}>${n?n+'件':'なし'}</option>`).join('')}</select></label>
     <div class="amw-note">くじの 質問は 📝 作業の 登録の「くわしく」で 作業ごとに 決めます（2〜3個。毎回か ${AM_QZ_N}回に 1回か）。忙しい 時間の 回は 数えないので、まとめて 押しても すり抜けません。</div>
+    <button type="button" class="btn-secondary" onclick="amMhOpen()">MH の 設定・登録表</button>
     <div class="nx-sh-f"><button type="button" class="btn-primary" onclick="amNxCfgSave()">保存</button><button type="button" class="btn-secondary" onclick="amOpenWorks()">もどる</button></div></div>`,'wide','nxcfg');
 }
 /* 5.30：忙しい 時間を 読む：「12:00-13:00, 18:00-19:00」→ ['12:00-13:00','18:00-19:00']。読めない 物が あれば null */
@@ -16570,6 +16747,7 @@ function amEditWork(id, preset, copyOf, tplKey){
         <div class="amw-lbl amw-l2" id="amw-days-l">行う曜日</div>
         <div class="amw-days" id="amw-days">${'日月火水木金土'.split('').map((d,i)=>`<label><input type="checkbox" class="amw-day" value="${i}"${days.includes(i)?' checked':''} onchange="amFormSync()"><span>${d}</span></label>`).join('')}</div>
         ${amGoalBoxHtml(w)}
+        ${amMhWorkFields(w)}
         ${amCtrBoxHtml(w)}
         ${real?`<button type="button" class="nx-sub" data-w="${escapeHtml(real.id)}" onclick="am539Settings(this.dataset.w)">🔒 権限と 習得の 設定</button>`:''}
         <div class="rg-sum" id="amw-sum" role="status" aria-live="polite"></div></section>
@@ -16658,6 +16836,14 @@ function amSaveWork(id){
   const fo=amFormOffRead(id?(base||amWork(id)):null); if(fo.err){ alert(fo.err); return; }
   const sb=fo.timed?(fo.off?null:amTimeBands(fo.set.times)):AM_BANDS.map((b,i)=>+g('amw-sch-'+i).value||0);   // 5.10：7つの回数。古い版の端末が読む sch（まとめた数）も 一緒に書く。5.23：売場の 時刻の作業は 時刻が 入る 帯に 1回ずつ（古い版の 端末が 時間帯の 作業として 地図に 出す 分）
   const rec={name, icon:(g('amw-icon').value||'').trim(), kind:g('amw-kind').value, zone:g('amw-zone').value, sub:(g('amw-sub').value||'').trim(), sch:sb?amSchFold(sb):[0,0,0,0], days:(days.length===7||!days.length)?null:days, items};   // 時刻で決める作業は、時間帯ごとの回数を 0 にする（古い版の端末では「予定なし」に見える）
+  const mhFields=['amw-mhn','amw-mhmin','amw-mhcls'].map(g);
+  if(mhFields.every(Boolean)){
+    const [n,min,cls]=mhFields;
+    if([n,min].some(e=>!e.validity.valid||(e.value!==''&&amMhNum(e.value)===null))){ alert('工数は 0 以上の 数を 入れてください'); return; }
+    const mh={mhN:amMhNum(n.value),mhMin:amMhNum(min.value),mhCls:cls.value||null};
+    amMhPutWork(rec,mh);
+    fo.mh=mh;
+  }
   Object.assign(rec,fo.set);
   if(sb) rec.sch7=sb;
   const none=amFormNone();   // 5.13 C：回数も時刻も無い＝どこにも 出ない
@@ -16682,7 +16868,7 @@ function amSaveWork(id){
    比べ方：空の字・無し・null は 同じ／回数は 7つの値で（古い欄 sch だけの作業を 開いただけでは sch7 を 書かない）／押せる時間・締切は 決めていない時の値と 同じなら 同じ／確認項目は 先頭の2つ（確認する事・NG時）だけを 比べる。
    消す欄（fo.del）は、窓を開いた時に あった物だけ。base が 無い時は 今までどおり 全部の欄を 書く（nWrote≥1） */
 function amApplyPatch(w,rec,sb,fo,base){
-  if(!base){ if('times' in fo.set)am5391TimeChange(w,fo.set.times); const ol=w.lead; Object.assign(w,rec); if(!sb) delete w.sch7; fo.del.forEach(k=>{ delete w[k]; }); if(('ld0' in w)&&('lead' in fo.set)&&+fo.set.lead!==+ol) delete w.ld0; return 1; }   // 5.24（テスの 提案③）：lead を 変えた時は 🧰 の 前の値の 控え ld0 も 消す
+  if(!base){ if(fo.mh) amMhPutWork(w,fo.mh); if('times' in fo.set)am5391TimeChange(w,fo.set.times); const ol=w.lead; Object.assign(w,rec); if(!sb) delete w.sch7; fo.del.forEach(k=>{ delete w[k]; }); if(('ld0' in w)&&('lead' in fo.set)&&+fo.set.lead!==+ol) delete w.ld0; return 1; }   // 5.24（テスの 提案③）：lead を 変えた時は 🧰 の 前の値の 控え ld0 も 消す
   const J=JSON.stringify, em=v=>(v==null||v===''), same=(a,b)=>(em(a)&&em(b))||J(a)===J(b);
   let n=0; const put=(k,v)=>{ if(!same(v,base[k])){ w[k]=v; n++; } };
   ['name','icon','kind','zone','sub','days'].forEach(k=>put(k,rec[k]));
@@ -16703,6 +16889,9 @@ function amApplyPatch(w,rec,sb,fo,base){
     if(k==='lead'&&('ld0' in w)){ delete w.ld0; n++; }   // 5.24（テスの 提案③）：lead を 変えた時は 🧰 の 前の値の 控え ld0 も 消す（lead 60 などに 古い 控えが 残らない）
   });
   fo.del.forEach(k=>{ if((k in base)&&(k in w)){ delete w[k]; n++; } });
+  if(fo.mh) Object.keys(fo.mh).forEach(k=>{
+    if(!same(fo.mh[k],base[k])){ amMhPutWork(w,{[k]:fo.mh[k]}); n++; }
+  });
   return n;
 }
 /* 5.13 C：どこにも 出ない（回数が ぜんぶ「なし」・売場以外で 時刻が 1つも無い）かを、窓の欄から 読む */
@@ -17220,16 +17409,24 @@ function amOffStatus(w, now){
   const rcOn=amRecheckMin(w)>0, rs=rcOn?amOffRecsOf(w,now):null;   // 5.8：再チェックを決めている作業だけ、記録を 日ごとの記録からも読む（df の印を見るため）。決めていない作業は 今までどおり 直近40件だけ
   const sl=am5391Slots(w,now,rs), R={st:'none', lock:false, slot:null, next:null, rec:null};
   if(!sl.length) return R;
+  const plans=typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'?new Map():null;
+  const visible=x=>!plans||!amMhSkipped(w,x,now,plans);
+  const next=from=>sl.slice(from).find(visible)||null;
   let ai=-1; for(let i=0;i<sl.length;i++){ if(sl[i].o<=now) ai=i; }
-  if(ai<0){ R.st='todo'; R.lock=true; R.slot=sl[0]; R.next=sl[0]; return R; }
+  if(ai<0){ const x=next(0); if(x){ R.st='todo'; R.lock=true; R.slot=x; R.next=x; } return R; }
   const main=sl.filter(x=>!x.re);
   const pending=main.some((x,i)=>now>x.e&&now<am5391Cut(w,x,main[i+1]))?am5391Rounds(w,now).find(v=>v.eligible&&!v.done&&now>v.e&&now<v.end):null;
   if(pending){const i=sl.findIndex(v=>v.s===pending.s);if(i>=0)ai=i;}
   const x=sl[ai], nx=sl[ai+1]||null, end=nx?nx.o:Infinity, arr=rcOn?rs.map(r=>({at:new Date(r.t).toISOString(), by:r.by,wsScheduled:r.wsScheduled})):_amChecksRead()[w.id];
-  const wait=()=>{ if(nx){ R.st='todo'; R.lock=true; R.slot=nx; R.next=nx; } else { R.st='none'; R.slot=null; R.next=null; } return R; };
+  const wait=()=>{ const x=next(ai+1); if(x){ R.st='todo'; R.lock=true; R.slot=x; R.next=x; } else { R.st='none'; R.slot=null; R.next=null; } return R; };
+  if(!visible(x)){
+    const future=next(ai+1);
+    if(future&&(amLogDay(future.s)===amLogDay(now)||future.o<=now)) return wait();
+    R.mhSkipped=true; return R;
+  }
   if(now>=am5391Cut(w,x,nx)) return wait();   // 🔥 の終わり（次の回が押せる・締切の後の 3:00）を過ぎた回：持ちこさない（次の回を待つ）
   if(am5391Enabled()&&am5391Keep(w)&&!x.re&&x.e<=am5391Since(now))return wait();
-  R.slot=x; R.next=nx;
+  R.slot=x; R.next=plans?next(ai+1):nx;
   if(Array.isArray(arr)){ for(let i=0;i<arr.length;i++){ const r=arr[i]; if(!r) continue; const t=new Date(r.at).getTime(); if(r.wsScheduled!=null?r.wsScheduled===x.s:t>=x.o&&t<(am5391Keep(w)&&!x.re?Infinity:end)){ R.rec=r; break; } } }
   if(R.rec){ R.st='done'; return R; }
   if(now>x.e&&x.e<=amWorkSince(w)) return wait();   // 登録した時には もう締切を過ぎていた回：🔥 を出さない（次の回から）
@@ -17322,6 +17519,7 @@ function amRepStatus(w, now){
   const O=amRepOcc(w,now), o=amRepEntry(w,O,now,amRepRecs(w),amRepSince(w)), last=amLast(w.id), lt=last?new Date(last.at).getTime():-Infinity;
   const R={last, min:last?Math.max(0,Math.floor((now-lt)/60000)):null, lv:0, st:'none', rank:-1, rep:o.rep, carry:false, early:false, O, next:null, cur:{s:o.s,e:o.e}};
   if(o.rec){ if(now<amRepDoneUntil(o.rec.t)){ R.st='done'; R.rank=0; } return R; }   // やった：その日の終わりまで「済」。その後は 次の回まで 出さない（none）
+  if(typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'&&amMhSkipped(w,o,now)){ R.mhSkipped=true; return R; }
   if(o.pre) return R;   // 登録した時には もう 締切を過ぎていた回：🔥 を出さない（次の回から）
   if(o.st==='miss'){ R.st='fire'; R.rank=3; R.lv=1; R.carry=o.carry; R.deadline=o.e; return R; }
   R.early=o.early; if(o.sub==='soon'){ R.st='soon'; R.rank=2; } else { R.st='todo'; R.rank=1; }   // 時刻の作業で まだ押せない（fut）も ここ（todo）
@@ -17331,6 +17529,7 @@ function amRepStatus(w, now){
 function amRepOffStatus(w, now){
   const O=amRepOcc(w,now), o=amRepEntry(w,O,now,amRepRecs(w),amRepSince(w)), slot={s:o.s,e:o.e,o:o.a,t:true}, R={st:'none', lock:false, slot:null, next:null, rec:null, rep:o.rep, carry:false, O};
   if(o.rec){ if(now<amRepDoneUntil(o.rec.t)){ R.st='done'; R.slot=slot; R.rec={at:new Date(o.rec.t).toISOString(), by:o.rec.by}; } return R; }
+  if(typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'&&amMhSkipped(w,o,now)){ R.mhSkipped=true; return R; }
   if(o.pre) return R;
   R.slot=slot; R.deadline=o.e;
   if(o.st==='fut'){ R.st='todo'; R.lock=true; R.next=slot; return R; }
@@ -17341,6 +17540,7 @@ function amRepOffStatus(w, now){
 function amRepListItem(w, now){
   const O=amRepOcc(w,now), o=amRepEntry(w,O,now,amRepRecs(w),amRepSince(w)); let k, lock=false;
   if(o.rec){ if(now>=amRepDoneUntil(o.rec.t)) return null; k='done'; }
+  else if(typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'&&amMhSkipped(w,o,now)) return null;
   else if(o.pre) return null;
   else if(o.st==='fut'){ k='todo'; lock=true; }
   else if(o.st==='miss') k='fire';
@@ -17356,7 +17556,8 @@ function amRepSettle(now){
     const since=amRepSince(w), recs=all[w.id]||[]; let O=amRepOcc(w,now);
     for(let i=0;i<8;i++){
       const P=amRepOcc(w,O.A-1); if(P.N<now-AM_LOG_DAYS*D) break;   // 1つ前の回（O が始まる 直前にいた回）
-      if(amRepSlot(w,P).e>since&&!recs.some(r=>r.t>=P.A&&r.t<P.N)){
+      const slot=amRepSlot(w,P);
+      if(slot.e>since&&!recs.some(r=>r.t>=P.A&&r.t<P.N)&&(!state.amMh||w.mhCls!=='add'||!amMhSkipped(w,slot,now))){
         const key=AM_LOG_PRE+amLogDay(P.N), id='m_'+String(w.id).replace(/[^0-9A-Za-z_]/g,'')+'_'+P.A.toString(36);
         if(!state[key]||typeof state[key]!=='object'||Array.isArray(state[key])) state[key]={};
         if(!(id in state[key])){ state[key][id]={w:w.id, at:new Date(P.N).toISOString(), by:'', d:amDevId(), miss:1}; n++; }
@@ -17391,6 +17592,119 @@ function amOccCtx(fromDayMs, toDayMs, now){
 /* その日（3:00 始まり）の1回ぶんずつ。st：on＝時間内／late＝遅れ／miss＝抜け（記録なし）／cur＝いまの回（まだ記録なし）／fut＝これから。
    遅れ：時刻の作業＝締切の後、次の回の前に記録／売場の作業＝枠の中に記録が無く、🔥 が AM_LATE_BAND 分以内に消えた。
    pre＝記録を始める前の回（数に入れない）。burn＝いまも 🔥。fe＝🔥 が消えた時刻。bi＝時間帯（早朝〜深夜 0〜6）のどこか */
+
+function amMhNum(value){
+  if((typeof value!=='number'&&typeof value!=='string')||String(value).trim()==='') return null;
+  if(typeof value==='string'&&!/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())) return null;
+  const n=Number(value);
+  return Number.isFinite(n)&&n>=0?n:null;
+}
+function amMhSettings(day){
+  const m=state.amMh;
+  if(!m||!m.ratio||m.ratio.length!==AM_BANDS.length) return null;
+  const entry=m.days&&m.days[day], mh=amMhNum(entry&&entry.mh);
+  if(mh===null||!Number.isFinite(mh*60)) return null;
+  const weights=AM_BANDS.map((b,i)=>(amMhNum(m.ratio[i])||0)*(b.e-b.s));
+  const sum=weights.reduce((a,b)=>a+b,0);
+  if(!sum||!Number.isFinite(sum)) return null;
+  return AM_BANDS.map((b,i)=>{
+    const allocated=mh*(weights[i]/sum)*60, register=(amMhNum(m.register&&m.register[i])||0)*(b.e-b.s)*60;
+    return {allocated, register, left:Math.max(0,allocated-register), must:0, add:0, used:0};
+  });
+}
+function amMhKey(w,s,re){
+  return JSON.stringify([w.id,s,re||0]);
+}
+function amMhPlan(day,now){
+  const frame=typeof _am5392Forgot==='undefined'?null:_am5392Forgot;
+  const plans=frame&&(frame.mhPlans||(frame.mhPlans=new Map())), key=day+'|'+now;
+  if(plans&&plans.has(key)) return plans.get(key);
+  const bands=amMhSettings(day);
+  if(!bands) return null;
+  const dayMs=amLogDayMs(day), ctx=amOccCtx(dayMs,dayMs,now);
+  ctx.mhRaw=true;
+  const rows=amDayOcc(dayMs,ctx), rank=amTagRank(), order=new Map(amNxOrdered(ctx.works).map((w,i)=>[w.id,i]));
+  const runs=amRunActive(now).concat(amNxLongRuns(now)).filter(r=>!r.sa);
+  // 締めで印が外れた回も、開始した記録が残る間は 見送らない。
+  [day,amLogDay(dayMs+36*3600000)].forEach(d=>{
+    const log=state[AM_LOG_PRE+d]||{};
+    Object.entries(log).forEach(([id,r])=>{
+      if(r&&r.nf&&r.miss&&!r.u&&!r.af&&!r.sa&&!log['x'+id.slice(1)]&&r.s&&Date.parse(r.at)<=now) runs.push({w:String(r.w),s:Date.parse(r.s)});
+    });
+  });
+  const remote=amMhPlan.remote;
+  if(remote&&remote.state===state&&remote.runs===state.amRun){
+    Object.entries(remote.remote||{}).forEach(([k,r])=>{
+      if(!Object.prototype.hasOwnProperty.call(state.amRun||{},k)&&amRunOk(r)&&!r.sa&&now<amNext3am(Date.parse(r.s))) runs.push({w:String(r.w),s:Date.parse(r.s)});
+    });
+  }
+  const active=new Set(), completed=new Set(), missing=new Set(), additions=[], skipped=new Set();
+  const daily={left:0,must:0,add:0,used:0};
+  runs.forEach(r=>{
+    const candidates=rows.filter(o=>o.w.id===r.w&&r.s>=o.a&&r.s<o.b);
+    const o=candidates.find(o=>o.s<=r.s&&r.s<o.e)||candidates[0];
+    if(o) active.add(o);
+  });
+  rows.forEach(o=>{
+    const {w}=o, cls=w.mhCls, n=amMhNum(w.mhN), min=amMhNum(w.mhMin);
+    if(cls!=='must'&&cls!=='add') return;
+    if(n===null||min===null||!Number.isFinite(n*min)){
+      if(cls==='must') missing.add(w.id);
+      return;
+    }
+    const b=o.allday?daily:bands[o.bi], cost=n*min;
+    const rec=o.rec, recKey=rec&&JSON.stringify([w.id,rec.id||rec.t]);
+    // 旧い記録が複数の窓に当たる時も、使った分は1回だけ。
+    const used=active.has(o)||(rec&&!completed.has(recKey));
+    if(rec) completed.add(recKey);
+    if(cls==='must') b.must+=cost;
+    else {
+      b.add+=cost;
+      if(used) b.used+=cost;
+      else if(!rec) additions.push({o,b,cost});
+    }
+  });
+  const fits=(cost,left)=>cost<=left+1e-9;
+  const classify=b=>{
+    b.short=fits(b.must,b.left)?0:b.must-b.left;
+    b.level=b.short?'低':fits(b.must+b.add,b.left)?'高':'標準';
+    b.free=b.left-b.must-b.used;
+  };
+  let dayCommitted=daily.must>0||daily.used>0;
+  bands.forEach(b=>{
+    classify(b);
+    daily.left+=b.left;
+    daily.must+=b.must;
+    daily.used+=b.used;
+  });
+  classify(daily);
+  const tag=w=>Object.prototype.hasOwnProperty.call(rank,w.kind==null?'':w.kind)?rank[w.kind==null?'':w.kind]:999;
+  additions.sort((x,y)=>tag(x.o.w)-tag(y.o.w)||order.get(x.o.w.id)-order.get(y.o.w.id)||x.o.e-y.o.e||x.o.s-y.o.s);
+  additions.forEach(({o,b,cost})=>{
+    if(fits(cost,Math.max(0,b.free))&&(!dayCommitted||fits(cost,Math.max(0,daily.free)))){
+      if(b!==daily) b.free-=cost;
+      else if(cost>0) dayCommitted=true;
+      daily.free-=cost;
+    } else skipped.add(amMhKey(o.w,o.s,o.re));
+  });
+  const result={bands,daily,missing:missing.size,skipped};
+  if(plans) plans.set(key,result);
+  return result;
+}
+function amMhSkipped(w,slot,now,plans){
+  if(typeof state==='undefined'||!state.amMh||!state.amMh.days||w.mhCls!=='add'||!slot) return false;
+  const day=amLogDay(slot.s);
+  if(!state.amMh.days[day]) return false;
+  if(plans&&!plans.has(day)) plans.set(day,amMhPlan(day,now));
+  const p=plans?plans.get(day):amMhPlan(day,now);
+  return !!p&&p.skipped.has(amMhKey(w,slot.s,slot.re));
+}
+function amMhMissRows(rows,now){
+  if(typeof state==='undefined'||!state.amMh) return rows;
+  const plans=new Map();
+  return rows.filter(r=>!amMhSkipped(amWork(r.w)||{}, {s:Date.parse(r.scheduled)},now,plans));
+}
+
 function amDayOcc(dayMs, ctx){
   const H=3600000, from=dayMs+3*H, to=from+24*H, now=ctx.now, out=[];
   ctx.works.forEach(w=>{
@@ -17407,7 +17721,7 @@ function amDayOcc(dayMs, ctx){
       const nxt=sl[i+1]||null, a=timed?x.o:(i>0?sl[i-1].e:x.s-12*H), b=timed?(nxt?(x.re?Math.max(nxt.o,x.e):nxt.o):x.s+48*H):x.e;   // 5.8：再チェックの枠は、次の回が（再チェックの締切より）先に押せるようになっても、締切までの記録を 再チェックの記録と見る（次の回の記録が 再チェックもかねる）
       const o={w, s:x.s, e:x.e, a, b, t:timed, rec:null, next:null, st:'', fe:x.e, burn:false, pre:x.e<=since, bi:amBandIdx((x.s-dayMs)/H)};
       if(x.re){ o.re=x.re; o.from=x.from; }   // 5.8：再チェックの枠（何回目か・もとの記録の時刻）
-      const rec=rs.find(r=>timed&&r.wsScheduled!=null?r.wsScheduled===x.s:r.t>=a&&r.t<(timed&&am5391Keep(w)&&!x.re?Infinity:b))||null;
+      const rec=rs.find(r=>timed&&r.wsScheduled!=null?r.wsScheduled===x.s:r.t>=a&&r.t<(timed&&!ctx.mhRaw&&am5391Keep(w)&&!x.re?Infinity:b))||null;
       if(timed){
         const cut=am5391Cut(w,x,nxt);   // 🔥 の終わり＝次の回が押せるようになる時か、締切の後の 3:00（amOffStatus と同じ切り方。5.7）
         if(rec){ o.rec=rec; o.st=rec.t>x.e?'late':'on'; o.fe=rec.t; }
@@ -17424,7 +17738,11 @@ function amDayOcc(dayMs, ctx){
       out.push(o);
     });
   });
-  return out;
+  if(ctx.mhRaw||!state.amMh||!state.amMh.days) return out;
+  const day=amLogDay(from);
+  if(!state.amMh.days[day]) return out;
+  const p=amMhPlan(day,now);
+  return p?out.filter(o=>!p.skipped.has(amMhKey(o.w,o.s,o.re))):out;
 }
 /* ⏰ 売場以外：きょうの1回ぶんずつ（クルーの画面用）。k：fire／soon／todo／done／gone（記録なしのまま次の回になった）。lock＝まだ押せない
    5.7：3:00 の前後の分も出す（dd＝どの日の分か。−1＝きのうの分で まだ押せる・🔥・きょう記録した物／+1＝あしたの分（3:00〜3:29 の作業）で もう押せる物）。きょうの分（dd＝0）は今までどおり全部 */
@@ -21096,7 +21414,7 @@ function amHoBadge(q,lgA,now=Date.now(),data){
 }
 function amHoData(now){
   const h=amHoRead(now), all=amNxLongRuns(now), long=all.filter(r=>!h.live.has(amNxRid(r))), keys=new Set(all.map(r=>r.k));
-  return {...h,late:amNxQueue(now).filter(x=>x.k==='fire'&&!h.live.has(x.id)),long,run:amRunActive(now).filter(r=>!keys.has(r.k)),trouble:amNxTrbNow(now).band,given:amNxGvNow(now).live,missed:am5391Missed(amLogDay(now),now)};
+  return {...h,late:amNxQueue(now).filter(x=>x.k==='fire'&&!h.live.has(x.id)),long,run:amRunActive(now).filter(r=>!keys.has(r.k)),trouble:amNxTrbNow(now).band,given:amNxGvNow(now).live,missed:typeof amMhMissRows==='function'?amMhMissRows(am5391Missed(amLogDay(now),now),now):am5391Missed(amLogDay(now),now)};
 }
 function amHoRender(){
   if(!AM_HO_LIST||currentView!=='handover') return;
