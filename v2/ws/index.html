@@ -13940,7 +13940,7 @@ function am5393Plan(now){
  }
  for(let i=0;i<AM_LOG_DAYS;i++){
   const day=amLogDay(now-i*D),entry=!reset&&previous.entries.get(day);
-  if(!entry||(state.amMh&&state.amMh.days&&state.amMh.days[day])){days.add(day);continue;}
+  if(!entry||(state.amMh?.days?.[day]&&amMhNum(state.amMh.days[day].mh)!==null)){days.add(day);continue;}
   entries.set(day,entry);
   if(now>=entry.next||(previous.today!==today&&(day===previous.today||day===today))||changed.some(v=>{
    if(v.day===day)return true;
@@ -15940,9 +15940,9 @@ function amMhSummary(now){
   const short=b=>b.short?'・'+Math.ceil(b.short)+'分 足りない':'';
   const mh='<div class="amw-note" id="am-mh-summary">MH '+amMhNum(entry.mh)+'人時';
   if(!isAdmin) return mh+'</div>';
-  const names=p.missingNames.slice(0,3).map(escapeHtml).join('・');
+  const names=p.missingNames.slice(0,3).map(escapeHtml).join('、');
   return mh+short(p.daily)+
-    (p.missing?'・工数が無い必須 '+p.missing+'件（'+names+(p.missing>3?'・ほか'+(p.missing-3)+'件':'')+'）':'')+
+    (p.missing?'・工数が無い必須 '+p.missing+'件（'+names+(p.missing>3?'、ほか'+(p.missing-3)+'件':'')+'）':'')+
     '<div style="display:flex;flex-wrap:wrap;gap:2px 12px">'+p.bands.map((b,i)=>'<span>'+AM_BANDS[i].label+' '+b.level+short(b)+'</span>').join('')+'</div></div>';
 }
 function amMhOpen(){
@@ -15988,7 +15988,7 @@ async function amMhSave(button){
     if(!button.isConnected||day!==amLogDay(now)||!isAdmin||v!==window.__v2) return;
     const old=state.amMh||{}, days={...old.days};
     const ratio=values.slice(1,1+n), register=values.slice(1+n);
-    if(mh===null) delete days[day]; else days[day]={...days[day],mh};
+    if(days[day]||mh!==null) days[day]={...days[day],mh};
     amMhPrune(days,now);
     if(!state.amMh&&mh===null&&ratio.concat(register).every(x=>x===null)) return;
     state.amMh={...old,ratio,register,days};
@@ -17628,12 +17628,16 @@ function amMhKey(w,s,re){
 }
 function amMhPlan(day,now){
   const m=state.amMh, entry=m&&m.days&&m.days[day];
-  if(!entry) return null;
+  if(!entry||amMhNum(entry.mh)===null) return null;
   const remote=amMhPlan.remote;
   const remoteRuns=remote&&remote.state===state&&remote.runs===state.amRun?remote.remote:null;
   // 配分に使う値を比べる。同じ入れ物に 記録を足した時も 作り直す。
-  const inputs=JSON.stringify([m.ratio,m.register,entry.mh,amWorks(),state.amTags,state.amNx,
-    state.wsOverdueSince,state.areaChecks,state.amRun,remoteRuns,amLogKeys().map(k=>[k,state[k]])]);
+  const works=amWorks(), dayMs=amLogDayMs(day), D=86400000;
+  const first=amLogDay(dayMs-2*D), last=amLogDay(dayMs+3*D);
+  const repeats=works.some(w=>w&&amIsRep(w));
+  const logs=amLogKeys().filter(k=>repeats||(k>=AM_LOG_PRE+first&&k<=AM_LOG_PRE+last));
+  const inputs=JSON.stringify([m.ratio,m.register,entry.mh,works,state.amTags,state.amNx,
+    state.wsOverdueSince,state.areaChecks,state.amRun,remoteRuns,logs.map(k=>[k,state[k]])]);
   if(!amMhPlan.cache||amMhPlan.cache.state!==state||amMhPlan.cache.now!==now){
     amMhPlan.cache={state,now,days:new Map()};
   }
@@ -17642,7 +17646,7 @@ function amMhPlan(day,now){
   if(cached&&cached.inputs===inputs&&cached.saved===saved) return cached.result;
   const bands=amMhSettings(day);
   if(!bands){ plans.set(day,{inputs,saved,result:null}); return null; }
-  const dayMs=amLogDayMs(day), ctx=amOccCtx(dayMs,dayMs,now);
+  const ctx=amOccCtx(dayMs,dayMs,now);
   ctx.mhRaw=true;
   const rows=amDayOcc(dayMs,ctx), rank=amTagRank(), order=new Map(amNxOrdered(ctx.works).map((w,i)=>[w.id,i]));
   const runs=amRunActive(now).concat(amNxLongRuns(now)).filter(r=>!r.sa);
@@ -17659,7 +17663,8 @@ function amMhPlan(day,now){
     });
   }
   const active=new Set(), completed=new Set(), missing=new Map(), additions=[], reserved=[], skipped=new Set();
-  const savedSkipped=new Set(entry.plan?.skipped), savedShown=new Set(entry.plan?.shown), pending=[];
+  const savedSkipped=new Set(Array.isArray(entry.plan?.skipped)?entry.plan.skipped:[]);
+  const savedShown=new Set(Array.isArray(entry.plan?.shown)?entry.plan.shown:[]), pending=[];
   const daily={left:0,must:0,add:0,used:0};
   runs.forEach(r=>{
     const candidates=rows.filter(o=>o.w.id===r.w&&r.s>=o.a&&r.s<o.b);

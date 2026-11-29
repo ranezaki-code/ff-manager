@@ -369,7 +369,7 @@ test('帯の札、不足分、工数の無い必須の作業名は管理者だ�
   setMh(c,0);
   const summary=()=>run(c,'amMhSummary(clock)');
   assert.match(summary(),/朝 低・60分 足りない/);
-  assert.match(summary(),/工数が無い必須 4件（作業B・作業C・作業D・ほか1件）/);
+  assert.match(summary(),/工数が無い必須 4件（作業B、作業C、作業D、ほか1件）/);
   const admin=history(c);
   c.isAdmin=false;
   assert.match(summary(),/MH 0人時/);
@@ -387,4 +387,97 @@ test('旧い見送りの印を読み、印の無い過ぎた回は今の MH で�
   c.state.amMh.days[day].mh=0;
   assert.deepEqual(visible(c),[]);
   assert.deepEqual(c.state.amMh.days[day].plan,{skipped:[JSON.stringify(['A',at(6),0])]});
+});
+
+function mhSaveFixture(c){
+  Object.assign(c,{window:{},button:{dataset:{day},isConnected:true},amMhOpen:()=>{},amSnack:()=>{}});
+  run(c,fn('amMhSave',source)+'\n'+fn('amSave',source));
+  c.saveState=()=>{c.saved=JSON.stringify(c.state);};
+  c.am5391Enabled=()=>false;
+  return mh=>{
+    c.document={getElementById:id=>({value:id==='am-mh-day'?String(mh):id==='am-mh-r1'?'1':'0',validity:{valid:true}})};
+    return run(c,'amMhSave(button)');
+  };
+}
+
+test('blank MH survives an offline plan update in both merge orders',async()=>{
+  const c=setup(source,[job('A',60)]);
+  const save=mhSaveFixture(c);
+  await save(0);
+  const base=JSON.parse(c.saved).amMh;
+  const offline=setup(source,[job('A',60),job('B',60)]);
+  offline.state.amMh=JSON.parse(JSON.stringify(base));
+  await save('');
+  const cleared=JSON.parse(c.saved).amMh;
+  assert.equal(cleared.days[day].mh,null);
+  assert.deepEqual(cleared.days[day].plan,base.days[day].plan);
+  mhSaveFixture(offline);
+  run(offline,'amSave()');
+  const crew=offline.state.amMh;
+  assert.equal(crew.days[day].mh,0);
+  assert.equal(crew.days[day].plan.skipped.length,2);
+  const v=vm.createContext({window:{}});
+  run(v,fs.readFileSync(path.join(__dirname,'core.js'),'utf8'));
+  for(const [mine,theirs] of [[crew,cleared],[cleared,crew]]){
+    for(const mineWins of [false,true]){
+      c.state.amMh=v.window.V2.merge3(base,mine,theirs,mineWins,9,'',[],false);
+      assert.equal(c.state.amMh.days[day].mh,null);
+      assert.deepEqual(c.state.amMh.days[day].plan,crew.days[day].plan);
+      assert.equal(plan(c),null);
+    }
+  }
+});
+
+test('clearing and re-entering MH preserves past marks and no-MH output',async()=>{
+  const c=setup(source,[job('A',60),job('B',60,'add',6)]);
+  const save=mhSaveFixture(c);
+  await save(0);
+  const mark=JSON.stringify(['A',at(6),0]);
+  assert.ok(c.state.amMh.days[day].plan.skipped.includes(mark));
+  c.clock=at(20);
+  await save('');
+  const legacy=setup(old(),c.state.amWorks);
+  legacy.clock=c.clock;
+  assert.equal(history(c),history(legacy));
+  assert.equal(statuses(c),statuses(legacy));
+  assert.equal(run(c,'amMhSummary(clock)'),'');
+  c.state=JSON.parse(c.saved);
+  await save(100);
+  assert.ok(plan(c).skipped.has(mark));
+  assert.ok(c.state.amMh.days[day].plan.skipped.includes(mark));
+});
+
+test('amSave accepts non-array skipped and shown marks',()=>{
+  const c=setup(source,[job('A',60)]);
+  setMh(c,0);
+  mhSaveFixture(c);
+  for(const malformed of [12,{bad:true},'bad']){
+    c.state.amMh.days[day].plan={skipped:malformed,shown:malformed};
+    c.saved=undefined;
+    run(c,'amSave()');
+    const saved=JSON.parse(c.saved).amMh.days[day].plan;
+    assert.equal(saved.skipped.length,1);
+    assert.deepEqual(saved.shown,[]);
+  }
+});
+
+test('200 records keep cache hits and invalidate on log, plan and MH changes',()=>{
+  const c=setup(source,[job('A',60),job('B',60)]);
+  setMh(c,0);
+  c.state[key]=Object.fromEntries(Array.from({length:200},(_,i)=>['r'+i,{w:'other',at:iso(at(6,0,i))}]));
+  const a=plan(c);
+  assert.strictEqual(plan(c),a);
+  c.state[key].r0.w='A';
+  const b=plan(c);
+  assert.notStrictEqual(b,a);
+  assert.equal(b.bands[1].used,60);
+  c.clock=at(20);
+  const past=plan(c);
+  c.state.amMh.days[day].plan.skipped.length=0;
+  c.state.amMh.days[day].plan.shown.push(JSON.stringify(['B',at(6),0]));
+  const shown=plan(c);
+  assert.notStrictEqual(shown,past);
+  assert.equal(shown.skipped.size,0);
+  c.state.amMh.days[day].mh=80;
+  assert.notStrictEqual(plan(c),shown);
 });
