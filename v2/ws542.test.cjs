@@ -24,6 +24,7 @@ const bands=(ratio=[1,2,2,2,2,1.5,1],register=[.5,1,1,1,1,1,.5])=>({ratio,regist
 function setup(s=source,works=fixtures()){
   const state={amWorks:works,areaChecks:{},amRun:{},wsOverdueSince:at(3,0,0,12)};
   const c=vm.createContext({
+    isAdmin:true,
     state, clock:at(7), AM_LOG_PRE:'amLog_',AM_LOG_DAYS:35,AM_OFF_LEAD:30,AM_OFF_GRACE:60,
     AM_NX_IDLE:15,AM_RUN_MIN:15,AM_RUN_MAX:60,AM_LATE_BAND:30,
     amNxOn:()=>true,amCkOn:()=>false,amIsOff:w=>!!w.off,amIsRep:w=>!!w.rep,amRecheckMin:()=>0,
@@ -311,4 +312,79 @@ test('同じ日と状態の配分を使い回し、作業・MH・記録・開始
   assert.equal(active.bands[1].used,20);
   assert.strictEqual(plan(c),active);
   assert.equal(run(c,'builds'),6);
+});
+
+test('MH の保存で朝の見送りを残し、20時より後の回を出す',async()=>{
+  const c=setup(source,[job('A',60,'must'),job('B',60),job('C',60,'add',6)]);
+  const save=mh=>{
+    c.document={getElementById:id=>({value:id==='am-mh-day'?String(mh):/am-mh-r[16]$/.test(id)?'1':'0',validity:{valid:true}})};
+    return run(c,'amMhSave(button)');
+  };
+  Object.assign(c,{window:{},button:{dataset:{day},isConnected:true},amMhOpen:()=>{},amSnack:()=>{}});
+  run(c,fn('amMhSave',source));
+  await save(1);
+  assert.equal(run(c,'amStatus(amWork("B"),clock).st'),'none');
+  c.state=JSON.parse(c.saved);
+  c.clock=at(20);
+  await save(6);
+  assert.equal(run(c,'amStatus(amWork("B"),clock).st'),'none');
+  assert.deepEqual(visible(c),['A','C']);
+  assert.ok(JSON.parse(c.saved).amMh.days[day].plan.skipped.includes(JSON.stringify(['B',at(6),0])));
+});
+
+test('MH を下げても過ぎた表示は残り、まだ来ていない回は見送る',()=>{
+  const c=setup(source,[job('A',60),job('B',60,'add',6)]);
+  c.state.amMh=bands([0,1,0,0,0,0,1],[0,0,0,0,0,0,0]);
+  setMh(c,6);
+  assert.deepEqual(visible(c),['A','B']);
+  c.clock=at(20);
+  c.state.amMh.days[day].mh=0;
+  assert.deepEqual(visible(c),['A']);
+  assert.equal(run(c,'amStatus(amWork("A"),clock).st'),'fire');
+});
+
+test('時刻を過ぎた見送りは MH を上げても朝3時の前後30秒で未実施にならない',()=>{
+  const c=setup(source,[job('A',60,'must',1,{off:true,times:['07:30'],grace:30}),
+    job('B',60,'add',1,{off:true,times:['07:00'],grace:30})]);
+  c.state.wsOverdueSince=at(3);
+  c.state.amMh=bands([0,1,0,0,0,0,0],[0,0,0,0,0,0,0]);
+  setMh(c,1);
+  run(c,fn('am5393Plan',source));
+  assert.deepEqual(visible(c),['A']);
+  c.state=JSON.parse(JSON.stringify(c.state));
+  c.clock=at(7,0,30);
+  c.state.amMh.days[day].mh=3;
+  assert.equal(run(c,'amOffStatus(amWork("B"),clock).mhSkipped'),true);
+  c.clock=at(2,59,30,14);
+  assert.equal(run(c,'am5391Settle(clock)'),0);
+  c.clock=at(3,0,30,14);
+  assert.equal(run(c,'am5391Settle(clock)'),1);
+  assert.deepEqual(Object.values(c.state[key]).map(r=>r.w),['A']);
+  assert.equal(run(c,'am5391Settle(clock)'),0);
+});
+
+test('帯の札、不足分、工数の無い必須の作業名は管理者だけに表示する',()=>{
+  const c=setup(source,[job('A',60,'must'),...['B','C','D','E'].map(id=>job(id,'','must')),job('F',60)]);
+  c.state.amMh=bands([0,1,0,0,0,0,0],[0,0,0,0,0,0,0]);
+  setMh(c,0);
+  const summary=()=>run(c,'amMhSummary(clock)');
+  assert.match(summary(),/朝 低・60分 足りない/);
+  assert.match(summary(),/工数が無い必須 4件（作業B・作業C・作業D・ほか1件）/);
+  const admin=history(c);
+  c.isAdmin=false;
+  assert.match(summary(),/MH 0人時/);
+  assert.doesNotMatch(summary(),/低|標準|高|足りない|工数が無い必須|作業[B-E]/);
+  assert.equal(history(c),admin);
+  assert.equal(run(c,'amStatus(amWork("F"),clock).st'),'none');
+});
+
+test('旧い見送りの印を読み、印の無い過ぎた回は今の MH で判定する',()=>{
+  const c=setup(source,[job('A',60),job('B',60)]);
+  setMh(c,100);
+  c.state.amMh.days[day].plan={skipped:[JSON.stringify(['A',at(6),0])]};
+  c.clock=at(20);
+  assert.deepEqual(visible(c),['B']);
+  c.state.amMh.days[day].mh=0;
+  assert.deepEqual(visible(c),[]);
+  assert.deepEqual(c.state.amMh.days[day].plan,{skipped:[JSON.stringify(['A',at(6),0])]});
 });

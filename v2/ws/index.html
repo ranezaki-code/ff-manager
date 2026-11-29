@@ -12184,6 +12184,7 @@ const OMACHI_MAP = (function(){
 /* amUsed は、マップや 点検だけの 店でも 空データ扱いで 保存が 止まらない ための 印。 */
 function amSave(resetTab, handover){
   if(handover) return _origSaveState();   // 日ごとの 引き継ぎだけを 保存する
+  if(state.amMh){ const now=Date.now(); amMhPlan(amLogDay(now),now); }
   /* 通常の 保存と 締め */         if(resetTab) _amNx.tab=null; if(am5391Enabled()){if(!state.wsOverdueSince)state.wsOverdueSince=am5391Since(Date.now()); am5391Settle();} state.amUsed=true; saveState(); }
 /* ---- データの読み出し（未登録なら初期値） ---- */
 function amStoreName(){ try{ const s=(_gs.stores||[]).find(x=>x.id===_STORE_ID); return (s&&s.name)||''; }catch(_){ return ''; } }
@@ -15937,8 +15938,11 @@ function amMhSummary(now){
   const p=amMhPlan(day,now);
   if(!p) return '';
   const short=b=>b.short?'・'+Math.ceil(b.short)+'分 足りない':'';
-  return '<div class="amw-note" id="am-mh-summary">MH '+amMhNum(entry.mh)+'人時'+short(p.daily)+
-    (p.missing?'・工数が無い必須 '+p.missing+'件':'')+
+  const mh='<div class="amw-note" id="am-mh-summary">MH '+amMhNum(entry.mh)+'人時';
+  if(!isAdmin) return mh+'</div>';
+  const names=p.missingNames.slice(0,3).map(escapeHtml).join('・');
+  return mh+short(p.daily)+
+    (p.missing?'・工数が無い必須 '+p.missing+'件（'+names+(p.missing>3?'・ほか'+(p.missing-3)+'件':'')+'）':'')+
     '<div style="display:flex;flex-wrap:wrap;gap:2px 12px">'+p.bands.map((b,i)=>'<span>'+AM_BANDS[i].label+' '+b.level+short(b)+'</span>').join('')+'</div></div>';
 }
 function amMhOpen(){
@@ -15965,7 +15969,8 @@ function amMhPrune(days,now){
 }
 async function amMhSave(button){
   if(!isAdmin||button.disabled) return;
-  const day=button.dataset.day, now=Date.now();
+  const day=button.dataset.day;
+  let now=Date.now();
   if(day!==amLogDay(now)){ amMhOpen(); return; }
   const inputs=['am-mh-day',...AM_BANDS.map((_,i)=>'am-mh-r'+i),...AM_BANDS.map((_,i)=>'am-mh-c'+i)].map(id=>document.getElementById(id));
   if(inputs.some(e=>!e.validity.valid||(e.value!==''&&amMhNum(e.value)===null))){ alert('0 以上の 数を 入れてください'); return; }
@@ -15979,15 +15984,16 @@ async function amMhSave(button){
       const remote=await st.be.txn([id],docs=>docs[id]&&!docs[id].del?JSON.parse(docs[id].d):{});
       amMhPlan.remote={state,runs:state.amRun,remote};
     }
-    if(!button.isConnected||day!==amLogDay(Date.now())||!isAdmin||v!==window.__v2) return;
+    now=Date.now();
+    if(!button.isConnected||day!==amLogDay(now)||!isAdmin||v!==window.__v2) return;
     const old=state.amMh||{}, days={...old.days};
     const ratio=values.slice(1,1+n), register=values.slice(1+n);
-    if(mh===null) delete days[day]; else days[day]={mh};
+    if(mh===null) delete days[day]; else days[day]={...days[day],mh};
     amMhPrune(days,now);
     if(!state.amMh&&mh===null&&ratio.concat(register).every(x=>x===null)) return;
     state.amMh={...old,ratio,register,days};
     const p=amMhPlan(day,now);
-    if(p) days[day].plan={skipped:[...p.skipped]};
+    if(p&&!days[day].plan) days[day].plan={skipped:[],shown:[]};
     amSave(); renderMapView(); amMhOpen(); amSnack('MH を 保存しました',false);
   }catch(_){ amSnack('同期を 確かめられませんでした',false); }
   finally{ button.disabled=false; }
@@ -17632,9 +17638,10 @@ function amMhPlan(day,now){
     amMhPlan.cache={state,now,days:new Map()};
   }
   const plans=amMhPlan.cache.days, cached=plans.get(day);
-  if(cached&&cached.inputs===inputs) return cached.result;
+  const saved=JSON.stringify(entry.plan);
+  if(cached&&cached.inputs===inputs&&cached.saved===saved) return cached.result;
   const bands=amMhSettings(day);
-  if(!bands){ plans.set(day,{inputs,result:null}); return null; }
+  if(!bands){ plans.set(day,{inputs,saved,result:null}); return null; }
   const dayMs=amLogDayMs(day), ctx=amOccCtx(dayMs,dayMs,now);
   ctx.mhRaw=true;
   const rows=amDayOcc(dayMs,ctx), rank=amTagRank(), order=new Map(amNxOrdered(ctx.works).map((w,i)=>[w.id,i]));
@@ -17651,7 +17658,8 @@ function amMhPlan(day,now){
       if(!Object.prototype.hasOwnProperty.call(state.amRun||{},k)&&amRunOk(r)&&!r.sa&&now<amNext3am(Date.parse(r.s))) runs.push({w:String(r.w),s:Date.parse(r.s)});
     });
   }
-  const active=new Set(), completed=new Set(), missing=new Set(), additions=[], skipped=new Set();
+  const active=new Set(), completed=new Set(), missing=new Map(), additions=[], reserved=[], skipped=new Set();
+  const savedSkipped=new Set(entry.plan?.skipped), savedShown=new Set(entry.plan?.shown), pending=[];
   const daily={left:0,must:0,add:0,used:0};
   runs.forEach(r=>{
     const candidates=rows.filter(o=>o.w.id===r.w&&r.s>=o.a&&r.s<o.b);
@@ -17661,8 +17669,12 @@ function amMhPlan(day,now){
   rows.forEach(o=>{
     const {w}=o, cls=w.mhCls, n=amMhNum(w.mhN), min=amMhNum(w.mhMin);
     if(cls!=='must'&&cls!=='add') return;
+    const key=amMhKey(w,o.s,o.re), past=(o.t?o.s:o.e)<now;
+    const wasSkipped=cls==='add'&&past&&savedSkipped.has(key);
+    if(wasSkipped) skipped.add(key);
+    if(cls==='add'&&!past) pending.push(key);
     if(n===null||min===null||!Number.isFinite(n*min)){
-      if(cls==='must') missing.add(w.id);
+      if(cls==='must') missing.set(w.id,w.name||String(w.id));
       return;
     }
     const b=o.allday?daily:bands[o.bi], cost=n*min;
@@ -17674,7 +17686,10 @@ function amMhPlan(day,now){
     else {
       b.add+=cost;
       if(used) b.used+=cost;
-      else if(!rec) additions.push({o,b,cost});
+      else if(!rec&&!wasSkipped){
+        if(past&&savedShown.has(key)) reserved.push({b,cost});
+        else additions.push({o,b,cost});
+      }
     }
   });
   const fits=(cost,left)=>cost<=left+1e-9;
@@ -17691,17 +17706,30 @@ function amMhPlan(day,now){
     daily.used+=b.used;
   });
   classify(daily);
+  const reserve=(b,cost)=>{
+    if(b!==daily) b.free-=cost;
+    else if(cost>0) dayCommitted=true;
+    daily.free-=cost;
+  };
+  reserved.forEach(({b,cost})=>reserve(b,cost));
   const tag=w=>Object.prototype.hasOwnProperty.call(rank,w.kind==null?'':w.kind)?rank[w.kind==null?'':w.kind]:999;
   additions.sort((x,y)=>tag(x.o.w)-tag(y.o.w)||order.get(x.o.w.id)-order.get(y.o.w.id)||x.o.e-y.o.e||x.o.s-y.o.s);
   additions.forEach(({o,b,cost})=>{
     if(fits(cost,Math.max(0,b.free))&&(!dayCommitted||fits(cost,Math.max(0,daily.free)))){
-      if(b!==daily) b.free-=cost;
-      else if(cost>0) dayCommitted=true;
-      daily.free-=cost;
+      reserve(b,cost);
     } else skipped.add(amMhKey(o.w,o.s,o.re));
   });
-  const result={bands,daily,missing:missing.size,skipped};
-  plans.set(day,{inputs,result});
+  // 過ぎた回は、その前に 覚えた 見送り／表示の 印を残す。
+  pending.forEach(key=>{
+    if(skipped.has(key)){ savedSkipped.add(key); savedShown.delete(key); }
+    else { savedShown.add(key); savedSkipped.delete(key); }
+  });
+  if(pending.length){
+    const plan={skipped:[...savedSkipped],shown:[...savedShown]};
+    if(JSON.stringify(plan)!==saved) entry.plan=plan;
+  }
+  const result={bands,daily,missing:missing.size,missingNames:[...missing.values()],skipped};
+  plans.set(day,{inputs,saved:JSON.stringify(entry.plan),result});
   return result;
 }
 function amMhSkipped(w,slot,now,plans){
