@@ -14084,11 +14084,12 @@ function am539Counts(now){
 }
 function amNxColumnHtml(rows,q,here,hold,now,sel,ph,wide,priority,extra){
  const counter=amWorks().some(w=>['in','out','both'].includes(w.ctr));
- let html=counter?'<div class="ws539-list">':'', after=false, rank=0;
+ const nums=amNxColumnNums(rows,extra);
+ let html=counter?'<div class="ws539-list">':'', after=false;
  rows.forEach((x,i)=>{
-   if(priority&&!amNxColumnFirst(x)){ html+=priority; priority=''; rank+=extra; }
+   if(priority&&!amNxColumnFirst(x)){ html+=priority; priority=''; }
    if(!x.handover&&x.k!=='fire'&&!after&&amNxSlot(x,now)?.s>now){ after=true; html+='<div class="nxa-sec nxa-after">このあと<small>Later / यसपछि</small></div>'; }
-   html+=amNxRowHtml(x,++rank,now,ph,!!sel&&sel.id===x.id,wide,i===0,true);
+   html+=amNxRowHtml(x,nums[i],now,ph,!!sel&&sel.id===x.id,wide,i===0,true);
    if(sel&&sel.id===x.id) html+=amNxOpenHtml(x,q,here,hold,now);
  });
  return html+priority+(counter?'</div>':'');
@@ -14493,11 +14494,16 @@ function amNxColumnRows(q,now,pins,runs){
   const sorted=amNxListQueue(pinned,now);
   return pinned.filter(x=>x.handover).concat(sorted.filter(x=>!x.handover&&x.k==='fire'),sorted.filter(x=>!amNxColumnFirst(x)));
 }
+function amNxColumnNums(rows,extra){
+  const nums=amNxRowNums(rows), first=rows.filter(amNxColumnFirst).length;
+  const last=nums[first-1]||0;
+  return nums.map((n,i)=>n+(i>=first&&n>last?extra:0));
+}
 function amNxShownRank(id,q){
   const now=Date.now();
   if(amKcViewOn()){ const rows=amNxShown(q,now); return amNxRowNums(rows)[rows.findIndex(x=>x.id===id)]; }
-  const long=amNxLongRuns(now), rows=amNxColumnRows(q,now,null,amRunActive(now).concat(long)), i=rows.findIndex(x=>x.id===id);
-  return i<0?undefined:i+1+(amNxColumnFirst(rows[i])?0:long.length+am5391ViewRows(amLogDay(now),now).length);
+  const long=amNxLongRuns(now), rows=amNxColumnRows(amNxQueue(now,true),now,null,amRunActive(now).concat(long)), i=rows.findIndex(x=>x.id===id);
+  return amNxColumnNums(rows,long.length+am5391ViewRows(amLogDay(now),now).length)[i];
 }
 function amNxSkip(id,q){ if(_amNx.seen[id]) return null; const i=q.findIndex(x=>x.id===id); if(i<=0) return null; const b=q.slice(0,i).filter(x=>!x.lock&&(x.k==='fire'||x.k==='soon')); return b.length?{b, i, rank:amNxShownRank(id,q)}:null; }
 function amNxSkipHtml(sk){ if(!sk) return ''; const nm=sk.b.slice(0,3).map(x=>`「${escapeHtml(x.name)}」`).join('')+(sk.b.length>3?` ほか ${sk.b.length-3}件`:'');
@@ -14880,7 +14886,7 @@ function amNxRenderBody(view){
       const shown=amNxColumnRows(cq,now,hoRead,act.concat(lgA));
       const lateN=shown.filter(x=>x.k==='fire'&&!x.handoverRun).length+amNxLongLate(now).length;
       if(lateN) col+=`<div class="nxa-sec nxa-late">おくれ ${lateN}<small>Overdue / ढिलो भएको</small></div>`;
-      const first=shown.filter(amNxColumnFirst).length+1;
+      const first=(amNxRowNums(shown.filter(amNxColumnFirst)).pop()||0)+1;
       const priority=lgA.length||missed.length?'<div class="nxa-priority">'+longHtml(first)+amNxMissedRowsHtml(missed,first+lgA.length)+'</div>':'';
       col+=amNxColumnHtml(shown,q,here,hold,now,sel,ph,wide,priority,lgA.length+missed.length);
     }
