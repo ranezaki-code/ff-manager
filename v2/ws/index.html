@@ -14087,17 +14087,21 @@ function am539Side(w){ return amCtrOf(w).v||'unknown'; }
 function am539Counts(now){
   const ins=new Set(), outs=new Set(); amRunActive(now).forEach(r=>{const side=am539Side(amNxRunLabel(r).base);am539People(r).forEach(p=>{if(p.n){if(side==='in'||side==='both')ins.add(p.n);if(side==='out'||side==='both')outs.add(p.n);}});});return {in:ins.size,out:outs.size};
 }
-function amNxColumnHtml(rows,q,here,hold,now,sel,ph,wide,priority,extra){
+function amNxColumnHtml(rows,q,here,hold,now,sel,ph,wide,priority,extra,lateN=0){
  const counter=amWorks().some(w=>['in','out','both'].includes(w.ctr));
  const nums=amNxColumnNums(rows,extra);
+ let lateAt=0;
+ rows.forEach((x,i)=>{ if(x.handover&&x.k!=='fire') lateAt=i+1; });
+ const late=lateN?`<div class="nxa-sec nxa-late">おくれ ${lateN}<small>Overdue / ढिलो भएको</small></div>`:'';
  let html=counter?'<div class="ws539-list">':'', after=false;
  rows.forEach((x,i)=>{
+   if(i===lateAt) html+=late;
    if(priority&&!amNxColumnFirst(x)){ html+=priority; priority=''; }
    if(!x.handover&&x.k!=='fire'&&!after&&amNxSlot(x,now)?.s>now){ after=true; html+='<div class="nxa-sec nxa-after">このあと<small>Later / यसपछि</small></div>'; }
    html+=amNxRowHtml(x,nums[i],now,ph,!!sel&&sel.id===x.id,wide,i===0,true);
    if(sel&&sel.id===x.id) html+=amNxOpenHtml(x,q,here,hold,now);
  });
- return html+priority+(counter?'</div>':'');
+ return html+(lateAt===rows.length?late:'')+priority+(counter?'</div>':'');
 }
 
 function amRunDoEnd(k,now,v,fl){
@@ -14497,7 +14501,7 @@ function amNxColumnRows(q,now,pins,runs){
   const pinned=amHoPin(rows,now,pins,runs);
   if(pinned===rows) return rows;
   const sorted=amNxListQueue(pinned,now);
-  return pinned.filter(x=>x.handover).concat(sorted.filter(x=>!x.handover&&x.k==='fire'),sorted.filter(x=>!amNxColumnFirst(x)));
+  return pinned.filter(x=>x.handover&&x.k!=='fire').concat(pinned.filter(x=>x.handover&&x.k==='fire'),sorted.filter(x=>!x.handover&&x.k==='fire'),sorted.filter(x=>!amNxColumnFirst(x)));
 }
 function amNxColumnNums(rows,extra){
   const nums=amNxRowNums(rows), first=rows.filter(amNxColumnFirst).length;
@@ -14889,11 +14893,11 @@ function amNxRenderBody(view){
     }
     if(!kcv){
       const shown=amNxColumnRows(cq,now,hoRead,act.concat(lgA));
-      const lateN=shown.filter(x=>x.k==='fire'&&!x.handoverRun).length+amNxLongLate(now).length;
-      if(lateN) col+=`<div class="nxa-sec nxa-late">おくれ ${lateN}<small>Overdue / ढिलो भएको</small></div>`;
+      const late=shown.filter(x=>x.k==='fire');
+      const lateN=late.length+amNxLongLate(now).filter(x=>!late.some(y=>y.id===x.id)).length;
       const first=(amNxRowNums(shown.filter(amNxColumnFirst)).pop()||0)+1;
       const priority=lgA.length||missed.length?'<div class="nxa-priority">'+longHtml(first)+amNxMissedRowsHtml(missed,first+lgA.length)+'</div>':'';
-      col+=amNxColumnHtml(shown,q,here,hold,now,sel,ph,wide,priority,lgA.length+missed.length);
+      col+=amNxColumnHtml(shown,q,here,hold,now,sel,ph,wide,priority,lgA.length+missed.length,lateN);
     }
     const gvN=amNxGvNow(now).live.length;   // 5.31：きょう 諦めた（取り消して いない）数
     if(!q.length&&!kcv) col+=lgA.length?`<div class="nxa-none long">⏳ 長い ${lgA.length}件があります<small>Long: ${lgA.length} / लामो: ${lgA.length}</small>${gvN?`<small>諦めた ${gvN}件は 下から 戻せます</small>`:''}</div>`:amNxMissToday(now)===0?`<div class="nxa-none">✨ ここまで 全部 済<small>All done so far / अहिलेसम्म सबै सकियो</small></div>`:`<div class="nxa-none">✅ いまは 間に合っています${gvN?`<small>諦めた ${gvN}件は 下から 戻せます</small>`:'<small>All caught up / सबै समयमै</small>'}</div>`;   // 5.37.1：長い 回だけ 残る 時は 件数を 出す。きょう 抜けが 無ければ ✨

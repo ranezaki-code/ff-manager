@@ -8857,6 +8857,42 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
     check('543 終わった行は白い枠付きボタンで高さ44px以上',ev('(()=>{const b=document.querySelector("button.nxa-done-row[data-i=doneDemo]");return b&&b.offsetHeight>=44&&getComputedStyle(b).borderTopStyle==="solid";})()'));
     check('543 取り消しは0.5秒まで受けず、再描画でも時間を延ばさない',ev('(()=>{const ft=amFT,ask=window.confirm;let n=0;try{const start=ft();amFT=()=>start;window.confirm=()=>{n++;return false;};document.querySelector("button.nxa-done-row").remove();renderMapView();const button=()=>document.querySelector("button.nxa-done-row[data-i=doneDemo]");button().click();amFT=()=>start+499;renderMapView();button().click();if(n!==0)return false;amFT=()=>start+500;button().click();return n===1&&!state[AM_LOG_PRE+amLogDay(Date.now())].doneDemo.u;}finally{amFT=ft;window.confirm=ask;}})()'));
     check('543 厨房でも長い印と間に合わなかった行は最初から表示',ev('(()=>{const w=amWork("later-in");w.kc=1;try{amKcToggle(true);const c=document.querySelector("#nxa-col"),p=c.querySelector(".nxa-priority");return amKcViewOn()&&!p.querySelector("details,.nxa-lgf")&&[p.querySelector(".nxa-rn"),p.querySelector(".ws5391-missed > div")].every(e=>e&&e.offsetHeight>0);}finally{amKcToggle(false);delete w.kc;renderMapView();}})()'));
+    const handover=ev(`(()=>{
+      const read=amHoRead, col=()=>document.getElementById('nxa-col');
+      const head=()=>col().querySelector('.nxa-sec.nxa-late');
+      const count=()=>Number(head()?.firstChild.textContent.trim().split(' ').pop()||0);
+      const pin=(id,by)=>({r:{by}});
+      const pins=new Map([['later-in',pin('later-in','見本')]]);
+      const shot=new URLSearchParams(parent.location.search).has('ws543shot');
+      try{
+        renderMapView();
+        const before=count();
+        amHoRead=(...args)=>({...read(...args),pins});
+        renderMapView();
+        const first=col().querySelector('.nxa-it');
+        const future=before>0&&count()===before&&first.dataset.w==='later-in'&&
+          first.querySelector('[data-ho-pin]')&&first.querySelector('.rk').textContent==='1'&&
+          !first.classList.contains('late')&&!!(first.compareDocumentPosition(head())&Node.DOCUMENT_POSITION_FOLLOWING);
+        pins.set('fresh-demo',pin('fresh-demo','見本'));
+        renderMapView();
+        const late=col().querySelector('.nxa-it[data-w=fresh-demo]');
+        const overdue=!!late?.querySelector('[data-ho-pin]')&&late.classList.contains('late')&&count()===before;
+        const later=col().querySelector('.nxa-it[data-w=later-in]');
+        const pair=col().querySelectorAll('.nxa-it [data-ho-pin]').length===2;
+        const lateNext=pair&&!!late&&head()?.nextElementSibling===late;
+        const futureFirst=pair&&!!later?.querySelector('[data-ho-pin]')&&!later.classList.contains('late')&&
+          !!head()&&!!(later.compareDocumentPosition(head())&Node.DOCUMENT_POSITION_FOLLOWING);
+        return {future:!!future,overdue,lateNext,futureFirst};
+      }finally{
+        pins.delete('fresh-demo');
+        if(!shot) amHoRead=read;
+        renderMapView();
+      }
+    })()`);
+    check('543 おくれでない 🤝 は「おくれ」の見出しより上で1番、件数に入らない',handover.future);
+    check('543 おくれの 🤝 は赤い線の行で、件数に入る',handover.overdue);
+    check('543 🤝 が2件なら「おくれ」の見出しの直後はおくれの 🤝',handover.lateNext);
+    check('543 🤝 が2件ならおくれでない 🤝 は見出しより上',handover.futureFirst);
     window.__wsOneColReady=true;
     while(new URLSearchParams(location.search).has('ws543shot')&&!window.__wsOneColContinue)await sleep(200);
     await sleep(500);
