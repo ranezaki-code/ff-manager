@@ -4079,6 +4079,9 @@ html.nx-fit::-webkit-scrollbar{width:0}
 .nxa .ws539-list .nxa-it>.rk,.nxa .ws539-list .nxa-it>.nxa-mark{grid-row:1 / span 2}
 }
 
+.nxa section.ws5391-missed{margin:6px 0;padding:6px;font-size:14px}
+.nxa section.ws5391-missed>div{display:flex;gap:8px}
+.nxa section.ws5391-missed .rk{flex:none;min-width:24px;text-align:center;font-weight:900}
 .ws5391-missed{margin:8px 0;padding:10px;background:#fff;border:1px solid #d3dae4;border-radius:10px;overflow-wrap:anywhere;font-size:16px}.ws5391-missed summary{min-height:46px;cursor:pointer;display:flex;align-items:center;font-weight:800}.ws5391-missed summary::after{content:'▾';margin-left:auto}.ws5391-missed[open] summary::after{content:'▴'}.ws5391-missed small{display:block;font-size:14px;color:#667085}.ws5391-missed>div{padding:8px 0;border-top:1px solid #eee}
 </style>
 <!-- 統合アプリ(app.html)内で開かれた時だけ重複UIを隠す＋Gist同期を停止（単体URLでは従来通り） -->
@@ -5218,7 +5221,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.43.0'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.43.1'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14085,8 +14088,7 @@ function am539Counts(now){
 function amNxColumnHtml(rows,q,here,hold,now,sel,ph,wide,priority,extra,lateN=0){
  const counter=amWorks().some(w=>['in','out','both'].includes(w.ctr));
  const nums=amNxColumnNums(rows,extra);
- let lateAt=0;
- rows.forEach((x,i)=>{ if(x.handover&&x.k!=='fire') lateAt=i+1; });
+ const lateAt=0;
  const late=lateN?`<div class="nxa-sec nxa-late">おくれ ${lateN}<small>Overdue / ढिलो भएको</small></div>`:'';
  let html=counter?'<div class="ws539-list">':'', after=false;
  rows.forEach((x,i)=>{
@@ -14496,18 +14498,16 @@ function amNxColumnRows(q,now,pins,runs){
   const pinned=amHoPin(rows,now,pins,runs);
   if(pinned===rows) return rows;
   const sorted=amNxListQueue(pinned,now);
-  return pinned.filter(x=>x.handover&&x.k!=='fire').concat(pinned.filter(x=>x.handover&&x.k==='fire'),sorted.filter(x=>!x.handover&&x.k==='fire'),sorted.filter(x=>!amNxColumnFirst(x)));
+  return pinned.filter(x=>x.handover&&x.k==='fire').concat(sorted.filter(x=>!x.handover&&x.k==='fire'),pinned.filter(x=>x.handover&&x.k!=='fire'),sorted.filter(x=>!amNxColumnFirst(x)));
 }
 function amNxColumnNums(rows,extra){
-  const nums=amNxRowNums(rows), first=rows.filter(amNxColumnFirst).length;
-  const last=nums[first-1]||0;
-  return nums.map((n,i)=>n+(i>=first&&n>last?extra:0));
+  return amNxRowNums(rows).map(n=>n+extra);
 }
 function amNxShownRank(id,q){
   const now=Date.now();
   if(amKcViewOn()){ const rows=amNxShown(q,now); return amNxRowNums(rows)[rows.findIndex(x=>x.id===id)]; }
   const long=amNxLongRuns(now), rows=amNxColumnRows(amNxQueue(now,true),now,null,amRunActive(now).concat(long)), i=rows.findIndex(x=>x.id===id);
-  return amNxColumnNums(rows,long.length+am5391ViewRows(amLogDay(now),now).length)[i];
+  return amNxColumnNums(rows,long.length)[i];
 }
 function amNxSkip(id,q){ if(_amNx.seen[id]) return null; const i=q.findIndex(x=>x.id===id); if(i<=0) return null; const b=q.slice(0,i).filter(x=>!x.lock&&(x.k==='fire'||x.k==='soon')); return b.length?{b, i, rank:amNxShownRank(id,q)}:null; }
 function amNxSkipHtml(sk){ if(!sk) return ''; const nm=sk.b.slice(0,3).map(x=>`「${escapeHtml(x.name)}」`).join('')+(sk.b.length>3?` ほか ${sk.b.length-3}件`:'');
@@ -14878,8 +14878,8 @@ function amNxRenderBody(view){
   if(ckR){ const B=ph?{x:g,y:g,w:W-2*g,h:bodyH-2*g}:C; h+=amNxCkHtml(ckR,now,B,ph); }
   else {
     if(ph&&M) h+=`<div class="nxa-prun" style="left:${M.x+M.w+8}px;top:${M.y}px;width:${W-2*g-M.w-8}px;height:${M.h}px">${runsH||ban}</div>`;
-    const vngH=amNxVngHtml(vng,now), stkIn=(ph&&M)?vngH+trbH:((act.length||trbH)?vngH+secRun+trbH+runRows:vngH);   // 取りかかり中は 列の 上に 貼り付く（.nxa-stk）
-    let col=(state.amMh?amMhSummary(now):'')+hoH+(stkIn?`<div class="nxa-stk" id="nxa-stk">${stkIn}</div>`:'')+((ph&&M)?'':ban);
+    const vngH=amNxVngHtml(vng,now), stkIn=((ph&&M)?vngH+trbH:((act.length||trbH)?vngH+secRun+trbH+runRows:vngH))+(!kcv&&lgA.length?'<div class="nxa-priority">'+longHtml(1)+'</div>':'');   // 取りかかり中は 列の 上に 貼り付く（.nxa-stk）
+    let col=(state.amMh?amMhSummary(now):'')+hoH+(stkIn?`<div class="nxa-stk" id="nxa-stk">${stkIn}</div>`:'')+(ph&&M?'':ban);
     if(ph&&M&&runsH) col+=ban;
     const missed=am5391ViewRows(amLogDay(now),now);
     if(kcv){
@@ -14888,16 +14888,14 @@ function amNxRenderBody(view){
     }
     if(!kcv){
       const shown=amNxColumnRows(cq,now,hoRead,act.concat(lgA));
-      const late=shown.filter(x=>x.k==='fire');
-      const lateN=late.length+amNxLongLate(now).filter(x=>!late.some(y=>y.id===x.id)).length;
-      const first=(amNxRowNums(shown.filter(amNxColumnFirst)).pop()||0)+1;
-      const priority=lgA.length||missed.length?'<div class="nxa-priority">'+longHtml(first)+amNxMissedRowsHtml(missed,first+lgA.length)+'</div>':'';
-      col+=amNxColumnHtml(shown,q,here,hold,now,sel,ph,wide,priority,lgA.length+missed.length,lateN);
+      const lateN=shown.filter(x=>x.k==='fire'&&!x.lock).length;
+      const priority='';
+      col+=amNxColumnHtml(shown,q,here,hold,now,sel,ph,wide,priority,lgA.length,lateN);
     }
     const gvN=amNxGvNow(now).live.length;   // 5.31：きょう 諦めた（取り消して いない）数
     if(!q.length&&!kcv) col+=lgA.length?`<div class="nxa-none long">⏳ 長い ${lgA.length}件があります<small>Long: ${lgA.length} / लामो: ${lgA.length}</small>${gvN?`<small>諦めた ${gvN}件は 下から 戻せます</small>`:''}</div>`:amNxMissToday(now)===0?`<div class="nxa-none">✨ ここまで 全部 済<small>All done so far / अहिलेसम्म सबै सकियो</small></div>`:`<div class="nxa-none">✅ いまは 間に合っています${gvN?`<small>諦めた ${gvN}件は 下から 戻せます</small>`:'<small>All caught up / सबै समयमै</small>'}</div>`;   // 5.37.1：長い 回だけ 残る 時は 件数を 出す。きょう 抜けが 無ければ ✨
     if(gvN&&!kcv) col+=`<button type="button" class="nxb nxa-gvl" id="nxa-gvl" onclick="amNxGvList()">🏳 きょう 諦めた ${gvN}件<small>押すと 戻せる / Given up today</small></button>`;   // 5.31
-    if(!kcv) col+=amNxDoneColumn(now);
+    if(!kcv) col+=amNxMissedRowsHtml(missed,(amNxRowNums(amNxColumnRows(cq,now,hoRead,act.concat(lgA))).pop()||0)+lgA.length+1)+amNxDoneColumn(now);
     col+=`<button type="button" class="nxb nxa-more" onclick="amNxDoneList()">${amNxIco('check',14,'#2F8F5B')}済 ${amNxDoneN(now)}<small>Done</small></button>${amNxLegendHtml(!kcv)}<button type="button" class="nxb nxa-below" id="nxa-below" hidden onclick="amNxBelowGo()"></button>`;
     h+=`<div class="nxa-col${wide?' nxa-wide':''}" id="nxa-col" style="left:${C.x}px;top:${C.y}px;width:${C.w}px;height:${C.h}px">${col}</div>`;
   }
