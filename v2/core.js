@@ -368,7 +368,24 @@
   Coll.prototype._onIndex = function (idx) {
     var self = this, st = this.store; idx = idx || { recs: {}, dels: {} };
     var need = Object.keys(idx.recs || {}).filter(function (k) { return !self.recs[k] || self.recs[k].rev < idx.recs[k]; });
-    return Promise.all(need.map(function (k) { return st.be.get(st.id('r', self.name, k)).then(function (d) { if (d && (!self.recs[k] || self.recs[k].rev < d.rev)) self.recs[k] = { rev: d.rev, d: d.d, del: !!d.del, ct: d.ct || 0 }; }); })).then(function () {
+    var failed = false;
+    return Promise.all(need.map(function (k) {
+      var read;
+      try { read = st.be.get(st.id('r', self.name, k)); } catch (e) { read = Promise.reject(e); }
+      return read.catch(function (e) {
+        if (!failed && !(e && e.offline)) console.warn('v2 index', e);
+        failed = true; return null;
+      });
+    })).then(function (docs) {
+      if (failed && !self.synced) return;
+      var added = false;
+      docs.forEach(function (d, i) {
+        var k = need[i];
+        if (d && (!self.recs[k] || self.recs[k].rev < d.rev)) {
+          self.recs[k] = { rev: d.rev, d: d.d, del: !!d.del, ct: d.ct || 0 }; added = true;
+        }
+      });
+      if (failed) { if (added) self._changed(true); return; }
       var first = !self.synced; self.synced = true; self.idxSeq = idx.seq || 0; st.lastOk = Date.now();
       if (st.error && /受信/.test(st.error)) st.error = '';
       if (need.length || first) self._changed(true);
@@ -431,7 +448,7 @@
       return { writes: w };
     }).then(function () {
       results.forEach(function (r) {
-        if (r.fin) c.recs[r.op.rec] = r.fin;
+        if (r.fin && (!c.recs[r.op.rec] || c.recs[r.op.rec].rev <= r.fin.rev)) c.recs[r.op.rec] = r.fin;
         var i = self.outbox.indexOf(r.op); if (i >= 0) self.outbox.splice(i, 1);
         // 続きの変更（送っている途中に、同じ記録へ足した物）の基準を付けかえる。続きの変更は「送った中身」（画面が見ていた中身）の上に作ってある。
         // ・送った中身のまま保存先に入った時：今までどおり、入った版を基準にする（そのまま書ける）
