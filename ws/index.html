@@ -5221,7 +5221,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.43.1'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.43.2'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -13566,7 +13566,7 @@ function amGoalOf(w){ if(!w||typeof w!=='object'||amIsOff(w)) return 0; const n=
 function amGoalChip(w){ const g=amGoalOf(w); return g?`<span class="am-goal">🎯 目標 ${g}分<small class="am-goal-tr">Goal ${g} min ・ लक्ष्य ${g} मिनेट</small></span>`:''; }
 function amRunMap(){ const r=state.amRun; return (r&&typeof r==='object'&&!Array.isArray(r))?r:{}; }
 function amRunEdit(){ if(!state.amRun||typeof state.amRun!=='object'||Array.isArray(state.amRun)) state.amRun={}; return state.amRun; }
-function amRunOk(r){ return !!r&&typeof r==='object'&&!!r.w&&isFinite(new Date(r.s).getTime()); }
+function amRunOk(r){ return !!r&&typeof r==='object'&&!!r.w&&isFinite(new Date(r.s).getTime())&&(!r.wsTeamEvents||am539People(r).length>0); }
 /* 自動で 閉じる時刻（ミリ秒）と わけ：目標の3倍（30〜120分。目標が無くなった作業は 120分）／朝3時。3時の時は 前の日の 終わり（2:59:59）にする（始めた日の分に 入る） */
 function amRunLim(w){ const g=amGoalOf(w); return Math.max(AM_RUN_MIN,Math.min(AM_RUN_MAX,(g||AM_RUN_MAX)*3))*60000; }
 function amRunClose(r){ if(amNxOn()) return amNxClose(r); const s=new Date(r.s).getTime(), a=s+amRunLim(amWork(r.w)), b=amNext3am(s); return a<b?{at:a,why:'t'}:{at:b-1,why:'3'}; }   // 5.25：新しい画面では「動かない 作業は 目標の 2倍で だれでもに 戻る」（amNxClose）
@@ -13589,7 +13589,11 @@ function amRunForget(k,r,at,why){
 /* 閉じる時刻を すぎた印を「押し忘れ」にして外す。記録を足す時にだけ呼ぶ（開いた・描いただけでは 呼ばない）。戻り値＝外した数 */
 function amRunSettle(now){
   now=now||Date.now(); const m=state.amRun; if(!m||typeof m!=='object'||Array.isArray(m)) return 0; let n=0;
-  Object.keys(m).forEach(k=>{ const r=m[k]; if(!amRunOk(r)) return; const c=amRunClose(r); if(amNxOn()){ const t=amNxCkDoneAt(r,Math.min(now,c.at)); /* c.at＝戻る 時刻（別の 人の ✓ は これより 後なので 前の 印の 済に ならない） */ if(t&&t>=new Date(r.s).getTime()&&amRunDoEnd(k,t)){ n++; return; } if(now<amNext3am(new Date(r.s).getTime())) return; amNxLongOut(k,r,c); n++; return; } if(now<c.at) return; amRunForget(k,r,c.at,c.why); n++; });   // 5.25：全部 ✓ なのに「終わった」を 押し忘れた 作業は、最後の ✓ の 時刻で 済。5.36.5：だれでもに 戻った 印は、だれかが 取っても 消さない（朝 3:00 か 押すまで 残す。押し忘れは 朝 3:00 の 後の 記録の 時に、戻る 時刻で 1件）
+  Object.keys(m).forEach(k=>{ const r=m[k]; if(!amRunOk(r)){
+    // 最後の人が ぬけた印も、ほかの端末の 追加を 合わせるため、その日の間は 残す。
+    if(r?.wsTeamEvents&&!am539People(r).length&&now>=amNext3am(new Date(r.s).getTime())){ delete m[k]; n++; }
+    return;
+  } const c=amRunClose(r); if(amNxOn()){ const t=amNxCkDoneAt(r,Math.min(now,c.at)); /* c.at＝戻る 時刻（別の 人の ✓ は これより 後なので 前の 印の 済に ならない） */ if(t&&t>=new Date(r.s).getTime()&&amRunDoEnd(k,t)){ n++; return; } if(now<amNext3am(new Date(r.s).getTime())) return; amNxLongOut(k,r,c); n++; return; } if(now<c.at) return; amRunForget(k,r,c.at,c.why); n++; });   // 5.25：全部 ✓ なのに「終わった」を 押し忘れた 作業は、最後の ✓ の 時刻で 済。5.36.5：だれでもに 戻った 印は、だれかが 取っても 消さない（朝 3:00 か 押すまで 残す。押し忘れは 朝 3:00 の 後の 記録の 時に、戻る 時刻で 1件）
   return n;
 }
 function amRunDoStart(id,name,now){ const m=amRunEdit(); let k; do{ k='u'+now.toString(36)+Math.random().toString(36).slice(2,6); }while(k in m); m[k]={w:id, s:new Date(now).toISOString(), by:name||'', d:amDevId()}; return k; }
@@ -14016,30 +14020,58 @@ function am539TeamPick(k,mode){
   _amSheet('<div class="nx-sh"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><h2>'+escapeHtml(w&&w.name||'作業')+'</h2>'+am539Why(w)+'<p>'+(mode==='leave'?'ぬける人（自分だけ）':mode==='replace'?'代わりにやる人':'＋ 一緒にやる（'+(ps.length+1)+'人目）')+'</p><div class="nx-pks">'+ns.map(n=>am539NameButton(w,n,'am539TeamChange('+"'"+escapeHtml(k)+"','"+mode+"'"+',this.dataset.n)',mode==='join'&&ps.length>=3)).join('')+'</div>'+(ps.length>=3&&mode==='join'?'<p>1つの作業は 3人までです</p>':'')+'</div>','card','ws539team');
 }
 async function am539TeamCommit(k,mode,name){
+ function offline(st,e){
+  return (typeof navigator!=='undefined'&&navigator.onLine===false)||st.be.online===false||!!(e&&e.offline&&e.code!=='deadline-exceeded'&&e.code!=='cancelled');
+ }
+ function canChange(ps,actor){
+  if(mode==='join')return ps.length>0&&ps.length<3&&!ps.some(p=>p.n===name);
+  if(mode==='leave')return name===actor&&ps.some(p=>p.n===name);
+  return mode==='replace'&&ps.some(p=>p.n===actor)&&!ps.some(p=>p.n===name);
+ }
  const r=amRunMap()[k],v=window.__v2;if(!r||!v)return false;
- const warning=mode==='leave'?null:amNxCtrCheck({w:amNxRunLabel(r).base},name,Date.now());
  const st=v.store,col=v.coll,runId=st.id('r',col.name,'s:amRun'),ledgerId=st.id('ws539team',col.name,amCkHash(k+'|'+r.s)),actor=am539Actor();
  amSnack('同期して 確かめています',false);
  try{
+  if(offline(st))throw new Error('offline');
+  const warning=mode==='leave'?null:amNxCtrCheck({w:amNxRunLabel(r).base},name,Date.now());
   await st.settle();
-  const result=await st.be.txn([runId,ledgerId],docs=>{
-   const remote=docs[runId],runs=remote&&!remote.del?JSON.parse(remote.d):{},base=runs[k];if(!base)return {ok:false};
-   const ledger=docs[ledgerId]||{events:JSON.parse(JSON.stringify(base.wsTeamEvents||{})),seq:0};
-   const merged=Object.assign({},base,{wsTeamEvents:Object.assign({},base.wsTeamEvents||{},ledger.events)}),ps=am539People(merged);
-   if(mode==='join'&&(ps.length>=3||ps.some(p=>p.n===name)))return {ok:false};
-   if(mode==='leave'&&!ps.some(p=>p.n===name&&name===actor))return {ok:false};
-   if(mode==='replace'&&(!ps.some(p=>p.n===actor)||ps.some(p=>p.n===name)))return {ok:false};
-   ledger.seq=Math.max(ledger.seq||0,...Object.values(merged.wsTeamEvents).map(e=>e.order||0));
-   const events=[];if(mode==='replace')events.push({action:'leave',n:actor});events.push({action:mode==='leave'?'leave':'join',n:name});
-   events.forEach(e=>{e.id=am539EventId();e.at=new Date().toISOString();e.order=++ledger.seq;ledger.events[e.id]=e;});
-   return {ok:true,events:ledger.events,writes:{[ledgerId]:ledger}};
-  });
-  if(!result.ok){amSnack('いっぱい または 作業が変わったため 入れませんでした',false);return false;}
-  const current=amRunMap()[k];if(!current)return false;
+  let result;
+  try{
+   result=await st.be.txn([runId,ledgerId],docs=>{
+    const remote=docs[runId],runs=remote&&!remote.del?JSON.parse(remote.d):{},base=runs[k];if(!base||base.s!==r.s)return {ok:false};
+    const ledger=docs[ledgerId]||{events:JSON.parse(JSON.stringify(base.wsTeamEvents||{})),seq:0};
+    const merged=Object.assign({},base,{wsTeamEvents:Object.assign({},base.wsTeamEvents||{},ledger.events)}),ps=am539People(merged);
+    if(!canChange(ps,actor))return {ok:false};
+    ledger.seq=Math.max(ledger.seq||0,...Object.values(merged.wsTeamEvents).map(e=>e.order||0));
+    const events=[];if(mode==='replace')events.push({action:'leave',n:actor});events.push({action:mode==='leave'?'leave':'join',n:name});
+    events.forEach(e=>{e.id=am539EventId();e.at=new Date().toISOString();e.order=++ledger.seq;ledger.events[e.id]=e;});
+    return {ok:true,events:ledger.events,writes:{[ledgerId]:ledger}};
+   });
+  }catch(e){
+   if(offline(st,e))throw e;
+   console.error('WS 共同作業の txn',e);
+   const current=amRunMap()[k];
+   result={ok:amRunOk(current)&&current.s===r.s&&canChange(am539People(current),actor)};
+   if(result.ok){
+    const now=Date.now(), next={wsTeamEvents:{...current.wsTeamEvents}};
+    if(mode==='replace')am539TeamEvent(next,'leave',actor,now);
+    am539TeamEvent(next,mode==='leave'?'leave':'join',name,now);
+    result.events=next.wsTeamEvents;
+    result.fallback=true;
+   }
+  }
+  const current=amRunMap()[k];
+  if(!result.ok||!amRunOk(current)||current.s!==r.s){amSnack('いっぱい または 作業が変わったため 入れませんでした',false);return false;}
   const ps=am539People(current),now=Date.now();if(mode==='leave'||mode==='replace'){const p=ps.find(p=>p.n===(mode==='leave'?name:actor));if(p)am539LeaveRecord(k,current,p,now);}
-  current.wsTeamEvents=Object.assign({},current.wsTeamEvents||{},result.events);if(!am539People(current).length)delete amRunEdit()[k];if(mode!=='leave')amNxPut(name,now);
+  current.wsTeamEvents=Object.assign({},current.wsTeamEvents||{},result.events);if(!result.fallback&&!am539People(current).length)delete amRunEdit()[k];if(mode!=='leave')amNxPut(name,now);
   amSave(true);await st.settle();amCloseSheet();renderMapView();amSnack(mode==='leave'?'ぬけました':'一緒にやる人を 入れました',false);if(warning)amNxCtrAsk(r.w,name,warning);return true;
- }catch(_){amSnack('同期できません。つながってから もう一度 押してください',false);return false;}
+ }catch(e){
+  console.error('WS 共同作業の 保存',e);
+  const reason=e&&(e.code||e.message);
+  amSnack(offline(st,e)?'同期できません。つながってから もう一度 押してください':
+   '入れられませんでした（理由：'+(reason?String(reason).slice(0,80):'保存エラー')+'）',false);
+  return false;
+ }
 }
 function am539TeamChange(k,mode,name,preDone=false){
   const r=amRunMap()[k]; if(!amRunOk(r)) return false;
