@@ -1208,6 +1208,20 @@ details.date-direct-toggle[open] summary::before{content:'▾ '}
 
 /* 完了モーダルの名前選択ボタン */
 .complete-name-btn{padding:10px 16px;background:var(--green-lt);color:#1b5e20;border:2px solid var(--green);border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;flex:1;min-width:90px}
+.request-strip,.request-notices{box-sizing:border-box;min-width:0;margin:8px 0;padding:8px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#13294b;overflow-wrap:anywhere}
+.request-strip{border:3px solid #2f5fe0;background:#fff}
+.request-strip button[data-action="startRequest"]{background:#2f5fe0;border-color:#2f5fe0;color:#fff}
+.request-strip button[data-action="startRequest"] small{color:inherit}
+.request-strip>b{color:#2f5fe0}
+.request-strip .request-due-urgent{color:#b91c1c;font-weight:700}
+.request-strip small,.request-notices small,.request-pick small,#request-view .rq-actions small{display:block;font-size:11px;font-weight:400}
+.request-strip-row,.request-notice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding:6px 0;border-top:1px solid #e2e8f0}
+.request-strip-row{margin-top:4px;padding:6px 8px;border:0;border-left:4px solid #2f5fe0;border-radius:5px;background:#edf2ff}
+.request-strip-row>div:first-child,.request-notice>div{min-width:0;flex:1 1 130px}
+.request-actions{display:flex;flex-wrap:wrap;gap:4px}
+.request-pick .modal-title,.request-pick [onclick="completeWithoutName()"]{display:none}
+.request-strip button,.request-notices button,.request-pick button,#request-view .rq-actions button{min-height:44px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.request-strip button,.request-notices button,#request-view .rq-actions button[data-id]{padding:4px 8px;border:1px solid #94a3b8;border-radius:8px;background:white;color:#13294b;cursor:pointer}
 .complete-name-btn:hover{background:var(--green);color:#fff}
 .complete-name-btn.skip{background:var(--gray-lt);color:var(--gray);border-color:var(--border)}
 .complete-name-btn.skip:hover{background:var(--gray);color:#fff}
@@ -4212,7 +4226,7 @@ html.embedded-in-hub button[onclick="clearAllData()"]{display:none!important}
     <button id="tab-off" onclick="setView('off')" style="display:none" aria-hidden="true">⏰ 売場以外 <span id="tab-off-badge" class="tab-count-badge" style="display:none;background:#dc2626">0</span></button>
     <button id="tab-tl" onclick="setView('timeline')" class="legacy-hidden" style="display:none">📋 タイムライン</button><!-- 2026-10-08 店長：一旦非表示（?legacy=1 で出る）。以下 legacy-hidden の5つも同じ -->
     <button id="tab-staff" onclick="setView('staff')">👤 担当者別タスク</button>
-    <button id="tab-request" onclick="setView('request')">📌 依頼タスク <span id="tab-request-badge" class="tab-count-badge" style="display:none">0</span></button>
+    <button id="tab-request" onclick="setView('request')">📌 依頼タスク <span id="tab-request-badge" class="tab-count-badge" style="display:none">0</span><span id="tab-request-notices" class="tab-count-badge" style="display:none"></span></button>
     <button id="tab-retire" onclick="setView('retire')" class="legacy-hidden" style="display:none">✗ リタイアタスク <span id="tab-retire-badge" class="tab-count-badge" style="display:none;background:#dc2626">0</span></button>
     <button id="tab-thanks" onclick="setView('thanks')" class="legacy-hidden" style="display:none">💌 感謝 <span id="tab-thanks-badge" class="tab-count-badge" style="display:none">0</span></button>
     <button id="tab-game" onclick="setView('game')" class="legacy-hidden" style="display:none">🎮 ゲーム</button>
@@ -5226,7 +5240,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.43.2'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.44.0'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -7449,9 +7463,8 @@ function completeWithoutName(){
   if(goal) showGoalAchieved(goal.savedSec);
 }
 function cancelComplete(){
-  document.getElementById('complete-modal').classList.remove('show');
+  document.getElementById('complete-modal').classList.remove('show','request-pick');
   completingTaskId = null;
-  completingRequestId = null;
   refreshCurrentView();
 }
 document.getElementById('complete-modal').addEventListener('click', e => {
@@ -8287,7 +8300,9 @@ document.addEventListener('keydown', e => {
 window.addEventListener('storage', e => {
   if(e.key === STORAGE_KEY){
     state = loadState();
+    checkRequestConflicts();
     applyCrewAliases();
+    updateRequestNoticesBadge();
     if(currentView === 'off' || currentView === 'dashboard') refreshCurrentView(); else render();   // 5.7：⏰ 売場以外・📊 の画面では render() を呼ばない（繰り返しタスクを作って保存しない）
     try{ amRemoteRefresh(); }catch(_){}   // 売場マップ：登録の表が開いていれば、届いた中身で描き直す
   } else if(e.key === CREW_KEY){
@@ -9272,7 +9287,7 @@ function reduceTeamCleanliness(amount, by){
 }
 
 /* タスク完了時にポイントを付与（設定値ベース） */
-function awardPointsForTask(staffName, t){
+function awardPointsForTask(staffName, t, finishedAt=Date.now()){
   if(!staffName) return null;
   const p = getOrCreateProfile(staffName);
   const s = state.gameSettings || DEFAULT_GAME_SETTINGS;
@@ -9283,7 +9298,7 @@ function awardPointsForTask(staffName, t){
   const reasons = [usingTaskPoints ? `+${base} 完了（タスク設定）` : `+${base} 完了`];
   // 推定時間内ボーナス
   if(t.estimatedSeconds && t.startedAt){
-    const elapsed = (Date.now() - new Date(t.startedAt).getTime()) / 1000;
+    const elapsed = (finishedAt - new Date(t.startedAt).getTime()) / 1000;
     if(elapsed <= t.estimatedSeconds && (s.pointsTimeBonus || 0) > 0){
       pts += s.pointsTimeBonus;
       reasons.push(`+${s.pointsTimeBonus} 時間内`);
@@ -10817,12 +10832,23 @@ function updateBreakDisplay(){
 
 /* ========== 依頼タスクビュー ========== */
 function countPendingRequests(){
-  return (state.requestTasks || []).filter(r => !r.done).length;
+  return pendingRequests().length;
+}
+
+function updateRequestNoticesBadge(){
+  const bell = document.getElementById('tab-request-notices');
+  if(!bell) return;
+  const unread = requestNotices().length;
+  const text = unread ? '\u{1f514} '+unread : '';
+  if(bell.textContent === text) return;
+  bell.textContent = text;
+  bell.style.display = unread ? '' : 'none';
 }
 
 /* ヘッダーのバッジとタイムラインのバナーを更新 */
 function updateRequestBadges(){
   const cnt = countPendingRequests();
+  updateRequestNoticesBadge();
   const badge = document.getElementById('tab-request-badge');
   if(badge){
     if(cnt > 0){ badge.textContent = cnt; badge.style.display = ''; }
@@ -11040,75 +11066,323 @@ function saveRequest(){
 
 function deleteRequest(id){
   if(!confirm('この依頼タスクを削除しますか？')) return;
-  state.requestTasks = (state.requestTasks || []).filter(r => r.id !== id);
+  const r = requestTask(id);
+  if(!r || !putRequestEvent(r,'delete')) return;
+  state.requestTasks = (state.requestTasks || []).filter(r => String(r.id) !== String(id));
   saveState();
   refreshCurrentView();
   updateRequestBadges();
 }
 
-let completingRequestId = null;
+const REQUEST_EVENT = 'wsRequest_cycle_';
+const requestConflictNotices = new Map();
+const requestConflictQueue = [];
+let requestConflictTimer = null;
+const requestDevice = window.__v2?.store.device || Math.random().toString(36).slice(2);
+let requestStripOpen = false;
+
+function requestLastEvent(events,action,cycle){
+  for(let i=events.length-1;i>=0;i--){
+    const e = events[i];
+    if(e.action === action && e.cycle === cycle) return e;
+  }
+}
+
+// 新しい 操作は 先頭に 足す。保存先が 先に 受け取った 操作は 後ろに 残る。
+function requestRows(){
+  const bases = new Map((state.requestTasks || []).map(r => [String(r.id),r]));
+  const rows = [];
+  for(const id of new Set([...bases.keys(),...Object.keys(state)
+    .filter(key => key.startsWith(REQUEST_EVENT)).map(key => key.slice(REQUEST_EVENT.length))])){
+    const base = bases.get(id);
+    const record = state[REQUEST_EVENT+id];
+    const events = Array.isArray(record) ? record.filter(e => e && typeof e.id === 'string') : [];
+    const deleted = events.some(e => e.action === 'delete');
+    if(!base && !deleted) continue; // 旧版での 削除
+    const removed = new Set(), hidden = new Set(), seen = new Set();
+    const cancelled = new Map(), reopenedStarts = new Set();
+    let cycle = 0;
+    for(const e of events){
+      if(e.action === 'cancel'){
+        for(const target of e.targets || [e.target]){
+          removed.add(target);
+          // 自分も 取り消した 開始なら、別の 端末からの 取り消しは 知らせない。
+          if(!cancelled.has(target) || e.device === requestDevice) cancelled.set(target,e);
+        }
+      }
+      if(e.action === 'seen') seen.add(e.target);
+      if(e.action === 'delete') for(const key of e.targets || []) hidden.add(key);
+      if(e.action === 'reopen'){
+        cycle = Math.max(cycle,e.cycle+1);
+        for(const target of e.targets || [e.target]) removed.add(target);
+        for(const target of e.startTargets || []) reopenedStarts.add(target);
+        if(e.legacyStart) removed.add(e.legacyStart);
+      }
+    }
+    const legacyStart = base?.startedAt ? 'start:'+base.startedAt : '';
+    const legacyDone = base?.done ? 'done:'+(base.completedAt||'') : '';
+    const live = events.filter(e => !removed.has(e.id) && !hidden.has(e.id));
+    // 古い 回でも、見ていなかった 済みが 残っている 間は 未に 戻さない。
+    let done;
+    for(let i=live.length-1;i>=0;i--){
+      const e = live[i];
+      if(e.action === 'done' && (!done || e.cycle < done.cycle)) done = e;
+    }
+    const liveLegacyDone = legacyDone && !removed.has(legacyDone) && !hidden.has(legacyDone);
+    if(!done && liveLegacyDone){
+      done = {id:legacyDone,cycle,by:base.completedBy,at:base.completedAt,
+        startedAt:base.startedAt,startedBy:base.startedBy,actualSeconds:base.actualSeconds,legacy:true};
+    }
+    if(deleted && !done) continue;
+    let start;
+    if(!done){
+      start = requestLastEvent(live,'start',cycle);
+      if(!start && legacyStart && !removed.has(legacyStart)){
+        start = {id:legacyStart,at:base.startedAt,by:base.startedBy};
+      }
+    }
+    const r = {...(deleted ? (base || done.request) : base),id,cycle,legacyStart,deleted,
+      startId:start?.id,doneId:done?.id,doneCycle:done?.cycle,done:!!done,
+      startedAt:done?.startedAt || start?.at,startedBy:done?.startedBy || start?.by,
+      completedAt:done?.at,completedBy:done?.by,actualSeconds:done?.actualSeconds,
+      notice:!!done && !done.legacy && !seen.has(done.id),
+      visibleDoneIds:live.filter(e => e.action === 'done').map(e => e.id)};
+    if(liveLegacyDone) r.visibleDoneIds.push(legacyDone);
+    const starts = live.filter(e => e.action === 'start');
+    const winners = new Map();
+    for(const e of live.slice().reverse()){
+      if(e.action === 'done' && !winners.has(e.cycle)) winners.set(e.cycle,e);
+    }
+    r.completions = winners;
+    r.completion = done;
+    r.reopenStartTargets = starts.filter(e => e.cycle === cycle).map(e => e.id);
+    r.startTargets = r.reopenStartTargets.slice();
+    if(legacyStart && !removed.has(legacyStart)) r.startTargets.push(legacyStart);
+    r.reopenedStarts = reopenedStarts;
+    r.cancelled = cancelled;
+    r.localEvents = events.filter(e => e.device === requestDevice && (e.action === 'start' || e.action === 'done'));
+    rows.push(r);
+  }
+  return rows;
+}
+function requestTask(id){ return requestRows().find(r => r.id === String(id)); }
+function pendingRequests(){
+  return requestRows().filter(r => !r.done).sort((a,b) =>
+    (a.dueDate||'9999').localeCompare(b.dueDate||'9999') ||
+    (a.requestedAt||'').localeCompare(b.requestedAt||''));
+}
+function requestNotices(){ return requestRows().filter(r => r.notice && r.requestedBy); }
+function putRequestEvent(r,action,by=''){
+  if(action === 'reopen' && r.deleted){
+    amSnack('削除された依頼です',false);
+    return '';
+  }
+  const coll = window.__v2?.coll;
+  if(coll && !coll.synced){ requestSyncNotice(); return ''; }
+  const record = REQUEST_EVENT+r.id;
+  const id = Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);
+  const at = new Date().toISOString();
+  const e = {id,cycle:r.cycle,action,by,at,device:requestDevice};
+  if(action === 'done'){
+    Object.assign(e,{startId:r.startId,startedAt:r.startedAt,startedBy:r.startedBy,
+      actualSeconds:r.startedAt ? Math.max(0,Math.floor((Date.parse(at)-Date.parse(r.startedAt))/1000)) : 0,
+      request:{text:r.text,requestedBy:r.requestedBy}});
+  } else if(action === 'cancel'){
+    e.targets = r.startTargets;
+  } else if(action === 'delete'){
+    e.targets = r.visibleDoneIds;
+  } else if(action === 'seen'){
+    e.target = r.doneId;
+  } else if(action === 'reopen'){
+    e.targets = r.visibleDoneIds;
+    e.startTargets = r.reopenStartTargets;
+    e.legacyStart = r.legacyStart;
+  }
+  try{
+    const key = 's:'+record;
+    const previous = coll ? JSON.parse(coll.view()[key] || '[]') : state[record] || [];
+    const events = [e,...previous];
+    if(coll && !coll.setRecs({[key]:JSON.stringify(events)})){ requestSyncNotice(); return ''; }
+    state[record] = events;
+    if(!coll) saveState();
+  } catch(error){
+    requestSyncNotice();
+    return '';
+  }
+  return id;
+}
+function requestSyncNotice(){
+  amSnack('同期できません。つながってから もう一度 押してください',false);
+}
+function showRequestConflicts(){
+  requestConflictTimer = null;
+  if(!requestConflictQueue.length) return;
+  const snack = document.getElementById('am-snack');
+  if(snack && snack.classList.contains('show') && _amSnackFn){
+    requestConflictTimer = setTimeout(showRequestConflicts,250);
+    return;
+  }
+  amSnack(requestConflictQueue.shift(),false);
+  if(requestConflictQueue.length) requestConflictTimer = setTimeout(showRequestConflicts,2500);
+}
+function requestConflictNotice(message){
+  requestConflictQueue.push(message);
+  if(requestConflictTimer === null) showRequestConflicts();
+}
+function requestDoneMessage(by){
+  return (by ? by+' が' : '別の 端末で')+' 先に 済みにしました';
+}
+function checkRequestConflicts(show=true){
+  for(const r of requestRows()){
+    if(!r.localEvents.length) continue;
+    const notified = requestConflictNotices.get(r.id) || new Set();
+    requestConflictNotices.set(r.id,notified);
+    const notify = (key,message) => {
+      if(notified.has(key)) return;
+      notified.add(key);
+      if(show) requestConflictNotice(message);
+    };
+    for(const e of r.localEvents){
+      const done = e.action === 'done' ? r.completions.get(e.cycle) : r.completion;
+      if(e.action === 'done'){
+        if(done && done.device !== requestDevice) notify('done:'+done.id,requestDoneMessage(done.by));
+        continue;
+      }
+      const cancel = r.cancelled.get(e.id);
+      if(cancel){
+        if(cancel.device !== requestDevice) notify('cancel:'+cancel.id,'「'+r.text+'」の 開始が 取り消されました');
+        continue;
+      }
+      if(r.reopenedStarts.has(e.id)) continue;
+      if(done && done.device !== requestDevice){
+        // 同じ 開始を 別の 人が ふつうに 済みにした 時は、🔔 だけ。
+        const sameStart = done.startId ? done.startId === e.id : done.startedAt === e.at && done.startedBy === e.by;
+        if(!sameStart && !notified.has('start:'+e.id)) notify('done:'+done.id,requestDoneMessage(done.by));
+      } else if(!done && e.cycle < r.cycle){
+        notify('reopen:'+e.id,'「'+r.text+'」は 取消で 新しい 回に なりました。取りかかり直してください');
+      } else if(!done && r.startId){
+        if(e.id === r.startId) notified.delete('start:'+e.id);
+        else notify('start:'+e.id,'「'+r.text+'」は '+r.startedBy+' が 先に 取りかかりました');
+      }
+    }
+  }
+}
+function requestWords(jp,en,np){ return `${jp}<small>${en} / ${np}</small>`; }
+function requestButton(r,action,label){
+  return `<button type="button" data-id="${escapeHtml(r.id)}" data-action="${action}" onclick="${action}(this.dataset.id,event)">${label}</button>`;
+}
+function requestWorkButtons(r){
+  return r.startedAt
+    ? requestButton(r,'completeRequest',requestWords('済み','Done','सकियो'))+
+      requestButton(r,'cancelRequestStart',requestWords('取り消す','Cancel','रद्द गर्नुहोस्'))
+    : requestButton(r,'startRequest',requestWords('取りかかる','Start','सुरु गर्नुहोस्'));
+}
+function requestStripHtml(now){
+  const pending = pendingRequests();
+  if(!pending.length) return '';
+  const today = dateKey(new Date(now));
+  const rows = pending.slice(0,requestStripOpen ? pending.length : 3).map(r => {
+    const due = r.dueDate === today ? '今日まで' : r.dueDate
+      ? escapeHtml(r.dueDate.slice(5).split('-').map(Number).join('/'))+' まで'+(r.dueDate < today ? '（切れ）' : '')
+      : '期限なし';
+    const from = r.requestedBy ? '・'+escapeHtml(r.requestedBy)+' から' : '';
+    const who = r.startedAt && r.startedBy ? '・'+escapeHtml(r.startedBy)+' が 取りかかり中' : '';
+    const urgency = r.dueDate && r.dueDate <= today ? ' class="request-due-urgent"' : '';
+    return `<div class="request-strip-row"><div><b>${escapeHtml(r.text)}</b><small><span${urgency}>${due}</span>${from}${who}</small></div><div class="request-actions">${requestWorkButtons(r)}</div></div>`;
+  }).join('');
+  const more = pending.length > 3 ? `<button type="button" aria-expanded="${requestStripOpen}" onclick="requestStripOpen=!requestStripOpen;renderMapView()">
+    ${requestStripOpen ? requestWords('閉じる','Show less','बन्द गर्नुहोस्') : requestWords('ほか '+(pending.length-3)+'件','Show more','थप देखाउनुहोस्')}</button>` : '';
+  return `<section class="request-strip"><b>${requestWords('📌 手が 空いたら（依頼 '+pending.length+'）','When free','फुर्सद हुँदा')}</b>${rows}${more}</section>`;
+}
+function requestNoticeHtml(){
+  const rows = requestNotices().map(r => `<div class="request-notice"><div>
+    <b>${escapeHtml(r.text)}</b>・${requestCompletedLabel(r)}
+    <small>${escapeHtml(r.requestedBy)} へ</small></div>
+    ${requestButton(r,'seeRequest',requestWords('見た','Seen','हेरियो'))}</div>`).join('');
+  return rows ? `<section class="request-notices"><b>🔔 ${requestWords('知らせ','Notifications','सूचनाहरू')}</b>${rows}</section>` : '';
+}
+function seeRequest(id){
+  const r = requestTask(id);
+  if(r?.notice && putRequestEvent(r,'seen')) refreshCurrentView();
+}
+function requestPickName(title,heading,choose){
+  const modal = document.getElementById('complete-modal');
+  document.getElementById('complete-task-info').textContent = title;
+  const buttons = document.getElementById('complete-staff-buttons');
+  buttons.innerHTML = '<div style="flex-basis:100%">'+heading+'</div>';
+  for(const name of staffList()){
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'complete-name-btn';
+    button.textContent = name;
+    button.onclick = () => { modal.classList.remove('show','request-pick'); choose(name); };
+    buttons.append(button);
+  }
+  modal.classList.add('show','request-pick');
+}
+
 function completeRequest(id, ev){
   if(ev) ev.stopPropagation();
-  const r = (state.requestTasks || []).find(x => x.id === id);
-  if(!r || r.done) return;
-  // 開始ボタンを押していないと完了不可（実作業せずに完了するのを防ぐ）
-  if(!r.startedAt){
-    alert('先に「▶ 開始」ボタンを押してから完了してください。\n\n開始ボタンを押さずに完了することはできません。');
+  const r = requestTask(id);
+  if(!r || r.done || !r.startedAt) return;
+  if(staffList().length){
+    requestPickName(r.text,requestWords('済みに する 人','Who finished?','कसले सकाउनुभयो?'),name => completeRequestBy(id,r,name));
     return;
   }
-  // 従業員選択
-  if(staffList().length > 0){
-    completingRequestId = id;
-    // 既存の完了モーダルを流用（簡略版）
-    document.getElementById('complete-task-info').textContent = r.text || '(無題)';
-    const btnsEl = document.getElementById('complete-staff-buttons');
-    btnsEl.innerHTML = staffList().map(name =>
-      `<button class="complete-name-btn" onclick="completeRequestBy('${escapeHtml(name).replace(/'/g, "\\'")}')">${escapeHtml(name)}</button>`
-    ).join('');
-    document.getElementById('complete-modal').classList.add('show');
-    return;
-  }
-  r.done = true;
-  r.completedAt = new Date().toISOString();
-  if(r.startedAt) r.actualSeconds = Math.max(0, Math.floor((new Date(r.completedAt).getTime() - new Date(r.startedAt).getTime()) / 1000));
-  saveState();
-  refreshCurrentView();
-  updateRequestBadges();
+  completeRequestBy(id,r,r.startedBy || '');
 }
 
-function completeRequestBy(name){
-  if(!completingRequestId) return;
-  const r = (state.requestTasks || []).find(x => x.id === completingRequestId);
-  if(!r) return;
-  r.done = true;
-  r.completedBy = name;
-  r.completedAt = new Date().toISOString();
-  // 完了にかかった時間（開始から完了まで）を秒で記録
-  if(r.startedAt){
-    r.actualSeconds = Math.max(0, Math.floor((new Date(r.completedAt).getTime() - new Date(r.startedAt).getTime()) / 1000));
+function completeRequestBy(id,opened,name){
+  const live = requestTask(id);
+  const done = live?.completions.get(opened.cycle);
+  if(done || (live?.done && live.doneCycle === opened.cycle)){
+    requestConflictNotice(requestDoneMessage(done?.by || live.completedBy));
+    return;
   }
+  if(!live || live.deleted){ requestSyncNotice(); return; }
+  const finishedAt = Date.now();
+  const key = putRequestEvent(opened,'done',name);
+  if(!key) return;
+  refreshCurrentView();
+  if(!wsGameFxOn()) return;
+  const coll = window.__v2?.coll;
+  if(coll){
+    // 保存先に 先に 届いた 同じ 回の 済みだけ 点を 足す。
+    const record = 's:'+REQUEST_EVENT+id;
+    let received = false;
+    const off = coll.onChange(remote => {
+      if(!remote || received || coll.pending()) return;
+      received = true;
+      Promise.resolve().then(() => {
+        off();
+        const events = JSON.parse(coll.view()[record] || '[]');
+        const first = requestLastEvent(events,'done',opened.cycle);
+        if(first?.id === key) awardRequestCompletion(opened,name,finishedAt);
+      });
+    });
+    return;
+  }
+  awardRequestCompletion(opened,name,finishedAt);
+}
+
+function awardRequestCompletion(r,name,finishedAt){
   // 🎮 ポイント加算（タスクと同様、個別ポイント設定があれば優先）
-  const award = !wsGameFxOn() ? null : awardPointsForTask(name, {   // 2026-10-12：ゲームの画面を隠している間は、点数を足さない（?legacy=1 の時だけ今までどおり）
+  const award = awardPointsForTask(name, {
     estimatedSeconds: r.estimatedSeconds,
     startedAt: r.startedAt,
     carryOvers: r.carryOvers || [],
     checklist: r.checklist || [],
     cats: [],
     points: r.points
-  });
+  }, finishedAt);
   // チーム進捗（清掃度+1 / マスコット進化pt+1）と活動ログ
-  if(wsGameFxOn()){
   bumpTeamProgress(name);
   logStoreActivity('task', name, `📌 ${r.text || '依頼タスク'} 完了`);
-  }
   saveState();
-  document.getElementById('complete-modal').classList.remove('show');
-  completingRequestId = null;
-  let originEl = document.querySelector(`.request-card[data-request-id="${r.id}"]`);
+  const originEl = document.querySelector('.request-card[data-request-id="'+CSS.escape(r.id)+'"]');
   refreshCurrentView();
-  updateRequestBadges();
   // 2026-10-08 店長：ゲームのタブを隠したので、完了時のゲーム表示は出さない（ポイントの記録は裏で今までどおり）。?legacy=1 の時だけ出す
-  if(award && wsGameFxOn()){
+  if(award){
     fireConfetti(originEl);
     showPointsPop(originEl, award.pts, award.reasons);
     if(award.newTitles && award.newTitles.length > 0){
@@ -11128,49 +11402,44 @@ function completeRequestBy(name){
 
 function startRequest(id, ev){
   if(ev) ev.stopPropagation();
-  const r = (state.requestTasks || []).find(x => x.id === id);
-  if(!r || r.startedAt) return;
-  r.startedAt = new Date().toISOString();
-  saveState();
-  refreshCurrentView();
+  const r = requestTask(id);
+  if(!r || r.done || r.startedAt) return;
+  const choose = name => {
+    const live = requestTask(id);
+    if(!live || live.deleted || live.done || live.startedAt || live.cycle !== r.cycle){
+      requestConflictNotice(live?.startedBy ? live.startedBy+' が 先に 取りかかりました。' : '依頼が 更新されました。');
+      return;
+    }
+    const key = putRequestEvent(live,'start',name);
+    if(key) refreshCurrentView();
+  };
+  if(staffList().length){
+    requestPickName(r.text,requestWords('取りかかる 人','Who is starting?','कसले सुरु गर्दै हुनुहुन्छ?'),choose);
+  } else {
+    const name = prompt('取りかかる 人の 名前 / Your name / तपाईंको नाम')?.trim();
+    if(name) choose(name);
+  }
 }
 
 function cancelRequestStart(id, ev){
   if(ev) ev.stopPropagation();
-  const r = (state.requestTasks || []).find(x => x.id === id);
-  if(!r || !r.startedAt) return;
+  const r = requestTask(id);
+  if(!r || !r.startedAt || r.done) return;
   if(!confirm('開始を取り消しますか？\n（経過時間は破棄されます）')) return;
-  delete r.startedAt;
-  saveState();
-  refreshCurrentView();
+  const key = putRequestEvent(r,'cancel');
+  if(key) refreshCurrentView();
 }
 
 function reopenRequest(id, ev){
   if(ev) ev.stopPropagation();
-  const r = (state.requestTasks || []).find(x => x.id === id);
-  if(!r) return;
-  r.done = false;
-  delete r.completedBy;
-  delete r.completedAt;
-  delete r.startedAt;
-  delete r.actualSeconds;
-  saveState();
-  refreshCurrentView();
-  updateRequestBadges();
+  const r = requestTask(id);
+  if(r?.done && putRequestEvent(r,'reopen')) refreshCurrentView();
 }
-
 function renderRequestView(){
   const view = document.getElementById('request-view');
   if(!view) return;
-  const list = state.requestTasks || [];
-  // 期限近い順 → 期限なしは下に
-  const pending = list.filter(r => !r.done).sort((a,b) => {
-    if(a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
-    if(a.dueDate) return -1;
-    if(b.dueDate) return 1;
-    return (a.requestedAt || '').localeCompare(b.requestedAt || '');
-  });
-  const done = list.filter(r => r.done);
+  const pending = pendingRequests();
+  const done = requestRows().filter(r => r.done);
 
   let pendingHtml = '';
   if(pending.length === 0){
@@ -11204,9 +11473,17 @@ function renderRequestView(){
         <strong>未完了 ${pending.length}件</strong> ／ 完了済み ${done.length}件
       </div>
     </div>
+    ${requestNoticeHtml()}
     ${pendingHtml}
     ${doneHtml}
   `;
+}
+
+function requestCompletedLabel(r){
+  const time = Date.parse(r.completedAt);
+  const date = new Date(time);
+  const when = Number.isFinite(time) ? ' '+(date.getMonth()+1)+'/'+date.getDate()+' '+amHM(time) : '';
+  return '済み'+when+' '+escapeHtml(r.completedBy||'名前 なし');
 }
 
 function renderRequestCard(r){
@@ -11214,6 +11491,7 @@ function renderRequestCard(r){
   const statusIcon = r.done ? '✓' : (r.startedAt ? '●' : '○');
   const tanLabel = {counter:'カウンター', back:'後方', both:'両方'}[r.tan] || '';
   const meta = [];
+  if(r.startedAt && !r.done && r.startedBy) meta.push("取りかかり中 "+r.startedBy);
   if(r.requestedBy) meta.push(`依頼: ${r.requestedBy}`);
   if(tanLabel) meta.push(`担当: ${tanLabel}`);
   if(r.estimatedSeconds) meta.push(`目安 ${fmtTargetLabel(r.estimatedSeconds)}`);
@@ -11224,7 +11502,7 @@ function renderRequestCard(r){
   const ptsBadge = (Number.isFinite(r.points) && r.points > 0)
     ? `<span class="points-badge ws-gw" title="このタスクを完了すると ${r.points}pt 獲得">🪙 +${r.points}pt</span>`
     : '';
-  const completedBy = (r.done && r.completedBy) ? `<span class="rq-completed-by">✓ ${escapeHtml(r.completedBy)}</span>` : '';
+  const completedBy = r.done ? `<span class="rq-completed-by">${requestCompletedLabel(r)}</span>` : '';
 
   // 期限バッジ
   let dueBadge = '';
@@ -11255,15 +11533,9 @@ function renderRequestCard(r){
     actionsHtml = `<button class="task-icon-btn" style="border:1px solid var(--border);border-radius:14px;padding:3px 12px" onclick="reopenRequest('${r.id}', event)">↶ 取消</button>`;
   } else if(r.startedAt){
     const elapsed = Math.floor((Date.now() - new Date(r.startedAt).getTime()) / 1000);
-    actionsHtml = `
-      <span class="task-progress-badge" data-progress-task="${r.id}" data-started="${r.startedAt}" onclick="cancelRequestStart('${r.id}', event)" title="クリックで開始を取り消し">進行中 ${fmtTimerTime(elapsed)}</span>
-      <button class="task-start-btn" style="background:linear-gradient(135deg,#10b981,#059669)" onclick="completeRequest('${r.id}', event)">✓ 完了</button>
-    `;
+    actionsHtml = `<span class="task-progress-badge" data-progress-task="${r.id}" data-started="${r.startedAt}">進行中 ${fmtTimerTime(elapsed)}</span>${requestWorkButtons(r)}`;
   } else {
-    // 未開始：開始ボタンのみ。完了は開始後に解放（実作業せず完了するのを防ぐ）
-    actionsHtml = `
-      <button class="task-start-btn" onclick="startRequest('${r.id}', event)">▶ 開始</button>
-    `;
+    actionsHtml = requestWorkButtons(r);
   }
   // 削除ボタンは管理者のみ
   const adminDelete = isAdmin ? `<button class="task-icon-btn" style="color:var(--red);border:1px solid var(--red);border-radius:14px;padding:3px 10px" onclick="deleteRequest('${r.id}')">🗑</button>` : '';
@@ -14131,11 +14403,11 @@ function amNxColumnHtml(rows,q,here,hold,now,sel,ph,wide,priority,extra,lateN=0)
  rows.forEach((x,i)=>{
    if(i===lateAt) html+=late;
    if(priority&&!amNxColumnFirst(x)){ html+=priority; priority=''; }
-   if(!x.handover&&x.k!=='fire'&&!after&&amNxSlot(x,now)?.s>now){ after=true; html+='<div class="nxa-sec nxa-after">このあと<small>Later / यसपछि</small></div>'; }
+   if(!x.handover&&x.k!=='fire'&&!after&&amNxSlot(x,now)?.s>now){ after=true; html+=requestStripHtml(now)+'<div class="nxa-sec nxa-after">このあと<small>Later / यसपछि</small></div>'; }
    html+=amNxRowHtml(x,nums[i],now,ph,!!sel&&sel.id===x.id,wide,i===0,true);
    if(sel&&sel.id===x.id) html+=amNxOpenHtml(x,q,here,hold,now);
  });
- return html+(lateAt===rows.length?late:'')+priority+(counter?'</div>':'');
+ return html+(lateAt===rows.length?late:'')+priority+(!after?requestStripHtml(now):'')+(counter?'</div>':'');
 }
 
 function amRunDoEnd(k,now,v,fl){
@@ -14923,13 +15195,13 @@ function amNxRenderBody(view){
       if(lgA.length||missed.length) col+='<div class="nxa-priority">'+longHtml()+amNxMissedRowsHtml(missed,0)+'</div>';
       col+=amKcNxColHtml(q,now,ph,sel,x=>amNxOpenHtml(x,q,here,hold,now));
     }
+    const gvN=amNxGvNow(now).live.length;   // 5.31：きょう 諦めた（取り消して いない）数
     if(!kcv){
       const shown=amNxColumnRows(cq,now,hoRead,act.concat(lgA));
       const lateN=shown.filter(x=>x.k==='fire'&&!x.lock).length;
       const priority='';
       col+=amNxColumnHtml(shown,q,here,hold,now,sel,ph,wide,priority,lgA.length,lateN);
     }
-    const gvN=amNxGvNow(now).live.length;   // 5.31：きょう 諦めた（取り消して いない）数
     if(!q.length&&!kcv) col+=lgA.length?`<div class="nxa-none long">⏳ 長い ${lgA.length}件があります<small>Long: ${lgA.length} / लामो: ${lgA.length}</small>${gvN?`<small>諦めた ${gvN}件は 下から 戻せます</small>`:''}</div>`:amNxMissToday(now)===0?`<div class="nxa-none">✨ ここまで 全部 済<small>All done so far / अहिलेसम्म सबै सकियो</small></div>`:`<div class="nxa-none">✅ いまは 間に合っています${gvN?`<small>諦めた ${gvN}件は 下から 戻せます</small>`:'<small>All caught up / सबै समयमै</small>'}</div>`;   // 5.37.1：長い 回だけ 残る 時は 件数を 出す。きょう 抜けが 無ければ ✨
     if(gvN&&!kcv) col+=`<button type="button" class="nxb nxa-gvl" id="nxa-gvl" onclick="amNxGvList()">🏳 きょう 諦めた ${gvN}件<small>押すと 戻せる / Given up today</small></button>`;   // 5.31
     if(!kcv) col+=amNxMissedRowsHtml(missed,(amNxRowNums(amNxColumnRows(cq,now,hoRead,act.concat(lgA))).pop()||0)+lgA.length+1)+amNxDoneColumn(now);
@@ -21560,6 +21832,7 @@ async function start(){
   }
   gistSuppressPush = false;
 
+  checkRequestConflicts(false);
   // 3) UI初期描画
   applyAdminMode();
   gistUpdateStatus();
