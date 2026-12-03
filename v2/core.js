@@ -319,6 +319,7 @@
       return new Promise(function (res) {
         var done = false, fin = function () { if (!done) { done = true; res(c); } };
         c.unsub = self.be.watch(self.id('i', name), function (idx) { c._onIndex(idx).then(fin, fin); }, function (e) { self.error = '受信できません（' + ((e && e.code) || e) + '）'; self._emit(); fin(); });
+        c.unsub = (function (stop) { return function () { clearTimeout(c._initT); c._initTurn = (c._initTurn || 0) + 1; return stop.call(this); }; })(c.unsub);
         setTimeout(fin, c.synced ? 300 : 6000);     // 端末に前の中身があればすぐ開く。無ければ最初の受信を待つ（最大6秒）
       });
     }).then(function () { self.flush(); return c; });
@@ -365,11 +366,16 @@
     return n;
   };
   // 索引が届いた：版が進んだ記録だけ取りに行く
-  Coll.prototype._onIndex = function (idx) {
+  Coll.prototype._onIndex = function (idx, retry) {
     var self = this, st = this.store; idx = idx || { recs: {}, dels: {} };
+    var cold = !self.synced, turn, step = retry || 0, got = cold && (self._got || (self._got = Object.create(null)));
+    if (cold) { clearTimeout(self._initT); turn = self._initTurn = (self._initTurn || 0) + 1;
+      Object.keys(got).forEach(function (k) { if (!(got[k].rev >= (idx.recs || {})[k])) delete got[k]; });
+    }
     var need = Object.keys(idx.recs || {}).filter(function (k) { return !self.recs[k] || self.recs[k].rev < idx.recs[k]; });
     var failed = false;
     return Promise.all(need.map(function (k) {
+      if (got && got[k] && got[k].rev >= idx.recs[k]) return got[k];
       var read;
       try { read = st.be.get(st.id('r', self.name, k)); } catch (e) { read = Promise.reject(e); }
       return read.catch(function (e) {
@@ -377,7 +383,16 @@
         failed = true; return null;
       });
     })).then(function (docs) {
-      if (failed && !self.synced) return;
+      if (cold && !self.synced) docs.forEach(function (d, i) {
+        var k = need[i]; if (d && d.rev >= idx.recs[k] && (!got[k] || got[k].rev < d.rev)) got[k] = d;
+      });
+      if (cold && ((failed && turn < self._initDone) || (retry && turn !== self._initTurn))) return;
+      if (failed && !self.synced) {
+        if (turn !== self._initTurn) return;
+        self._initDone = turn;
+        return void (self._initT = setTimeout(function () { if (!self.synced && turn === self._initTurn && st.status().online) self._onIndex(idx, Math.min(step + 1, 5)); }, [2000, 5000, 15000, 30000, 60000, 300000][step]));
+      }
+      if (cold && !failed) { if (self._initDone) self._initDone = turn; clearTimeout(self._initT); self._got = null; }
       var added = false;
       docs.forEach(function (d, i) {
         var k = need[i];
