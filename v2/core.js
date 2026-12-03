@@ -114,6 +114,7 @@
     var baseRev = op.base ? op.base.rev : 0, rRev = remote ? remote.rev : 0;
     var rDel = !remote || !!remote.del;
     if (op.force) { if (op.next === null) return rDel ? { noop: true } : { write: null }; return (!rDel && remote.d === op.next) ? { noop: true } : { write: op.next }; }
+    if (op.cancelled) return { noop: true };
     if (rRev === baseRev) {                                   // 相手は進んでいない → そのまま書ける
       if (op.next === null) return rDel ? { noop: true } : { write: null };
       if (!rDel && remote.d === op.next) return { noop: true };
@@ -349,11 +350,19 @@
       var ops = st.outbox.filter(function (x) { return x.coll === self.name && x.rec === rec; }), lastOp = ops[ops.length - 1];
       var label = ''; try { label = self.spec.label ? self.spec.label(rec, next === null ? (cur || '') : next) : rec; } catch (e) { label = rec; }
       if (lastOp && !lastOp.inflight) {
+        var remote = self.recs[rec], base = lastOp.base;
+        // 送った中身が受信で届いていたら、その版を基準に取り消す
+        if (remote && (lastOp.next === null ? remote.del : !remote.del && remote.d === lastOp.next) &&
+            (!base || (!base.chain && base.rev < remote.rev))) lastOp.base = { rev: remote.rev, d: remote.d, del: !!remote.del };
         lastOp.next = next; lastOp.t = now; lastOp.label = label; if (o.force) lastOp.force = true;
         // 前の中身に戻った変更は、送る列から外す。ただし基準が「画面が見ていた中身」（rev -1）の続きの変更は外さない
         // （保存先にはほかの端末の分が入っているので、送って合わせ、その結果を画面に知らせる）
         var b = lastOp.base, same = b && !b.chain && b.rev !== -1 && ((next === null && b.del) || (next !== null && !b.del && b.d === next));
-        if ((same || (!b && next === null)) && !lastOp.force) st.outbox.splice(st.outbox.indexOf(lastOp), 1);
+        // 届いた版が進んでいたら、元の基準で送って合わせ、画面にも知らせる
+        lastOp.cancelled = (same || (!b && next === null)) && !lastOp.force;
+        if (lastOp.cancelled && (!remote || remote.rev === (b ? b.rev : 0))) {
+          st.outbox.splice(st.outbox.indexOf(lastOp), 1);
+        }
       } else {
         var base = lastOp ? { chain: lastOp.id } : (self.recs[rec] ? { rev: self.recs[rec].rev, d: self.recs[rec].d, del: !!self.recs[rec].del } : null);
         st.outbox.push({ id: rid(), coll: self.name, rec: rec, base: base, next: next, t: now, why: o.why || 'edit', label: label, force: !!o.force });
