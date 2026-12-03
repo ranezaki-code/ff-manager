@@ -3072,6 +3072,8 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 .nxa.port .nxa-it .nm{font-size:18px}
 .nxa .nxa-it .sb{display:block;font-size:var(--f13);font-weight:700;line-height:1.25;margin-top:2px}
 .nxa .nxa-it .tm{flex:none;font-size:var(--f16);font-weight:800;white-space:nowrap}
+.nxa .nxa-clean{min-height:52px;width:100%;flex:none;text-align:left;padding:8px 12px}
+.nxa .nxa-clean .clean-tr,#complete-modal .clean-tr{display:block;font-size:13px;color:#7586a0;font-weight:400;white-space:nowrap}
 .nxa .nxa-it.late{background:var(--late);border-color:var(--late);color:#fff}
 .nxa .nxa-it.late .nxa-st{box-shadow:0 0 0 2px #fff}
 .nxa .nxa-it.soon{background:var(--soon);border-color:#D9A300}
@@ -15861,6 +15863,44 @@ function am5392ReadFrame(draw){
  [amLogRange,amOffStatus,amOffRecsOf,am5391Rounds,am5391TimeSince,am539Crew,am539Duty,am539AllowedIds,am539Learn,am539Tracked]=reads.map(am5392Memo);
  try{return draw();}finally{[amLogRange,amOffStatus,amOffRecsOf,am5391Rounds,am5391TimeSince,am539Crew,am539Duty,am539AllowedIds,am539Learn,am539Tracked]=reads;amOffSlots=slots;amLogDay=dayRead;_am5392Forgot=forgot;}
 }
+const amCleaning = { day:'', count:null, next:0, pending:null, again:false };
+function amCleaningHost(){
+  try{ return window.__EMBEDDED && parent!==window && parent.V2APP?.cleaningAvailable?.() ? parent.V2APP : null; }
+  catch(_){ return null; }
+}
+function refreshCleaningCount(force=false){
+  const app=amCleaningHost();
+  if(!app||document.hidden||currentView!=='map')return;
+  const now=Date.now(), day=amLogDay(now);
+  if(amCleaning.pending){
+    if(force)amCleaning.again=true;
+    return;
+  }
+  if(!force&&amCleaning.day===day&&now<amCleaning.next)return;
+  amCleaning.day=day;
+  amCleaning.next=now+120000;
+  amCleaning.pending=Promise.resolve().then(()=>app.cleaningCount(day)).then(count=>{
+    if(!count||!amCleaningHost()||amLogDay(Date.now())!==day||amCleaning.again)return;
+    const previous=amCleaning.count;
+    amCleaning.count={...count,day};
+    if(amNxOn()&&(previous?.day!==day||previous?.total!==count.total||previous?.done!==count.done))renderMapView();
+  }).catch(()=>{ amCleaning.next=Date.now()+30000; }).finally(()=>{
+    amCleaning.pending=null;
+    if(amCleaning.again){ amCleaning.again=false; refreshCleaningCount(true); }
+  });
+}
+function amCleaningRow(count){
+  if(!count?.total)return '';
+  const done=count.done===count.total;
+  return `<button type="button" class="nxb nxa-clean ${done?'nxa-done-row':'nxa-it'}" onclick="amOpenCleaning()"><span class="tx"><b>${done?'✓ ':''}今日の清掃</b><small class="clean-tr">Cleaning today／आजको सरसफाइ</small></span><span class="tm">${count.done}/${count.total}${done?' 済み':''}</span></button>`;
+}
+function amOpenCleaning(){
+  const app=amCleaningHost();
+  if(!app)return;
+  if(!staffList().length){ amSnack('名簿が 読めません',false); return; }
+  requestPickName('今日の清掃','押す人を 選んでください<small class="clean-tr">Choose your name／आफ्नो नाम छान्नुहोस्</small>',
+    name=>app.openCleaning(name));
+}
 function amNxRender(view){
  return am5392ReadFrame(()=>amNxRenderBody(view));
 }
@@ -15933,6 +15973,10 @@ function amNxRenderBody(view){
     if(ph&&M) h+=`<div class="nxa-prun" style="left:${M.x+M.w+8}px;top:${M.y}px;width:${W-2*g-M.w-8}px;height:${M.h}px">${runsH||ban}</div>`;
     const vngH=amNxVngHtml(vng,now), stkIn=((ph&&M)?vngH+trbH:((act.length||trbH)?vngH+secRun+trbH+runRows:vngH))+(!kcv&&lgA.length?'<div class="nxa-priority">'+longHtml(1)+'</div>':'');   // 取りかかり中は 列の 上に 貼り付く（.nxa-stk）
     let col=(state.amMh?amMhSummary(now):'')+hoH+(stkIn?`<div class="nxa-stk" id="nxa-stk">${stkIn}</div>`:'')+(ph&&M?'':ban);
+    if(amCleaningHost()){
+      refreshCleaningCount();
+      if(amCleaning.count?.day===amLogDay(now))col+=amCleaningRow(amCleaning.count);
+    }
     if(ph&&M&&runsH) col+=ban;
     const missed=am5391ViewRows(amLogDay(now),now);
     if(kcv){
@@ -18214,6 +18258,13 @@ document.addEventListener('keydown',e=>{
 });
 // 時間の経過で火が育つので、30秒ごとにマップとタブの数字を更新する（マップ登録の編集中は触らない）
 function amTick30(){
+  if(currentView==='map'&&amNxOn()&&amCleaningHost()){
+    if(amCleaning.count&&amCleaning.count.day!==amLogDay(Date.now())){
+      amCleaning.count=null;
+      renderMapView();
+    }
+    refreshCleaningCount();
+  }
   if(_amEd)return; if(currentView==='map') renderMapView(); else { updateMapBadge(); amOffRefresh(); }
   if(_amCard&&_amCard.af&&amSheetName()==='card') amOpenAfter(_amCard.af.wid,_amCard.af.src,true);   // 5.10：「あとの作業」のカードも 札（🟡 → 🔥）を描き直す
   else if(_amCard&&amSheetName()==='card'){

@@ -139,6 +139,267 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     }
   }
 
+  await test('清掃の営業日・初期9か所・曜日未定', () => {
+    const before = new Date(2026, 11, 3, 2, 59, 59).getTime();
+    assert(Uriba.cleanDay(before) === '2026-12-02', '3時前');
+    assert(Uriba.cleanDay(before + 1000) === '2026-12-03', '3時');
+    assert(Uriba.cleanPlaces({}).length === 9, '初期の場所');
+    assert(Uriba.cleanToday({}, '2026-12-03').length === 0, '曜日未定');
+  });
+  await test('清掃の曜日・しまう・地図の変更で済みを移さない', () => {
+    const place = { ...Uriba.cleanPlaces({})[0], weekday: 4 };
+    const key = Uriba.cleanRecordKey('2026-12-03', place.id);
+    const state = { places: { [place.id]: place }, cleaning: {
+      [key]: { presses: { clean: { a: { by: '試験A' }, b: { by: '試験B' } } }, undone: { b: true } }
+    } };
+    assert(Uriba.cleanToday(state, '2026-12-03')[0].entry.by === '試験A', '取り消し');
+    place.cell = 'coffee';
+    assert(Uriba.cleanToday(state, '2026-12-03')[0].key === key, '移動');
+    place.weekday = 5;
+    assert(!Uriba.cleanToday(state, '2026-12-03').length, '曜日変更');
+    place.active = false;
+    assert(!Uriba.cleanToday(state, '2026-12-04').length && state.cleaning[key], 'しまうと履歴');
+  });
+
+  async function cleanPair() {
+    const mem = await pair();
+    const sessions = await Promise.all(mem.stores.map(async store => {
+      const access = Uriba.settingsAccess(async () => true);
+      await access.unlock('test-only');
+      return Uriba.session(await store.open('uriba', 'uriba'), date, undefined, { access });
+    }));
+    return [mem.stores, sessions];
+  }
+  async function withCleaning(run) {
+    const clean = document.createElement('iframe');
+    clean.src = frame.src;
+    document.body.append(clean);
+    try {
+      const win = clean.contentWindow;
+      await until(() => win.uribaMock?.mapView().ready);
+      const mock = win.uribaMock, doc = clean.contentDocument;
+      const weekday = Uriba.weekday(Uriba.cleanDay());
+      const places = Uriba.cleanPlaces({}).slice(0, 3).map(place => ({ ...place, weekday }));
+      mock.session.coll.setRecs(Object.fromEntries(places.map(place => ['p:' + place.id, JSON.stringify(place)])));
+      doc.getElementById('clean-tab').click();
+      selectActor(doc, A);
+      await run(mock, doc, win);
+    } finally {
+      clean.remove();
+    }
+  }
+  await test('点検1 清掃を済みにしても行が移動しない', () => withCleaning(async (mock, doc) => {
+    const ids = () => [...doc.querySelectorAll('.clean-item button')].map(button => button.id);
+    const initial = ids();
+    assert(initial.length === 3, '試験の場所');
+    doc.getElementById(initial[0]).click();
+    await settle(mock.store);
+    mock.render();
+    assert(same(ids(), initial), '済みで行の位置が変わりました');
+  }));
+  await test('点検2 押している間に別の記録が届いてもボタンが残る', () => withCleaning(async (mock, doc, win) => {
+    const rows = Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay());
+    const target = rows[1];
+    const control = doc.getElementById('clean-place-' + target.place.id);
+    control.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles:true, pointerId:1, isPrimary:true }));
+    const record = { presses:{ clean:{ test:{ by:B, at:Date.now() } } } };
+    mock.session.coll.setRecs({ [rows[0].key]:JSON.stringify(record), [rows[2].key]:JSON.stringify(record) });
+    mock.render();
+    assert(control === doc.getElementById(control.id), '押していたボタンが消えました');
+    control.click();
+    control.dispatchEvent(new win.PointerEvent('pointerup', { bubbles:true, pointerId:1, isPrimary:true }));
+    await settle(mock.store);
+    assert(Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay()).every(row => row.entry), '済みが3件ありません');
+  }));
+  await test('再点検1 設定の受信で操作中の要素が残る', () => withCleaning(async (mock, doc) => {
+    mock.session.access.unlock = async () => true;
+    mock.session.access.active = () => true;
+    doc.getElementById('settings').click();
+    doc.getElementById('phrase').value = 'test-only';
+    doc.querySelector('#unlock form').requestSubmit();
+    await until(() => doc.querySelector('.clean-settings'));
+    doc.querySelector('.clean-place-order button').click();
+    const settings = doc.querySelector('.clean-settings');
+    const controls = [...settings.querySelectorAll('input, select, button')];
+    settings.querySelector('select').focus();
+    mock.render(true);
+    assert(controls.every(control => control.isConnected), '設定の操作要素が消えました');
+  }));
+  await test('再点検2 しまった場所の行が残り、最初の押しに守りが効く', () => withCleaning(async (mock, doc, win) => {
+    const [first, second] = Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay());
+    const control = row => doc.getElementById('clean-place-' + row.place.id);
+    const original = control(first);
+    mock.session.coll.setRecs({ ['p:' + first.place.id]:JSON.stringify({ ...first.place, active:false }) });
+    mock.render(true);
+    assert(control(first) === original && original.disabled, 'しまった場所の行が消えました');
+    const added = { ...first.place, id:'test-added', number:30 };
+    mock.session.coll.setRecs({ 'p:test-added':JSON.stringify(added) });
+    mock.render(true);
+    control(second).dispatchEvent(new win.MouseEvent('click', { bubbles:true, detail:1 }));
+    assert(!mock.session.coll.getState().cleaning?.[second.key] && doc.body.textContent.includes('動いたので'),
+      '最初の押しに守りが効きません');
+  }));
+  await test('再点検3 受信直後の押しで他端末の済みを取り消さない', () => withCleaning(async (mock, doc) => {
+    const [row] = Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay());
+    mock.session.coll.setRecs({ [row.key]:JSON.stringify({ presses:{ clean:{ remote:{ by:B, at:Date.now() } } } }) });
+    await settle(mock.store);
+    mock.render(true);
+    const control = doc.getElementById('clean-place-' + row.place.id);
+    assert(!control.disabled && control.dataset.done === 'true', '受信後の取り消しボタンがありません');
+    control.click();
+    assert(Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay())[0].entry?.by === B &&
+      doc.getElementById('notice').textContent === 'ほかの人が先に記録しました', '先に届いた済みを守れません');
+  }));
+  async function openPlaceSettings(mock, doc) {
+    mock.session.access.unlock = async () => true;
+    mock.session.access.active = () => true;
+    doc.getElementById('settings').click();
+    doc.getElementById('phrase').value = 'test-only';
+    doc.querySelector('#unlock form').requestSubmit();
+    await until(() => doc.querySelector('.clean-settings'));
+  }
+  async function remoteCleaningPress(mock, row, stamp = 'remote') {
+    mock.session.coll.setRecs({ [row.key]:JSON.stringify({ presses:{ clean:{ [stamp]:{ by:B, at:Date.now() } } } }) });
+    await settle(mock.store);
+    mock.render(true);
+  }
+  await test('頼み5-1 知らせで行の位置が動かない', () => withCleaning(async (mock, doc) => {
+    const [row] = Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay());
+    await settle(mock.store);
+    await remoteCleaningPress(mock, row);
+    const positions = () => [...doc.querySelectorAll('.clean-item button')].map(button => button.getBoundingClientRect().top);
+    const before = positions();
+    doc.getElementById('clean-place-' + row.place.id).click();
+    assert(doc.getElementById('notice').textContent === 'ほかの人が先に記録しました', '知らせが出ません');
+    assert(same(positions(), before), '知らせで行の位置が動きました');
+  }));
+  await test('頼み5-2 種類と場所の選択を受信後も保つ', () => withCleaning(async (mock, doc) => {
+    await openPlaceSettings(mock, doc);
+    const row = doc.querySelector('.clean-place-order');
+    row.firstElementChild.click();
+    const [type, cell] = doc.querySelectorAll('.clean-settings select');
+    const previous = [type.value, cell.value];
+    const map = mock.mapView().map;
+    const place = map.cells.find(item => String(item.id) === cell.value);
+    assert(previous[0] && place, '試験の初期選択がありません');
+    place.label += ' 更新';
+    assert(mock.session.addCleanType('追加試験'), '試験の種類を足せません');
+    mock.render(true);
+    assert([...type.options].some(option => option.value === '追加試験'), '種類の受信がありません');
+    assert(same([type.value, cell.value], previous), '受信で選択が消えました');
+    map.cells.splice(map.cells.indexOf(place), 1);
+    mock.render(true);
+    assert(cell.value === previous[1] && cell.selectedOptions[0]?.textContent.includes('（今は無い）'),
+      '無くなった場所が残りません');
+  }));
+  await test('頼み5-3 受信した順を押下と入力が終わってから反映する', () => withCleaning(async (mock, doc, win) => {
+    await openPlaceSettings(mock, doc);
+    const order = () => [...doc.querySelectorAll('.clean-place-order')].map(row => row.dataset.place);
+    const before = order();
+    const control = doc.querySelector('.clean-place-order button');
+    control.click();
+    const pressed = doc.querySelector('.clean-place-order button');
+    const pointer = { bubbles:true, pointerId:7, isPrimary:true };
+    pressed.dispatchEvent(new win.PointerEvent('pointerdown', pointer));
+    assert(mock.session.moveCleanPlace(before[0], 1), '試験の並べ替えができません');
+    mock.render(true);
+    assert(same(order(), before) && pressed.isConnected, '押している行が動きました');
+    pressed.dispatchEvent(new win.PointerEvent('pointerup', pointer));
+    const input = doc.querySelector('.clean-settings input');
+    input.focus();
+    mock.render(true);
+    assert(same(order(), before), '入力中に行が動きました');
+    input.blur();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const expected = Uriba.cleanPlaces(mock.session.coll.getState()).map(place => place.id);
+    assert(!same(expected, before) && same(order(), expected), '受信した順になりません');
+  }));
+  await test('頼み5-4 清掃の知らせは8秒と次の押下と作業への移動で消える', () => withCleaning(async (mock, doc, win) => {
+    await settle(mock.store);
+    const [row, other] = Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay());
+    const button = place => doc.getElementById('clean-place-' + place.id);
+    const notice = doc.getElementById('notice');
+    const timeout = win.setTimeout;
+    let expire;
+    win.setTimeout = (fn, delay, ...args) => {
+      if (delay === 8000) expire = fn;
+      return timeout.call(win, fn, delay, ...args);
+    };
+    try {
+      await remoteCleaningPress(mock, row);
+      button(row.place).click();
+      assert(notice.textContent && expire, '8秒の消去がありません');
+      expire();
+      assert(!notice.textContent, '8秒で知らせが消えません');
+      button(row.place).click();
+      button(other.place).click();
+      await settle(mock.store);
+      assert(!notice.textContent, '次の押下で知らせが消えません');
+      await remoteCleaningPress(mock, row, 'remote-again');
+      button(row.place).click();
+      assert(notice.textContent, '移動前に清掃の知らせが出ません');
+      doc.getElementById('work').click();
+      assert(!notice.textContent, '作業に清掃の知らせが残りました');
+      doc.getElementById('clean-tab').click();
+      button(other.place).click();
+      assert(mock.session.coll.pending(), '試験の清掃が送信待ちになりません');
+      doc.getElementById('work').click();
+      assert(!notice.textContent, '作業に清掃の送信待ちが出ました');
+      await settle(mock.store);
+    } finally {
+      win.setTimeout = timeout;
+    }
+  }));
+  await test('再点検8 清掃の保存失敗は作業に1行出る', () => withCleaning(async (mock, doc) => {
+    await settle(mock.store);
+    const [row] = Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay());
+    const backend = mock.store.be;
+    const txn = backend.txn;
+    backend.txn = () => Promise.reject(Object.assign(Error('denied'), {code:'permission-denied'}));
+    try {
+      doc.getElementById('clean-place-' + row.place.id).click();
+      await mock.store.flush();
+      doc.getElementById('work').click();
+      const line = doc.querySelector('#task-notices .clean-failure');
+      assert(line?.textContent.includes('清掃の保存に失敗しています') &&
+        !doc.querySelector('#task-notices').hidden && doc.getElementById('notice').textContent === '',
+        '作業に清掃の知らせが1行出ません');
+      doc.getElementById('clean-tab').click();
+      assert(!doc.querySelector('.clean-failure'), '清掃にも作業用の知らせが出ました');
+    } finally {
+      backend.txn = txn;
+      await settle(mock.store);
+    }
+  }));
+  await test('点検3 同時追加の番号は10・11', async () => {
+    const [stores, sessions] = await cleanPair();
+    const blank = { id:'', name:'', type:'フィルター', cell:null, weekday:null, active:true };
+    const ids = sessions.map((session, i) => session.savePlace({ ...blank, name:'試験' + i }, blank));
+    assert(ids.every(Boolean), '場所を追加できません');
+    await settle(...stores);
+    await until(() => Uriba.cleanPlaces(sessions[0].coll.getState()).length === 11);
+    const added = Uriba.cleanPlaces(sessions[0].coll.getState()).filter(place => ids.includes(place.id));
+    assert(same(added.map(place => place.number), [10, 11]), '番号が10・11になりません');
+    assert(added[0].id.localeCompare(added[1].id) < 0, '同じ番号を id の順に分けません');
+    assert(added.every(place => place.active && place.type === blank.type && place.weekday === null && place.cell === null),
+      '追加時の初期値が残りません');
+    const archived = added[1];
+    sessions[0].savePlace({ ...archived, active:false }, archived);
+    const next = sessions[0].savePlace({ name:'次の試験', type:'フィルター', cell:null, weekday:null, active:true });
+    assert(Uriba.cleanPlaces(sessions[0].coll.getState()).find(place => place.id === next)?.number === 12,
+      'しまった場所の番号を使い回しました');
+  });
+  await test('点検4 名前の保存で曜日・場所・しまうを戻さない', async () => {
+    const [stores, [a, b]] = await cleanPair();
+    const original = Uriba.cleanPlaces({})[0];
+    b.savePlace({ ...original, weekday:2, cell:null, active:false }, original);
+    await settle(stores[1]);
+    a.savePlace({ ...original, name:'試験の名前' }, original);
+    await settle(...stores);
+    await until(() => Uriba.cleanPlaces(b.coll.getState())[0].name === '試験の名前');
+    const place = Uriba.cleanPlaces(b.coll.getState())[0];
+    assert(place.weekday === 2 && place.cell === null && !place.active, '別の端末の変更が戻りました');
+  });
   await test('第3段 uribaspec.js が404でも入口・店の一覧・FF・WS・カレンダー・書き出しが動く', async () => {
     for (const enabled of [false, true]) await withEntry(enabled, true, async entry => {
       assert(!entry.Uriba && entry.document.querySelector('.store-item')?.dataset.id === 'test-om',

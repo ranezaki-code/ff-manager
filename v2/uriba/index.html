@@ -138,10 +138,14 @@ body.embedded header{justify-content:flex-end}
 #task-notices[hidden]{display:none}
 #task-notices ul{margin:0 0 4px;padding:0;list-style:none}
 #task-notices li{overflow-wrap:anywhere;border-inline-start:3px solid var(--red);padding:3px 6px;color:var(--red)}
+.clean-failure{margin:0;color:var(--red)}
+#task-notices .clean-failure small{display:inline;margin-inline-start:6px}
 #task-notices li+li{margin-top:3px}
 #task-notices small,#notice-tr{display:block;font-size:13px}
 #notice-tr:empty{display:none}
 .note:has(#notice:empty):has(#notice-tr:empty){display:none}
+body.cleaning .note:has(#notice:empty):has(#notice-tr:empty){display:block;visibility:hidden}
+body.cleaning .notice-lines{height:40px;line-height:20px;overflow:hidden;overflow-wrap:anywhere}
 #notice{margin:0}
 .note.failure{border-inline-start:3px solid var(--red);color:var(--red)}
 #task-notices .notice-actions{display:flex;flex-wrap:wrap;gap:4px}
@@ -178,12 +182,98 @@ body.embedded header{justify-content:flex-end}
   .drawing{min-height:515px}
 }
 </style>
+<style>
+#clean-board{position:relative;isolation:isolate;width:100%;margin:auto;background:#fff}
+#clean-board[hidden],#clean-tab[hidden],#clean-return[hidden]{display:none}
+.cleaning .map-scroll,.cleaning .map-controls,.cleaning .map-footer .legend,.cleaning .map-hint{display:none}
+.clean-cell,.clean-pin,.clean-frame{position:absolute;box-sizing:border-box}
+.clean-frame{border:1px solid #13294b}
+.clean-cell{display:grid;place-items:center;text-align:center;overflow:hidden;white-space:pre-line;
+  border:1px solid #c5ceda;background:#f2f5f8;color:#334155;font-size:clamp(6px,1vw,10px);line-height:1}
+.clean-cell[data-kind=zone]{background:none;border-style:dashed}.clean-cell[data-kind=text]{background:none;border:0}
+.clean-cell[data-kind=door]{background:white;border-style:dashed}
+.clean-labels{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#clean-board .map-callout,#clean-board .map-callout-line{z-index:1}
+button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
+.clean-pin,.clean-number{border-radius:100px;background:#c62828;color:white;font-weight:800;z-index:1}
+.clean-pin{transform:translate(-50%,-50%);border:0;width:48px;height:48px;
+  padding:0;background:transparent;display:grid;place-items:center}
+.clean-pin span{box-sizing:border-box;display:grid;place-items:center;min-width:22px;min-height:22px;padding:0 3px;
+  border:2px solid white;border-radius:100px;background:#c62828;color:white;font-size:11px}
+.clean-pin[data-compact] span{min-width:17px;min-height:17px;padding:0 2px;font-size:9px;border-width:1px}
+.clean-pin[data-edit]{touch-action:none;cursor:grab}
+.clean-item[data-done] .clean-number,.clean-pin[data-done] span,.clean-pin[data-edit] span{background:#115a9f}
+.clean-cell[data-clean-status=due]{border:2px solid #c62828;z-index:1}
+.clean-cell[data-clean-status=done]{border:2px solid #115a9f;z-index:1}
+.clean-pin{z-index:2}
+.clean-number{display:inline-block;max-width:100%;padding:3px 7px;overflow-wrap:anywhere}
+.clean-sub{display:block;color:#7586a0;font-size:13px;font-weight:400;line-height:1.3}
+.clean-sub{white-space:nowrap}.clean-type{display:inline-block;margin-left:6px;padding:0 6px;border-radius:12px;
+  border:1px solid #a8d3ef;background:#e7f3fb;color:#115a9f;font-size:13px;max-width:100%;overflow-wrap:anywhere}
+.clean-totals{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.clean-totals b{color:#115a9f}.cleaning h2{margin:.6em 0 .25em}
+.clean-item{display:grid;grid-template-columns:auto minmax(0,1fr) 100px;gap:8px;align-items:center;
+  padding:5px;margin:5px 0;border:1px solid #e49696;border-radius:8px;background:#fcecec}
+.clean-item[data-archived]{opacity:.55}
+.clean-item[data-done]{background:#e7f3fb;border-color:#a8d3ef}
+.clean-item-label{min-width:0}
+.clean-item-title{display:grid;gap:2px;line-height:1.15}
+.clean-item-title strong,.clean-item-history{white-space:normal;overflow-wrap:anywhere}
+.clean-item-title .clean-type{justify-self:start;margin:0;padding-inline:4px}
+.clean-item-meta{display:grid;min-width:0}
+.clean-item-meta .clean-sub{white-space:normal}
+.clean-item-history{display:block;max-width:100%;min-height:1.2em;font-size:12px;line-height:1.2;min-width:0}
+@media(max-width:820px){
+  .clean-item{grid-template-columns:auto minmax(0,1fr) minmax(80px, 95px)}
+  .clean-item-history{min-height:2.4em}
+}
+.clean-item button{min-width:0}
+.clean-item button .clean-sub{font-size:11px;white-space:normal}
+.cleaning h2.clean-remaining,.cleaning h2.clean-result{font-size:1.4rem;line-height:1.3;margin:8px 0 3px}
+.cleaning h2.clean-remaining{color:#b91c1c}
+.clean-map-toggle{display:none}
+.clean-item button{padding-inline:5px}
+.clean-settings{overflow-wrap:anywhere}
+.clean-item button,.clean-settings button,#clean-return,#clean-tab{min-height:48px}
+.clean-settings-columns{display:grid;gap:8px;align-items:start}
+.clean-settings form{display:grid;gap:6px;padding:8px;border:1px solid #a8d3ef;border-radius:8px}
+.clean-settings label{display:grid;gap:4px}.clean-settings select,.clean-settings input{width:100%;min-width:0;min-height:48px;font:inherit}
+.clean-settings .clean-options{display:flex;flex-wrap:wrap;gap:4px}
+.clean-weekdays button{border-radius:50%;width:48px;min-width:48px;height:48px;padding:0}
+.clean-place-list{container-type:inline-size;display:grid;gap:4px;max-height:360px;overflow:auto;margin:6px 0;padding:3px}
+.clean-place-order{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;gap:4px;align-items:center}
+@container (max-width:235px){
+  .clean-place-order{padding-bottom:4px;border-bottom:1px solid #c5ceda}
+  .clean-place-order button:first-child{grid-column:1/-1}
+  .clean-place-order button:nth-child(2){grid-column:2}
+}
+.clean-place-order button:not(:first-child){text-align:center}
+.clean-place-list button{text-align:left;line-height:1.25;padding:4px 6px}
+.clean-place-list button[aria-pressed=true]{border:2px solid #115a9f;background:#e7f3fb}
+.clean-options button[aria-pressed=true]{background:#115a9f;color:white}
+.clean-result{margin:8px 0;color:var(--blue);font-weight:bold}
+@media(min-width:641px){
+  .cleaning-settings main{grid-template-columns:minmax(0,1fr) minmax(0,64%);grid-template-rows:minmax(0,1fr)}
+  .clean-settings-columns{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+}
+@media(min-width:641px){.cleaning .drawing{container-type:size}
+  .cleaning #clean-board{width:min(100%,calc(100cqh * var(--clean-map-width, 1)))}}
+@media(max-width:640px){.cleaning .drawing{min-height:0;aspect-ratio:auto;max-height:none}
+  .cleaning:not(.cleaning-settings):not(.clean-map-first) .map{order:1}
+  .clean-map-toggle{display:inline-block;min-height:48px}
+  .cleaning #clean-board{max-width:100%}
+  .clean-item{gap:4px}.clean-item-title strong{font-size:14px}
+  .clean-settings .clean-place-list{max-height:192px}
+  .clean-settings form{scroll-margin-top:8px}}
+</style>
 </head>
 <body>
 <header>
   <nav aria-label="アプリ"><span>FF</span><span>WS</span><span class="active" aria-current="page">売場直し</span></nav>
   <div class="tools">
     <div class="mode"><button id="work" class="current" type="button" aria-pressed="true">作業</button><button id="settings" type="button" aria-pressed="false">設定</button></div>
+    <button id="clean-tab" type="button" aria-pressed="false" hidden>清掃</button>
+    <button id="clean-return" type="button" hidden>WS に 戻る</button>
     <label class="actor" for="actor">押す人：</label><select id="actor"><option value="">選んでください</option></select>
   </div>
 </header>
@@ -192,6 +282,7 @@ body.embedded header{justify-content:flex-end}
     <figcaption>売場図 <div class="map-controls"><button id="map-zoom" type="button" aria-pressed="false">拡大</button><select id="zone-picker" aria-label="棚を選ぶ"><option value="">棚を選ぶ</option></select></div></figcaption>
     <div class="drawing">
       <div class="map-scroll" tabindex="0" aria-label="売場図"><svg id="overlay" aria-label="棚の状態"></svg></div>
+      <div id="clean-board" aria-label="清掃の 売場図" hidden></div>
       <div id="nearby" class="nearby" role="group" aria-label="近くの棚" hidden></div>
     </div>
     <div class="map-footer">
@@ -201,7 +292,7 @@ body.embedded header{justify-content:flex-end}
     </div>
   </figure>
   <section class="panel" aria-label="作業と管理状況">
-    <div class="note" role="status"><p id="notice"></p><small id="notice-tr"></small></div>
+    <div class="note" role="status"><div class="notice-lines"><p id="notice"></p><small id="notice-tr"></small></div></div>
     <div id="task-notices" class="note" role="status" hidden></div>
     <div id="detail">読みこみ中</div>
   </section>
@@ -215,7 +306,7 @@ body.embedded header{justify-content:flex-end}
   </form>
 </dialog>
 <script src="../core.js?v=ad468c1a"></script>
-<script src="../uribaspec.js?v=b46a9223"></script>
+<script src="../uribaspec.js?v=4a604dee"></script>
 <script>
 (async function () {
   const $ = id => document.getElementById(id);
@@ -251,6 +342,9 @@ body.embedded header{justify-content:flex-end}
   const query = new URLSearchParams(location.search);
   const host = query.get('mem') !== '1' && query.get('embedded') === '1' && parent !== window ? parent.V2APP : null;
   const sid = host?.storeId();
+  let wsActor = '';
+  let enterCleaning;
+  if (host) window.openCleaningFromWs = name => { wsActor = name; enterCleaning?.(); };
   const { store, cloud } = host ? { store: host.store() } : Uriba.memory(date);
   document.body.classList.toggle('embedded', !!host);
   const loadingText = () => store.status().online ? '確かめています' : 'つながっていません。前の記録は まだ 見えません';
@@ -298,13 +392,29 @@ body.embedded header{justify-content:flex-end}
     saveChoice();
   }
   let actorUntil = Uriba.actorExpiry(choice);
+  let cleaning = false;
+  let cleaningSettings = false;
+  let cleanChoice;
+  let drawnCleanDay;
   function actorName() {
+    if (cleaning || cleaningSettings) {
+      const day = Uriba.cleanDay();
+      if (cleanChoice?.day === day && performance.now() < cleanChoice.until && staff.includes(cleanChoice.name)) return cleanChoice.name;
+      return '';
+    }
     const day = Uriba.today();
     if (choice?.day !== day || Date.now() >= choice.until || performance.now() >= actorUntil) return '';
     return staff.find(name => personNumber(name, day) === choice.number) || '';
   }
   actor.onchange = () => {
     const duration = 30 * 60000;
+    if (cleaning || cleaningSettings) {
+      cleanChoice = { name: actor.value, day: Uriba.cleanDay(), until: performance.now() + duration };
+      expandedAttempts = false;
+      message = '';
+      render();
+      return;
+    }
     const day = Uriba.today();
     const number = personNumber(actor.value, day);
     choice = { number, day, until: Date.now() + duration,
@@ -462,20 +572,21 @@ body.embedded header{justify-content:flex-end}
     const mv=Math.max(...L.map(l=>Array.from(l).length))+0.4;   // 縦書きは 字を 立てる（英字も 1字＝1字ぶんの 高さ）
     if(((n-1)*1.08+1.2)*F<=W&&mv*F<=H) return {o:'v', lines:L, bw:n*F*1.08, bh:mv*F};
     return null; }
-  function drawLabels() {
-    const scale = overlay.getScreenCTM()?.a;
+  function drawLabels({ overlay:labelLayer = overlay, scroller:labelArea = scroller,
+    zones:labelCells = zones, hitNodes:labelHits = hitNodes } = {}) {
+    const scale = labelLayer.getScreenCTM()?.a;
     if (!(scale > 0)) return;
-    overlay.querySelectorAll('.map-label-group').forEach(group => group.remove());
-    scroller.querySelectorAll('.map-callout,.map-callout-line').forEach(node => node.remove());
-    for (const [key, hit] of hitNodes) {
-      const cell = zones.get(key);
+    labelLayer.querySelectorAll('.map-label-group').forEach(group => group.remove());
+    labelArea.querySelectorAll('.map-callout,.map-callout-line').forEach(node => node.remove());
+    for (const [key, hit] of labelHits) {
+      const cell = labelCells.get(key);
       const width = Math.max(cell.w, 48.1 / scale);
       const height = Math.max(cell.h, 48.1 / scale);
       for (const [name, value] of Object.entries({ x: cell.x + (cell.w - width) / 2,
         y: cell.y + (cell.h - height) / 2, width, height })) hit.setAttribute(name, value);
     }
-    const cells = [...zones.values()].filter(cell => cell.label);
-    const target = zoom.offsetWidth && overlay.classList.contains('zoomed') ? 12 : 9;
+    const cells = [...labelCells.values()].filter(cell => cell.label);
+    const target = zoom.offsetWidth && labelLayer.classList.contains('zoomed') ? 12 : 9;
     const medium = innerWidth >= 960 && innerWidth <= 1100;
     const narrow = innerWidth >= 601 && innerWidth <= 640;
     const minPx = medium ? 6.25 : narrow ? 6 : .25;
@@ -503,7 +614,7 @@ body.embedded header{justify-content:flex-end}
         const font = px / scale;
         for (const lines of variants) {
           const label = amLblFit(lines, font, cell);
-          if (label && drawLabel(cell, label, font, px)) { fitted = true; break fit; }
+          if (label && drawLabel(cell, label, font, px, false, 0, labelLayer)) { fitted = true; break fit; }
         }
         if (!alias && (px === 7 || px === minPx) && innerWidth > 600) {
           const width = cell.w / font;
@@ -513,7 +624,7 @@ body.embedded header{justify-content:flex-end}
           const sorted = variants.sort((a, b) => compression(a) - compression(b));
           for (const lines of medium || narrow ? sorted : sorted.slice(0, 1)) {
             if (px !== minPx && compression(lines) > (medium ? 1.5 : 1.35)) break;
-            if (drawLabel(cell, { o: 'h', lines }, font, px, true, minPx)) { fitted = true; break fit; }
+            if (drawLabel(cell, { o: 'h', lines }, font, px, true, minPx, labelLayer)) { fitted = true; break fit; }
           }
         }
       }
@@ -521,22 +632,22 @@ body.embedded header{justify-content:flex-end}
         const font = 7 / scale;
         for (const lines of amLblVars({ ...cell, label: alias })) {
           const label = amLblFit(lines, font, cell);
-          if (label && drawLabel(cell, label, font, 7)) { fitted = true; break; }
+          if (label && drawLabel(cell, label, font, 7, false, 0, labelLayer)) { fitted = true; break; }
         }
       }
       if (!fitted) missing.push({ cell, alias });
     }
-    if (missing.length) drawCallouts(missing, Math.max(6, minPx));
+    if (missing.length) drawCallouts(missing, Math.max(6, minPx), labelLayer, labelArea, labelCells);
   }
 
-  function drawCallouts(cells, font) {
-    const matrix = overlay.getScreenCTM();
-    const { x, y, width, height } = overlay.viewBox.baseVal;
-    const origin = scroller.getBoundingClientRect();
-    const left = matrix.e - origin.left + scroller.scrollLeft;
-    const top = matrix.f - origin.top + scroller.scrollTop;
+  function drawCallouts(cells, font, labelLayer, labelArea, labelCells) {
+    const matrix = labelLayer.getScreenCTM();
+    const { x, y, width, height } = labelLayer.viewBox.baseVal;
+    const origin = labelArea.getBoundingClientRect();
+    const left = matrix.e - origin.left + labelArea.scrollLeft;
+    const top = matrix.f - origin.top + labelArea.scrollTop;
     const scale = matrix.a;
-    const occupied = [...zones.values()].map(cell => ({
+    const occupied = [...labelCells.values()].map(cell => ({
       x: cell.x * scale, y: cell.y * scale, w: cell.w * scale, h: cell.h * scale
     }));
     // マスに 入らない 名前だけ、すぐ そばの 空いた 所に 置く。
@@ -547,7 +658,7 @@ body.embedded header{justify-content:flex-end}
       label.dataset.key = cell.id;
       label.style.fontSize = (alias ? 7 : font) + 'px';
       label.setAttribute('aria-hidden', 'true');
-      scroller.append(label);
+      labelArea.append(label);
       const { width: w, height: h } = label.getBoundingClientRect();
       const cx = (cell.x + cell.w / 2) * scale;
       const cy = (cell.y + cell.h / 2) * scale;
@@ -575,7 +686,7 @@ body.embedded header{justify-content:flex-end}
           const size = px / scale;
           for (const lines of variants) {
             const fit = amLblFit(lines, size, cell);
-            if (fit && drawLabel(cell, fit, size, px)) break fit;
+            if (fit && drawLabel(cell, fit, size, px, false, 0, labelLayer)) break fit;
           }
         }
         continue;
@@ -594,16 +705,16 @@ body.embedded header{justify-content:flex-end}
         line.style.borderRadius = '2px';
       }
       line.style.transform = 'rotate(' + Math.atan2(y2 - y1, x2 - x1) + 'rad)';
-      scroller.append(line);
+      labelArea.append(line);
     }
   }
 
-  function drawLabel(cell, label, font, px, compact, minPx = 0) {
+  function drawLabel(cell, label, font, px, compact, minPx = 0, labelLayer = overlay) {
     const enlargement = Math.max(1, 12 / px);
     const size = font * enlargement;
     const vertical = label.o === 'v';
     const group = svg('g', { class: 'map-label-group', 'data-key': cell.id, 'pointer-events': 'none',
-      transform: 'translate(' + (cell.x + cell.w / 2) + ',' + (cell.y + cell.h / 2) + ') scale(' + 1 / enlargement + ')' });
+      transform: 'translate(' + (cell.x + cell.w / 2) + ',' + (cell.y + cell.h / 2) + ') scale(' + 1 / enlargement + ')' }, labelLayer);
     const texts = label.lines.map(line => {
       const text = svg('text', { class: 'map-label', 'font-size': size,
         'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#203450' }, group);
@@ -894,6 +1005,11 @@ body.embedded header{justify-content:flex-end}
     parts.forEach((part, i) => update(detail.children[i], part));
   }
 
+  document.addEventListener('pointerdown', event => {
+    if (cleaningSettings && event.isPrimary && event.target.closest('.clean-settings, #clean-board')) {
+      cleanSettingsPointer = event.pointerId;
+    }
+  }, true);
   detail.addEventListener('pointerdown', event => {
     const control = event.target.closest('[data-task] button');
     if (control) pressIntent.set(control, { disabled: control.disabled, label: control.textContent });
@@ -942,7 +1058,8 @@ body.embedded header{justify-content:flex-end}
     const removed = [];
     const changed = [];
     for (const item of attempts.values()) {
-      if (item.day !== visibleDay || now - item.at >= Uriba.idleMs) {
+      const isClean = item.key.startsWith('d:');
+      if (item.day !== (isClean ? Uriba.cleanDay() : visibleDay) || now - item.at >= Uriba.idleMs) {
         removed.push(item);
         continue;
       }
@@ -969,7 +1086,9 @@ body.embedded header{justify-content:flex-end}
     const by = actorName();
     const groups = new Map();
     for (const item of attempts.values()) {
-      if (!by || item.person !== choice.number || item.state !== 'failed') continue;
+      const isClean = item.key.startsWith('d:');
+      if (!by || isClean !== (cleaning || cleaningSettings) || item.state !== 'failed' ||
+          item.person !== (isClean ? personNumber(by, item.day) : choice?.number)) continue;
       const key = JSON.stringify([item.key, item.id, item.reverting]);
       const group = groups.get(key) || [];
       group.push(item);
@@ -980,10 +1099,14 @@ body.embedded header{justify-content:flex-end}
     if (failed.length <= 3) expandedAttempts = false;
     const visible = expandedAttempts ? failed : failed.slice(-3);
     const hidden = failed.length - visible.length;
-    const text = JSON.stringify([by, hidden, visible.map(group => group.map(attemptId))]);
+    const cleanFailure = inShelfWork() && (failedCleaningQueue() ||
+      [...attempts.values()].some(item => item.state === 'failed' && item.key.startsWith('d:')));
+    const text = JSON.stringify([by, cleanFailure, hidden, visible.map(group => group.map(attemptId))]);
     if (text === displayedAttempts) return;
     displayedAttempts = text;
-    taskNotices.hidden = !visible.length;
+    taskNotices.hidden = !visible.length && !cleanFailure;
+    const cleanLine = cleanFailure ? make('p', '清掃の保存に失敗しています', 'clean-failure') : null;
+    if (cleanLine) cleanLine.append(make('small', 'Cleaning could not be saved／सरसफाइ सुरक्षित गर्न सकिएन'));
     const list = make('ul');
     for (const group of visible) {
       const [item] = group;
@@ -991,11 +1114,13 @@ body.embedded header{justify-content:flex-end}
       const shelf = item.key.slice(2);
       const cell = mapView.map?.cells.find(cell => String(cell.id) === shelf);
       const original = Uriba.initialMap(storeName)?.cells.find(cell => String(cell.id) === shelf);
-      const name = weekly ? '店全体' : (attemptLabels.get(item.stamp) || (cell && Uriba.cellName(cell)) ||
+      const clean = item.key.startsWith('d:');
+      const cleanPlace = clean && Uriba.cleanPlaces(coll.getState()).find(place => Uriba.cleanRecordKey(item.day, place.id) === item.key);
+      const name = clean ? cleanPlace?.name || '清掃' : weekly ? '店全体' : (attemptLabels.get(item.stamp) || (cell && Uriba.cellName(cell)) ||
         mapView.names[shelf] || (original && Uriba.cellName(original)) || shelf).replace(/\n/g, ' ');
       const reason = item.reverting ? '取り消していません。もう一度 押してください' : '保存していません。もう一度 押してください';
       const count = group.length;
-      const row = make('li', [name, (weekly ? Uriba.weekly : Uriba.tasks)[item.id], by,
+      const row = make('li', [name, clean ? '清掃' : (weekly ? Uriba.weekly : Uriba.tasks)[item.id], by,
         reason + (count > 1 ? '（' + count + '回）' : '')].join(' ／ '));
       const [en, ne] = words[item.reverting ? 'notUndone' : 'unsaved'];
       const countText = count > 1;
@@ -1020,7 +1145,7 @@ body.embedded header{justify-content:flex-end}
     });
     close.append(make('small', translation('close')));
     actions.append(close);
-    taskNotices.replaceChildren(list, actions);
+    taskNotices.replaceChildren(...(cleanLine ? [cleanLine] : []), ...(visible.length ? [list, actions] : []));
   }
   const stale = () => !store.status().online || !!received && !received.confirmed;
   function offlineRecord() {
@@ -1038,8 +1163,27 @@ body.embedded header{justify-content:flex-end}
     return JSON.stringify([coll.synced, online(), status.error, coll.pending(), session.denied(),
       received?.at, received?.confirmed, received?.failed, received?.denied, stale()]);
   }
+  const movedCleaning = '動いたので、もう一度 押してください';
+  let cleanNoticeTimer;
+  let cleanNoticeText;
+  function clearCleanNotice() {
+    if (cleanNoticeTimer == null) return;
+    clearTimeout(cleanNoticeTimer);
+    cleanNoticeTimer = null;
+    if (message === cleanNoticeText) message = '';
+    cleanNoticeText = '';
+  }
+  function showCleanNotice(text) {
+    message = cleanNoticeText = text;
+    cleanNoticeTimer = setTimeout(() => {
+      clearCleanNotice();
+      paintNotice();
+    }, 8000);
+    render();
+  }
   const noticeWords = {
     [conflict]: words.conflict,
+    [movedCleaning]: ['The list moved. Press again', 'सूची सरेको छ। फेरि थिच्नुहोस्'],
     [Uriba.syncNotice]: ['Could not sync. Reconnect and press again', 'सिङ्क भएन। जडान भएपछि फेरि थिच्नुहोस्'],
     '地図を 読めません': words.map,
     'この棚は 地図から 無くなりました': ['This shelf was removed from the map', 'यो सेल्फ नक्साबाट हटाइएको छ'],
@@ -1056,9 +1200,15 @@ body.embedded header{justify-content:flex-end}
     '名簿が読めません。作業を記録できません。': ['Could not load the staff list or record the work', 'कर्मचारी सूची लोड भएन। काम रेकर्ड गर्न सकिएन'],
     '日数は 1〜60 の整数を 入れてください。': ['Enter a whole number from 1 to 60', '१ देखि ६० सम्मको पूर्ण सङ्ख्या लेख्नुहोस्']
   };
+  const inShelfWork = () => !editing && !cleaning && !cleaningSettings;
+  function failedCleaningQueue() {
+    return (session.denied() || store.status().error.startsWith('保存できません')) &&
+      store.outbox.some(op => op.coll === coll.name && op.rec.startsWith('d:'));
+  }
   function paintNotice() {
     const status = store.status();
-    const pending = coll.pending();
+    const pending = coll.pending() && (!inShelfWork() ||
+      store.outbox.some(op => op.coll === coll.name && !op.rec.startsWith('d:')));
     if (mapView.error) notice.textContent = mapView.duplicates.size
       ? '地図を 読めません（同じ番号：' + [...mapView.duplicates].join('、') + '）' : '地図を 読めません';
     else if (missingShelf) notice.textContent = 'この棚は 地図から 無くなりました';
@@ -1078,10 +1228,570 @@ body.embedded header{justify-content:flex-end}
     else notice.textContent = '';
     const noticeKey = mapView.error ? '地図を 読めません' : notice.textContent;
     $('notice-tr').textContent = noticeWords[noticeKey]?.join('／') || '';
-    notice.parentElement.classList.toggle('failure', /できません|読めません|止まっています|読みこめません/.test(noticeKey));
+    notice.closest('.note').classList.toggle('failure', /できません|読めません|止まっています|読みこめません/.test(noticeKey));
     paintAttempts();
   }
-  function render() {
+  const cleanBoard = $('clean-board');
+  let cleanDraft;
+  let cleanOriginal;
+  let cleanGroups;
+  let cleanRows;
+  const cleanRemoteDone = new Map();
+  let cleanPointer;
+  let cleanSettingsPointer;
+  let cleanMapFirst = false;
+  let cleanLayoutAt = -Infinity;
+  let cleanLastPress;
+  let cleanMapKey;
+  let cleanMap;
+  let cleanCells;
+  let cleanDrag;
+  let cleanPins = [];
+  let cleanLabels;
+  const cleanResize = new ResizeObserver(layoutCleanPins);
+  cleanResize.observe(cleanBoard);
+  function layoutCleanPins() {
+    const bounds = cleanBoard.getBoundingClientRect();
+    if (!bounds.width || !bounds.height || cleanDrag) return;
+    if (!cleanLabels) return;
+    drawLabels(cleanLabels);
+    const occupied = [];
+    const shelves = [...cleanCells.values()].filter(node => ['cell', 'door', 'pin'].includes(node.dataset.kind))
+      .map(node => node.getBoundingClientRect());
+    const textBoxes = [...cleanBoard.querySelectorAll('.map-label,.map-callout,.map-callout-line')]
+      .map(node => node.getBoundingClientRect());
+    const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    for (const {pin, label} of cleanPins) {
+      const box = label.getBoundingClientRect();
+      // 厨房などの囲いは、内側の棚にとって隣の棚ではない。
+      const neighbors = shelves.filter(shelf => shelf.left > box.left || shelf.right < box.right ||
+        shelf.top > box.top || shelf.bottom < box.bottom ||
+        shelf.left === box.left && shelf.right === box.right && shelf.top === box.top && shelf.bottom === box.bottom);
+      pin.removeAttribute('data-compact');
+      let width = pin.firstElementChild.offsetWidth / 2, height = pin.firstElementChild.offsetHeight / 2;
+      const fit = (x, y) => {
+        const rect = {left:x-width, right:x+width, top:y-height, bottom:y+height};
+        if (rect.left < bounds.left || rect.right > bounds.right ||
+            rect.top < bounds.top || rect.bottom > bounds.bottom ||
+            occupied.some(other => overlaps(rect, other)) ||
+            neighbors.some(shelf => overlaps(rect, shelf)) ||
+            textBoxes.some(text => overlaps(rect, text))) return null;
+        return rect;
+      };
+      // 右上を先に試す。空きが無い時も、棚のすぐそばを探す。
+      let slot;
+      for (let gap = 1; gap <= 13 && !slot; gap += 3) {
+        const candidates = [
+          [box.right + width + gap, box.top - height - gap],
+          [box.right - width, box.top - height - gap],
+          [box.right + width + gap, box.top + height],
+          [box.left - width - gap, box.top + height],
+          [box.right - width, box.bottom + height + gap],
+          [box.left + width, box.top - height - gap],
+          [box.left + width, box.bottom + height + gap]
+        ];
+        slot = candidates.map(([x, y]) => fit(x, y)).find(Boolean);
+        if (slot) break;
+        for (let x = box.right - width - 5; x >= box.left + width - 5 && !slot; x -= 5) {
+          slot = fit(x, box.top - height - gap) || fit(x, box.bottom + height + gap);
+        }
+        for (let y = box.top + height + 5; y <= box.bottom - height + 5 && !slot; y += 5) {
+          slot = fit(box.right + width + gap, y) || fit(box.left - width - gap, y);
+        }
+      }
+      const nearCorner = () => {
+        let nearby;
+        const cornerX = box.right + width + 1, cornerY = box.top - height - 1;
+        let best = Infinity;
+        for (let dy = -28; dy <= 28; dy += 2) {
+          for (let dx = -28; dx <= 28; dx += 2) {
+            const distance = dx * dx + dy * dy;
+            if (distance >= best || distance > 28 ** 2) continue;
+            const next = fit(cornerX + dx, cornerY + dy);
+            if (next) { nearby = next; best = distance; }
+          }
+        }
+        return nearby;
+      };
+      slot ||= nearCorner();
+      if (!slot) {
+        pin.dataset.compact = '';
+        width = pin.firstElementChild.offsetWidth / 2;
+        height = pin.firstElementChild.offsetHeight / 2;
+        slot = nearCorner();
+      }
+      pin.style.visibility = slot ? '' : 'hidden';
+      if (!slot) continue;
+      occupied.push(slot);
+      pin.style.left = ((slot.left + width - bounds.left) / bounds.width * 100) + '%';
+      pin.style.top = ((slot.top + height - bounds.top) / bounds.height * 100) + '%';
+    }
+  }
+  const cleanSub = text => make('small', text, 'clean-sub');
+  document.addEventListener('pointerup', event => {
+    if (cleanDrag?.id !== event.pointerId) return;
+    cleanDrag = null;
+    const target = document.elementsFromPoint(event.clientX, event.clientY)
+      .find(node => node.matches('button.clean-cell'));
+    if (target) target.click();
+    else render();
+  }, true);
+  document.addEventListener('pointercancel', event => {
+    if (cleanDrag?.id !== event.pointerId) return;
+    cleanDrag = null;
+    render();
+  });
+  window.addEventListener('blur', () => {
+    if (!cleanDrag) return;
+    cleanDrag = null;
+    render();
+  });
+  function cleanCell(id) {
+    return id && !mapView.duplicates.has(id) && mapView.map?.cells.find(cell =>
+      String(cell.id) === id && Uriba.kindOf(cell) !== 'text');
+  }
+  function drawCleaningMap(rows, draft) {
+    if (cleanDrag && cleanDrag.draft === draft) return;
+    const map = mapView.map;
+    const key = JSON.stringify(rows.map(({place}) => [place.id, place.name, place.number, place.cell, !!cleanCell(place.cell)]));
+    if (!draft && cleanMap === map && cleanMapKey === key) {
+      paintCleanMap(rows);
+      return;
+    }
+    cleanMap = map;
+    cleanMapKey = draft ? null : key;
+    cleanBoard.replaceChildren();
+    cleanPins = [];
+    cleanLabels = null;
+    cleanCells = new Map();
+    if (!map) return;
+    cleanBoard.style.aspectRatio = map.w + ' / ' + map.h;
+    cleanBoard.style.setProperty('--clean-map-width', map.w / map.h);
+    const position = (node, x, y) => {
+      node.style.left = x / map.w * 100 + '%';
+      node.style.top = y / map.h * 100 + '%';
+    };
+    const box = (node, cell) => {
+      position(node, cell.x, cell.y);
+      node.style.width = cell.w / map.w * 100 + '%';
+      node.style.height = cell.h / map.h * 100 + '%';
+      cleanBoard.append(node);
+    };
+    if (map.frame) box(make('div', '', 'clean-frame'), map.frame);
+    const cells = cleanCells;
+    for (const cell of map.cells) {
+      const id = String(cell.id);
+      const select = () => { draft.cell = id; render(); };
+      const node = draft && cleanCell(id) ? button('', select, 'clean-cell') : make('div', '', 'clean-cell');
+      if (node.matches('button')) node.setAttribute('aria-label', Uriba.cellName(cell));
+      node.dataset.kind = Uriba.kindOf(cell);
+      box(node, cell);
+      cells.set(id, node);
+    }
+    const layer = svg('svg', { class:'clean-labels', viewBox:'0 0 ' + map.w + ' ' + map.h, 'aria-hidden':'true' }, cleanBoard);
+    cleanLabels = { overlay:layer, scroller:cleanBoard,
+      zones:new Map(map.cells.map(cell => [String(cell.id), cell])), hitNodes:new Map() };
+    for (const {place, entry} of rows) {
+      const cell = cleanCell(place.cell);
+      if (!cell) continue;
+      const label = String(place.number || '+');
+      const pin = button('', () => $('clean-place-' + place.id)?.focus(), 'clean-pin');
+      pin.append(make('span', label));
+      pin.dataset.place = place.id;
+      pin.setAttribute('aria-label', label + ' ' + place.name);
+      if (entry) pin.dataset.done = '';
+      if (draft) {
+        pin.dataset.edit = '';
+        pin.onpointerdown = event => {
+          pin.setPointerCapture(event.pointerId);
+          cleanDrag = { draft, id:event.pointerId };
+        };
+        pin.onpointermove = event => {
+          if (cleanDrag?.id !== event.pointerId) return;
+          const bounds = cleanBoard.getBoundingClientRect();
+          const within = (value, max) => Math.max(0, Math.min(value, max));
+          position(pin, within(event.clientX - bounds.x, bounds.width) / bounds.width * map.w,
+            within(event.clientY - bounds.y, bounds.height) / bounds.height * map.h);
+        };
+      }
+      cleanBoard.append(pin);
+      cleanPins.push({pin, label:cells.get(place.cell)});
+    }
+    paintCleanMap(rows);
+    layoutCleanPins();
+  }
+  function paintCleanMap(rows) {
+    for (const node of cleanCells.values()) delete node.dataset.cleanStatus;
+    for (const {place, entry} of rows) {
+      const node = cleanCells.get(place.cell);
+      if (node && node.dataset.cleanStatus !== 'due') node.dataset.cleanStatus = entry ? 'done' : 'due';
+    }
+    const done = new Set(rows.filter(row => row.entry).map(row => row.place.id));
+    for (const {pin} of cleanPins) pin.toggleAttribute('data-done', done.has(pin.dataset.place));
+  }
+  detail.addEventListener('pointerdown', event => {
+    const control = event.target.closest('.clean-item button');
+    if (control && event.isPrimary) cleanPointer = { id:event.pointerId, control, at:performance.now(), done:control.dataset.done };
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    window.addEventListener(type, event => {
+      if (event.pointerId === cleanSettingsPointer) {
+        const id = cleanSettingsPointer;
+        setTimeout(() => {
+          if (cleanSettingsPointer !== id) return;
+          cleanSettingsPointer = null;
+          if (cleaningSettings) render(true);
+        }, 0);
+      }
+      if (event.pointerId !== cleanPointer?.id) return;
+      const pointer = cleanPointer;
+      setTimeout(() => {
+        if (cleanPointer !== pointer) return;
+        cleanPointer = null;
+        if (cleaning) render();
+      }, 0);
+    }, true);
+  }
+  window.addEventListener('blur', () => { cleanPointer = null; cleanSettingsPointer = null; });
+  function cleanPress(row, state, control, event) {
+    const now = performance.now();
+    const held = cleanPointer?.control === control;
+    clearCleanNotice();
+    if (row.archived) { paintNotice(); return; }
+    const remote = cleanRemoteDone.get(row.key);
+    if (row.entry && remote?.stamp === row.stamp && now - remote.at < 1000) {
+      showCleanNotice(conflict);
+      return;
+    }
+    if (cleanPointer && !held && event.detail) {
+      showCleanNotice(movedCleaning);
+      return;
+    }
+    if (held && cleanPointer.done !== String(!!row.entry)) {
+      showCleanNotice(conflict);
+      return;
+    }
+    if (cleanLastPress?.key === row.key && now - cleanLastPress.at < 700) { paintNotice(); return; }
+    if (event.detail && now - cleanLayoutAt <= 600 && (!held || cleanPointer.at >= cleanLayoutAt)) {
+      showCleanNotice(movedCleaning);
+      return;
+    }
+    message = '';
+    const by = actorName();
+    if (!by) { showCleanNotice('押す人を 選んでください。'); return; }
+    const day = Uriba.cleanDay();
+    if (row.key !== Uriba.cleanRecordKey(day, row.place.id)) { render(); return; }
+    const record = state.cleaning?.[row.key];
+    const seen = Object.keys(record?.presses?.clean || {});
+    const reverting = !!row.entry;
+    const stamps = reverting ? seen.filter(stamp => !record.undone?.[stamp]) :
+      [String(Date.now()).padStart(16, '0') + '-' + crypto.randomUUID()];
+    cleanLastPress = { key:row.key, at:now };
+    const entries = stamps.map(stamp => ({ key: row.key, id: 'clean', stamp, reverting,
+      person: personNumber(by, day), at: Date.now(), day, state: 'checking', seen }));
+    updateAttempts(entries);
+    let saved = 0;
+    try {
+      saved = session.writeCleaning(row.key, by, stamps[0], reverting ? stamps : []);
+    } finally {
+      for (const item of entries) item.state = saved ? 'queued' : 'failed';
+      updateAttempts(entries);
+      render();
+      $('clean-place-' + row.place.id)?.focus();
+    }
+  }
+  function showCleaning(state) {
+    const day = Uriba.cleanDay();
+    if (drawnCleanDay !== day) {
+      cleanGroups = null;
+      cleanRows = null;
+      cleanRemoteDone.clear();
+    }
+    drawnCleanDay = day;
+    const rows = Uriba.cleanToday(state, drawnCleanDay);
+    if (cleanRows) {
+      const now = performance.now();
+      for (const row of rows) {
+        const prior = cleanRows.get(row.key);
+        if (prior && row.stamp && prior.stamp !== row.stamp && row.entry.device !== store.device) {
+          cleanRemoteDone.set(row.key, { stamp:row.stamp, at:now });
+        }
+      }
+    }
+    const done = rows.filter(row => row.entry).length;
+    const heading = make('div', '', 'clean-totals');
+    heading.append(make('h1', '今日の清掃'), make('b', '済み ' + done + '/' + rows.length));
+    const mapToggle = button(cleanMapFirst ? '一覧へ' : '地図へ', () => {
+      cleanMapFirst = !cleanMapFirst;
+      document.body.classList.toggle('clean-map-first', cleanMapFirst);
+      render();
+      (cleanMapFirst ? cleanBoard : detail).scrollIntoView({block:'start'});
+    }, 'clean-map-toggle');
+    heading.append(mapToggle);
+    const content = [heading, cleanSub('Cleaning today／आजको सरसफाइ')];
+    const remaining = rows.length - done;
+    content.push(make('h2', !rows.length ? '今日の清掃はありません' :
+      remaining ? 'あと ' + remaining + 'か所' : '今日の清掃は終わりました',
+      remaining ? 'clean-remaining' : 'clean-result'));
+    content.push(cleanSub(!rows.length ? 'No cleaning today／आज सरसफाइ छैन' :
+      remaining ? remaining + ' places left／' + remaining + ' ठाउँ बाँकी' : 'All done／सबै सकियो'));
+    if (!rows.length && session.access.active()) content.push(button('清掃の 設定', openCleaningSettings));
+    cleanGroups ||= new Map();
+    for (const row of rows) {
+      if (!cleanGroups.has(row.key)) cleanGroups.set(row.key, !cleanCell(row.place.cell) ? 1 : row.entry ? 2 : 0);
+    }
+    const byKey = new Map(rows.map(row => [row.key, row]));
+    for (const [key, row] of cleanRows || []) {
+      if (!byKey.has(key)) byKey.set(key, { ...row, archived:true, entry:Uriba.taskRecord(state.cleaning?.[key]).t.clean });
+    }
+    cleanRows = byKey;
+    const groups = ['', '地図の外', '済んだ所'].map((title, index) =>
+      [title, Array.from(cleanGroups).filter(([key, group]) => group === index && byKey.has(key))
+        .map(([key]) => byKey.get(key))]);
+    for (const [title, items] of groups) {
+      if (title && items.length) {
+        content.push(make('h2', title), cleanSub(title === '地図の外' ? 'Off the map／नक्सा बाहिर' : 'Finished／सकिएका'));
+      }
+      for (const row of items) {
+        const item = make('div', '', 'clean-item');
+        item.dataset.cleanKey = row.key;
+        if (row.entry) item.dataset.done = '';
+        item.toggleAttribute('data-archived', !!row.archived);
+        const label = make('div', '', 'clean-item-label');
+        const title = make('div', '', 'clean-item-title');
+        title.append(make('strong', row.place.name), make('span', row.place.type, 'clean-type'));
+        title.title = row.place.name + ' ・ ' + row.place.type;
+        label.append(title);
+        const meta = make('div', '', 'clean-item-meta');
+        if (Object.hasOwn(Uriba.cleanKinds, row.place.type)) meta.append(cleanSub(Uriba.cleanKinds[row.place.type]));
+        meta.append(make('div', row.entry ? row.entry.by + ' ' +
+          new Date(row.entry.at).toLocaleTimeString('ja-JP', {hour:'2-digit',minute:'2-digit'}) : '', 'clean-item-history'));
+        if (meta.childNodes.length) label.append(meta);
+        const pending = session.pending(row.key, 'clean'), blocked = blockedTask();
+        const text = row.archived ? '対象外' : pending ? '送信待ち' : blocked ? blocked[0] : row.entry ? '取り消し' : '済み';
+        const control = button(text, event => cleanPress(row, state, event.currentTarget, event));
+        control.append(cleanSub(row.archived ? 'Unavailable／उपलब्ध छैन' :
+          translation(pending ? 'pending' : blocked ? blocked[1] : row.entry ? 'undo' : 'done')));
+        control.id = 'clean-place-' + row.place.id;
+        control.dataset.done = String(!!row.entry);
+        control.disabled = !!(blocked || pending || row.archived);
+        item.append(make('span', String(row.place.number), 'clean-number'), label, control);
+        content.push(item);
+      }
+    }
+    drawCleaningMap(rows);
+    const layout = JSON.stringify(content.map(node => node.dataset.cleanKey || [node.tagName, node.className.replace(/clean-(result|remaining)/, 'clean-summary')]));
+    if (detail.dataset.view !== 'clean:' + layout) {
+      if (cleanPointer?.control.isConnected) return;
+      if (detail.dataset.view?.startsWith('clean:')) cleanLayoutAt = performance.now();
+      detail.dataset.view = 'clean:' + layout;
+      detail.replaceChildren(...content);
+      return;
+    }
+    content.forEach((next, index) => {
+      const current = detail.children[index];
+      if (!next.dataset.cleanKey) {
+        if (!current.isEqualNode(next)) current.replaceWith(next);
+        return;
+      }
+      current.toggleAttribute('data-done', next.hasAttribute('data-done'));
+      current.toggleAttribute('data-archived', next.hasAttribute('data-archived'));
+      for (const i of [0, 1]) {
+        if (!current.children[i].isEqualNode(next.children[i])) current.children[i].replaceWith(next.children[i]);
+      }
+      const control = current.lastElementChild, replacement = next.lastElementChild;
+      if (!control.isEqualNode(replacement)) {
+        control.replaceChildren(...replacement.childNodes);
+        control.disabled = replacement.disabled;
+        control.dataset.done = replacement.dataset.done;
+      }
+      control.onclick = replacement.onclick;
+    });
+  }
+  function openCleaningSettings() {
+    if (!session.access.active()) return;
+    cleaning = false;
+    cleaningSettings = true;
+    $('clean-tab').classList.remove('current');
+    $('clean-tab').setAttribute('aria-pressed', 'false');
+    render();
+  }
+  function editCleaningPlace(place) {
+    cleanOriginal = place;
+    cleanDraft = { ...place };
+    render();
+    detail.querySelector('.clean-settings form input')?.focus({preventScroll:true});
+    detail.querySelector('.clean-settings form')?.scrollIntoView({block:'nearest'});
+  }
+  function setCleanSelection(select, value) {
+    if (value && ![...select.options].some(option => option.value === value)) {
+      select.add(new Option(value + '（今は無い）', value));
+    }
+    select.value = value;
+  }
+  function showCleaningSettings(state, keepControls) {
+    const places = Uriba.cleanPlaces(state);
+    const listTop = detail.querySelector('.clean-place-list')?.scrollTop || 0;
+    const settings = make('div', '', 'clean-settings');
+    const columns = make('div', '', 'clean-settings-columns');
+    const placesPanel = make('div');
+    const list = make('div', '', 'clean-place-list');
+    list.setAttribute('aria-label', '清掃する 場所');
+    for (const [index, place] of places.entries()) {
+      const label = place.number + ' ' + place.name + ' ・ ' + place.type + ' ・ ' +
+        (place.weekday === null ? '曜日未定' : '日月火水木金土'[place.weekday]) + ' ・ ' + (place.active ? '使う' : 'しまう');
+      const select = button(label, () => editCleaningPlace(place));
+      select.setAttribute('aria-pressed', String(cleanDraft?.id === place.id));
+      const row = make('div', '', 'clean-place-order');
+      row.dataset.place = place.id;
+      row.append(select);
+      for (const [step, text] of [[-1, '↑'], [1, '↓']]) {
+        const move = button(text, () => { session.moveCleanPlace(place.id, step); render(); });
+        move.setAttribute('aria-label', place.name + (step < 0 ? 'を 上へ' : 'を 下へ'));
+        move.disabled = !places[index + step] || !!blockedTask();
+        row.append(move);
+      }
+      list.append(row);
+    }
+    settings.append(make('h1', '清掃の 設定'), cleanSub('Cleaning settings／सरसफाइ सेटिङ'),
+      button('棚の 設定', () => { cleaningSettings = false; cleanDraft = null; render(); }), columns);
+    placesPanel.append(button('＋ 場所を 足す', () =>
+      editCleaningPlace({ id:'', name:'', type:'フィルター', cell:null, weekday:null, active:true })), list);
+    columns.append(placesPanel);
+    const draft = cleanDraft;
+    if (draft) {
+      const form = make('form');
+      const field = (label, control) => {
+        const wrapper = make('label', label);
+        wrapper.append(control);
+        form.append(wrapper);
+      };
+      const options = (label, values, selected, pick, className = '') => {
+        form.append(make('strong', label));
+        const group = make('div', '', 'clean-options');
+        if (className) group.classList.add(className);
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', label);
+        for (const [value, name] of values) {
+          const control = button(name, () => { pick(value); render(); });
+          control.setAttribute('aria-pressed', String(selected === value));
+          group.append(control);
+        }
+        form.append(group);
+      };
+      const name = make('input');
+      name.value = draft.name;
+      name.required = true;
+      name.maxLength = 80;
+      name.oninput = () => { draft.name = name.value; };
+      field('名前', name);
+      const type = make('select');
+      const types = [...Object.keys(Uriba.cleanKinds), ...Object.keys(state.cleanTypes || {}).map(key => key.slice(5))];
+      type.append(...types.map(value => new Option(value, value)));
+      setCleanSelection(type, draft.type);
+      type.onchange = () => { draft.type = type.value; };
+      field('種類', type);
+      if (draft.addingType) {
+        const newType = make('input');
+        newType.id = 'clean-new-type';
+        newType.maxLength = 30;
+        newType.value = draft.newType || '';
+        newType.oninput = () => { draft.newType = newType.value; };
+        field('新しい種類', newType);
+        form.append(button('種類を登録', () => {
+          if (session.addCleanType(newType.value)) {
+            draft.type = newType.value.trim();
+            draft.newType = '';
+            draft.addingType = false;
+            message = '';
+          } else message ||= '種類を 足せませんでした。';
+          render();
+        }), button('種類の追加をやめる', () => { draft.addingType = false; render(); }));
+      } else form.append(button('＋ 種類を足す', () => {
+        draft.addingType = true;
+        render();
+        $('clean-new-type')?.focus();
+      }));
+      const cell = make('select');
+      cell.append(new Option('地図の外', ''), ...(mapView.map?.cells || [])
+        .filter(place => cleanCell(String(place.id))).map(place => new Option(Uriba.cellName(place).replace(/\n/g, ' '), place.id)));
+      setCleanSelection(cell, draft.cell || '');
+      cell.onchange = () => { draft.cell = cell.value || null; render(); };
+      field('場所', cell);
+      if (draft.cell) form.append(cleanSub('番号を引いて動かす／Drag the number'));
+      options('曜日', [2,3,4,5,6,0,1].map(i => [i, '日月火水木金土'[i]]),
+        draft.weekday, value => { draft.weekday = draft.weekday === value ? null : value; }, 'clean-weekdays');
+      options('使う・しまう', [[true,'使う'],[false,'しまう']], draft.active, value => { draft.active = value; });
+      const save = make('button', '保存');
+      save.type = 'submit';
+      save.disabled = !!blockedTask();
+      form.append(save);
+      form.onsubmit = event => {
+        event.preventDefault();
+        message = '';
+        const saved = session.savePlace(draft, cleanOriginal);
+        if (saved) {
+          cleanOriginal = Uriba.cleanPlaces(coll.getState()).find(place => place.id === saved);
+          cleanDraft = { ...cleanOriginal };
+        }
+        else message ||= '場所を 保存できませんでした。';
+        render();
+      };
+      columns.append(form);
+    }
+    const current = keepControls && detail.querySelector('.clean-settings');
+    if (current) {
+      const currentList = current.querySelector('.clean-place-list');
+      const existing = new Map([...currentList.children].map(row => [row.dataset.place, row]));
+      for (const row of list.children) {
+        const previous = existing.get(row.dataset.place);
+        if (!previous) continue;
+        for (let i = 0; i < row.children.length; i++) {
+          const oldButton = previous.children[i], nextButton = row.children[i];
+          oldButton.textContent = nextButton.textContent;
+          oldButton.onclick = nextButton.onclick;
+          oldButton.disabled = nextButton.disabled;
+          for (const attr of ['aria-label', 'aria-pressed']) {
+            if (nextButton.hasAttribute(attr)) oldButton.setAttribute(attr, nextButton.getAttribute(attr));
+          }
+        }
+      }
+      const holdOrder = cleanSettingsPointer != null ||
+        document.activeElement?.matches('.clean-settings input, .clean-settings select');
+      const ordered = [...list.children].map(row => existing.get(row.dataset.place) || row);
+      if (holdOrder) {
+        for (const row of ordered) {
+          if (!existing.has(row.dataset.place)) currentList.append(row);
+        }
+      } else {
+        let position = currentList.firstElementChild;
+        for (const row of ordered) {
+          if (row !== position) currentList.insertBefore(row, position);
+          position = row.nextElementSibling;
+        }
+        currentList.scrollTop = listTop;
+      }
+      const oldForm = current.querySelector('form'), nextForm = settings.querySelector('form');
+      if (oldForm && nextForm) {
+        oldForm.querySelector('[type=submit]').disabled = nextForm.querySelector('[type=submit]').disabled;
+        [...oldForm.querySelectorAll('select')].forEach((select, index) => {
+          const next = nextForm.querySelectorAll('select')[index];
+          if (select === document.activeElement || [...select.options].every((option, i) =>
+              option.isEqualNode(next.options[i])) && select.options.length === next.options.length) return;
+          const value = select.value;
+          select.replaceChildren(...next.options);
+          setCleanSelection(select, value);
+        });
+      }
+    } else {
+      detail.replaceChildren(settings);
+      list.scrollTop = listTop;
+    }
+    if (!current || cleanMap !== mapView.map && cleanSettingsPointer == null) {
+      drawCleaningMap(draft ? [{ place:draft }] : [], draft);
+    }
+  }
+  function render(keepCleanInput = false) {
     if (!online() && performance.now() < offlineGraceUntil) return;
     clearTimeout(undoTimer?.timer);
     undoTimer = null;
@@ -1095,7 +1805,16 @@ body.embedded header{justify-content:flex-end}
     drawnActor = actorName();
     actor.value = drawnActor;
     paintNotice();
-    if (editing && !session.access.active()) setMode(false);
+    if (editing && !session.access.active()) {
+      if (cleaning) editing = false;
+      else if (cleaningSettings) { editing = false; cleaningSettings = false; cleaning = true; }
+      else setMode(false);
+    }
+    paintMode();
+    const clean = cleaning || cleaningSettings;
+    cleanBoard.hidden = !clean;
+    document.body.classList.toggle('cleaning', clean);
+    document.body.classList.toggle('cleaning-settings', cleaningSettings);
     const hasRecord = !!received?.at || Object.keys(coll.recs).length > 0;
     const showRecords = hasRecord || (coll.synced && (!received || received.confirmed ||
       (received.failed && store.status().online)));
@@ -1109,6 +1828,12 @@ body.embedded header{justify-content:flex-end}
       return;
     }
     const state = coll.getState();
+    if (cleaning) { showCleaning(state); return; }
+    if (cleaningSettings) {
+      delete detail.dataset.view;
+      showCleaningSettings(state, keepCleanInput);
+      return;
+    }
     const conf = session.conf(state);
     const map = mapView.map;
     if (drawnMap !== map) {
@@ -1160,17 +1885,38 @@ body.embedded header{justify-content:flex-end}
     actor.value = actorName();
   }
   function setMode(on) {
+    if (cleaning || cleaningSettings) {
+      clearCleanNotice();
+      message = '';
+    }
     editing = on;
+    cleaning = false;
+    cleaningSettings = false;
+    cleanDraft = null;
+    cleanOriginal = null;
+    cleanDrag = null;
+    cleanPointer = null;
+    cleanSettingsPointer = null;
+    cleanGroups = null;
+    cleanRows = null;
+    cleanRemoteDone.clear();
+    cleanLayoutAt = -Infinity;
+    cleanLastPress = null;
+    $('clean-tab').classList.remove('current');
+    $('clean-tab').setAttribute('aria-pressed', 'false');
+    $('clean-return').hidden = true;
     delete detail.dataset.view;
     if (!on) session.access.lock();
-    for (const [id, active] of [['settings', on], ['work', !on]]) {
+    paintMode();
+  }
+  function paintMode() {
+    for (const [id, active] of [['settings', !cleaning && editing], ['work', !cleaning && !editing], ['clean-tab', cleaning]]) {
       $(id).classList.toggle('current', active);
       $(id).setAttribute('aria-pressed', String(active));
     }
   }
   function expire() {
     if (editing && !session.access.active()) {
-      setMode(false);
       render();
     }
   }
@@ -1184,6 +1930,7 @@ body.embedded header{justify-content:flex-end}
   let archive;
   function showSettings(conf, key, state) {
     const content = [make('h1', '売場直しの 設定')];
+    if (!$('clean-tab').hidden) content.push(button('清掃の 設定', openCleaningSettings));
     const cell = zones.get(key);
     if (cell && Uriba.kindOf(cell) === 'cell') {
       const form = make('div', '', 'settings-fields');
@@ -1261,16 +2008,47 @@ body.embedded header{justify-content:flex-end}
     detail.replaceChildren(...content);
   }
   detail.addEventListener('focusout', event => {
+    if (event.target.matches('.clean-settings input, .clean-settings select')) setTimeout(() => {
+      if (cleaningSettings) render(true);
+    }, 0);
     if (event.target.matches('.settings-fields input, .settings-fields select')) setTimeout(render, 0);
   });
   picker.onchange = () => choose(picker.value);
   const dialog = $('unlock');
   $('settings').onclick = () => {
-    if (editing) return;
+    if (editing && session.access.active()) {
+      if (cleaning) openCleaningSettings();
+      return;
+    }
     $('unlock-error').textContent = '';
     dialog.showModal();
   };
   $('work').onclick = () => { setMode(false); render(); };
+  $('clean-tab').hidden = !Uriba.tabAvailable(true, storeName);
+  function openCleaning(fromWs) {
+    if ($('clean-tab').hidden) return;
+    setMode(!fromWs && editing && session.access.active());
+    cleaning = true;
+    $('work').classList.remove('current');
+    $('work').setAttribute('aria-pressed', 'false');
+    $('clean-tab').classList.add('current');
+    $('clean-tab').setAttribute('aria-pressed', 'true');
+    $('clean-return').hidden = !fromWs;
+    if (fromWs) {
+      cleanChoice = { name: wsActor, day: Uriba.cleanDay(), until: performance.now() + 30 * 60000 };
+      wsActor = '';
+    } else if (!cleanChoice && choice?.day === Uriba.today()) {
+      const name = staff.find(person => personNumber(person, choice.day) === choice.number);
+      cleanChoice = { name, day: Uriba.cleanDay(), until: actorUntil };
+    }
+    message = '';
+    render();
+  }
+  $('clean-tab').onclick = () => openCleaning(false);
+  $('clean-return').onclick = () => {
+    cleanChoice = null;
+    host?.returnFromCleaning?.();
+  };
   $('cancel-unlock').onclick = () => dialog.close();
   dialog.addEventListener('close', () => { $('phrase').value = ''; });
   dialog.querySelector('form').onsubmit = async event => {
@@ -1286,7 +2064,8 @@ body.embedded header{justify-content:flex-end}
       if (!allowed) { $('unlock-error').textContent = '合言葉が違います。'; $('phrase').focus(); return; }
       dialog.close();
       message = '';
-      setMode(true);
+      if (cleaning) { editing = true; openCleaningSettings(); }
+      else setMode(true);
       touchSettings();
       render();
     } catch (_) {
@@ -1300,7 +2079,8 @@ body.embedded header{justify-content:flex-end}
   }
   function refresh() {
     expire();
-    if (date !== Uriba.today() || drawnActor !== actorName() || drawnSync !== syncState()) render();
+    if (date !== Uriba.today() || drawnActor !== actorName() || drawnSync !== syncState() ||
+        (cleaning && drawnCleanDay !== Uriba.cleanDay())) render(true);
   }
   document.addEventListener('visibilitychange', refresh);
   window.addEventListener('focus', refresh);
@@ -1312,10 +2092,10 @@ body.embedded header{justify-content:flex-end}
   });
   const dateTimer = setInterval(refresh, 60000);
   const syncTimer = setInterval(() => {
-    if (drawnSync !== syncState() || drawnActor !== actorName()) render();
+    if (drawnSync !== syncState() || drawnActor !== actorName()) render(true);
     else if (attempts.size) paintAttempts();
   }, 250);
-  const subscriptions = [coll.onChange(remote => { if (remote) render(); })];
+  const subscriptions = [coll.onChange(remote => { if (remote) render(true); })];
   window.addEventListener('pagehide', event => {
     cancelTaskChecks();
     if (event.persisted) return;
@@ -1323,6 +2103,7 @@ body.embedded header{justify-content:flex-end}
     clearInterval(dateTimer);
     clearInterval(syncTimer);
     clearTimeout(offlineTimer);
+    clearTimeout(cleanNoticeTimer);
     clearTimeout(undoTimer?.timer);
     subscriptions.forEach(unsubscribe => unsubscribe());
   });
@@ -1333,9 +2114,11 @@ body.embedded header{justify-content:flex-end}
       staff = view.staff;
       paintStaff();
     }
-    render();
+    render(true);
   }, !!host, host?.uribaVisible ? { active: () => host.uribaVisible(sid), target: parent } : undefined));
   render();
+  enterCleaning = () => openCleaning(true);
+  if (wsActor) enterCleaning();
   if (!host) window.uribaMock = { session, store, cloud, render, wsName, mapView: () => mapView };
 })().catch(error => {
   document.getElementById('detail').textContent = '売場直しを開けませんでした';

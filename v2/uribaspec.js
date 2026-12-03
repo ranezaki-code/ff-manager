@@ -421,6 +421,8 @@
     days: Object.fromEntries(Object.keys(tasks).map(id => [id, 7]))
   };
 
+  const cleanPlaceFields = ['name', 'type', 'cell', 'weekday', 'active', 'order'];
+
   V2.defineSpec('uriba', {
     split(state = {}) {
       const records = {};
@@ -429,6 +431,10 @@
       }
       if (state.tue) records['w:tue'] = stringify(state.tue);
       if (state.conf) records['c:conf'] = stringify(state.conf);
+      for (const [id, place] of Object.entries(state.places || {})) records['p:' + id] = stringify(place);
+      for (const [key, value] of Object.entries(state.placeFields || {})) records[key] = stringify(value);
+      for (const [key, record] of Object.entries(state.cleaning || {})) records[key] = stringify(record);
+      if (state.cleanTypes) records['c:clean-types'] = stringify(state.cleanTypes);
       return records;
     },
     join(records) {
@@ -439,12 +445,17 @@
         if (key.startsWith('z:')) state.zones[key.slice(2)] = record;
         if (key === 'w:tue') state.tue = record;
         if (key === 'c:conf') state.conf = record;
+        if (key.startsWith('p:')) (state.places ||= {})[key.slice(2)] = record;
+        if (key.startsWith('pf:')) (state.placeFields ||= {})[key] = record;
+        if (key.startsWith('d:')) (state.cleaning ||= {})[key] = record;
+        if (key === 'c:clean-types') state.cleanTypes = record;
       }
       return state;
     },
     label(key) {
       if (key === 'c:conf') return '設定';
       if (key === 'w:tue') return '火曜の作業';
+      if (key === 'c:clean-types' || key.startsWith('p:') || key.startsWith('pf:') || key.startsWith('d:')) return '清掃';
       return '区画 ' + key.slice(2);
     }
   });
@@ -454,6 +465,76 @@
   const offset = (d, n) => new Date((day(d) + n) * dayMs).toISOString().slice(0, 10);
   const weekday = d => new Date(day(d) * dayMs).getUTCDay();
   const sinceTuesday = d => (weekday(d) + 5) % 7;
+
+  // WS の amLogDay と同じ、端末の 3:00 始まり。棚の today() は 0:00 始まり。
+  function cleanDay(ms = Date.now()) {
+    const d = new Date(ms - 3 * 3600000);
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+      .map(n => String(n).padStart(2, '0')).join('-');
+  }
+
+  const cleanDefaults = [
+    ['walkin', 'ウォークイン'], ['ice1', '冷凍食品アイスクリーム①'],
+    ['ice2', '冷凍食品アイスクリーム②'], ['reion', '冷温'], ['chilled', 'チルド飲料'],
+    ['reizo', '冷蔵ケース'], ['dessert1', 'デザート①'],
+    ['coffee', 'コーヒーマシン'], ['fryer', 'フライヤー']
+  ].map(([cell, name], i) => ({ id: 'initial-' + cell, number: i + 1, name, type: 'フィルター',
+    cell, weekday: null, active: true }));
+  const cleanKinds = {
+    フィルター: 'Filter／फिल्टर', 換気口: 'Vent／भेन्ट', エアコン: 'Air conditioner／एसी',
+    そのほか: 'Other／अन्य'
+  };
+  const cleanRecordKey = (date, id) => 'd:' + date + ':' + id;
+  function cleanPlaces(state) {
+    const defaults = Object.fromEntries(cleanDefaults.map(place => [place.id, place]));
+    const fields = state.placeFields || {};
+    const places = Object.entries({ ...defaults, ...state.places }).map(([id, { initial, ...record }]) => {
+      const place = { ...defaults[id], ...initial, ...record };
+      for (const field of cleanPlaceFields) {
+        const key = 'pf:' + id + ':' + field;
+        if (Object.hasOwn(fields, key)) place[field] = fields[key];
+      }
+      return place;
+    }).sort((a, b) => a.number - b.number || a.id.localeCompare(b.id));
+    let last = 0;
+    for (const place of places) {
+      place.number = Math.max(place.number, last + 1);
+      last = place.number;
+    }
+    return places.sort((a, b) => (a.order ?? a.number) - (b.order ?? b.number) || a.number - b.number);
+  }
+  function cleanToday(state, date) {
+    return cleanPlaces(state).filter(place => place.active && place.weekday === weekday(date)).map(place => {
+      const key = cleanRecordKey(date, place.id);
+      const record = state.cleaning?.[key] || {};
+      return { place, key, ...currentTask(record, 'clean') };
+    });
+  }
+
+  // WS は購読せず、版が変わった場所と当日分だけを読む。
+  function readCleaning(store, name, date, cache) {
+    return mapRead(active => readCleaningRecords(store, name, date, cache, active));
+  }
+  async function readCleaningRecords(store, name, date, cache, active) {
+    const idx = await store.be.get(store.id('i', name));
+    if (!active()) return null;
+    const keys = Object.keys(idx?.recs || {}).filter(key => !idx.dels?.[key] &&
+      (key.startsWith('p:') || key.startsWith('pf:') || key.startsWith('d:' + date + ':')));
+    const records = await Promise.all(keys.map(async key => {
+      const rev = idx.recs[key];
+      const cached = cache.get(key);
+      if (cached?.rev === rev) return [key, cached.d];
+      const doc = await store.be.get(store.id('r', name, key));
+      if (!doc || doc.rev !== rev || doc.del) throw Error('清掃の記録を 確かめられませんでした');
+      if (active()) cache.set(key, doc);
+      return [key, doc.d];
+    }));
+    if (!active()) return null;
+    const current = new Set(keys);
+    for (const key of cache.keys()) if (!current.has(key)) cache.delete(key);
+    const rows = cleanToday(V2.SPECS.uriba.join(Object.fromEntries(records)), date);
+    return { total: rows.length, done: rows.filter(row => row.entry).length };
+  }
 
   function today() {
     const override = new URLSearchParams(location.search).get('today');
@@ -517,7 +598,7 @@
     return store[receiptKey]?.get(store.id('i', name));
   }
 
-  function open(store, name, visible) {
+  function open(store, name, visible, pauseHidden = false) {
     let indexes = store[receiptKey];
     if (!indexes) {
       indexes = new Map();
@@ -598,7 +679,7 @@
             state.at = Date.now();
             store.kv.set(state.key, state.at).catch(console.warn);
             earliest = 0;
-            if (!unsubscribe) listen();
+            if (!unsubscribe && (!state.pauseHidden || isVisible())) listen();
           } catch (error) {
             if (stopped) return;
             state.failed = true;
@@ -615,6 +696,19 @@
           }
         }
         const wakeVisible = () => {
+          if (state.pauseHidden && !isVisible()) {
+            unsubscribe?.();
+            unsubscribe = null;
+            clearTimeout(retry);
+            return;
+          }
+          if (state.pauseHidden && !unsubscribe && !checking) {
+            state.confirmed = false;
+            state.failed = false;
+            earliest = 0;
+            changed = true;
+            listen();
+          }
           forwardLatest();
           if (changed || state.failed || !state.confirmed) wake();
         };
@@ -636,7 +730,7 @@
     const id = store.id('i', name);
     if (indexes.has(id)) return indexes.get(id).ready;
     const key = 'uriba-receipt:' + name;
-    const state = { at: 0, confirmed: false, denied: false, failed: false, key, visible };
+    const state = { at: 0, confirmed: false, denied: false, failed: false, key, visible, pauseHidden };
     indexes.set(id, state);
     state.ready = Promise.all([
       store.open(name, 'uriba'),
@@ -897,8 +991,83 @@
       return coll.setRecs({ 'c:conf': stringify(record) });
     }
 
+    function writeCleaning(key, by, stamp, seen = []) {
+      const date = cleanDay();
+      if (!by || !ready() || pending(key, 'clean')) return 0;
+      const state = coll.getState();
+      const row = cleanToday(state, date).find(item => item.key === key);
+      if (!row) return 0;
+      const record = state.cleaning?.[key] || {};
+      if (seen.length) {
+        if (!row.stamp || !seen.includes(row.stamp)) return 0;
+        record.undone = { ...record.undone };
+        for (const token of seen) if (record.presses?.clean?.[token]) record.undone[token] = true;
+      } else {
+        if (row.entry || !stamp) return 0;
+        record.presses = { clean: { ...record.presses?.clean,
+          [stamp]: { d: date, by, at: Date.now(), device: coll.store.device } } };
+      }
+      return coll.setRecs({ [key]: stringify(record) });
+    }
+
+    function savePlace(place, original) {
+      if (!access.active() || !ready()) return 0;
+      const places = cleanPlaces(coll.getState());
+      const old = places.find(row => row.id === place.id);
+      if (place.id && !old) return 0;
+      const baseline = old && (original || old);
+      const patch = {};
+      for (const field of cleanPlaceFields) {
+        if (place[field] !== baseline?.[field]) patch[field] = place[field];
+      }
+      if ('name' in patch) {
+        patch.name = patch.name.trim();
+        if (!patch.name) return 0;
+      }
+      if (patch.type === '棚') return 0;
+      if ('weekday' in patch && patch.weekday !== null &&
+          (!Number.isInteger(patch.weekday) || patch.weekday < 0 || patch.weekday > 6)) return 0;
+      if (patch.cell && !mapCell(patch.cell)) return 0;
+      if (old) {
+        const records = Object.fromEntries(Object.entries(patch).map(([field, value]) =>
+          ['pf:' + old.id + ':' + field, stringify(value)]));
+        return !Object.keys(records).length || coll.setRecs(records) ? old.id : 0;
+      }
+      if (!patch.name) return 0;
+      const id = crypto.randomUUID();
+      const number = Math.max(0, ...places.map(row => row.number)) + 1;
+      return coll.setRecs({ ['p:' + id]: stringify({ ...patch, id, number }) }) ? id : 0;
+    }
+
+    function moveCleanPlace(id, step) {
+      if (!access.active() || !ready()) return 0;
+      const places = cleanPlaces(coll.getState());
+      const index = places.findIndex(place => place.id === id);
+      const next = index + step;
+      if (index < 0 || Math.abs(step) !== 1 || !places[next]) return 0;
+      const rank = place => place.order ?? place.number;
+      const a = places[index], b = places[next];
+      if (rank(a) !== rank(b)) return coll.setRecs({
+        ['pf:' + a.id + ':order']: stringify(rank(b)),
+        ['pf:' + b.id + ':order']: stringify(rank(a))
+      });
+      [places[index], places[next]] = [b, a];
+      return coll.setRecs(Object.fromEntries(places.map((place, order) =>
+        ['pf:' + place.id + ':order', stringify(order)])));
+    }
+
+    function addCleanType(value) {
+      const type = value.trim();
+      if (!access.active() || !ready() || !type || type === '棚' || Object.hasOwn(cleanKinds, type)) return 0;
+      const types = { ...coll.getState().cleanTypes };
+      if (Object.hasOwn(types, 'type:' + type)) return 0;
+      types['type:' + type] = true;
+      return coll.setRecs({ 'c:clean-types': stringify(types) });
+    }
+
     return {
       coll, taskStamp, get date() { return currentDate(); }, get, access, changeSetting, conf, pending, denied,
+      writeCleaning, savePlace, moveCleanPlace, addCleanType,
       get selected() { return selected; },
       select(key) {
         if (key !== selected) undo.clear();
@@ -923,5 +1092,6 @@
     };
   }
 
-  window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, taskStatus, weeklyStatus, zoneStatus, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice };
+  window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, taskStatus, weeklyStatus, zoneStatus, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice,
+    cleanDay, cleanKinds, cleanPlaces, cleanRecordKey, cleanToday, readCleaning };
 })();
