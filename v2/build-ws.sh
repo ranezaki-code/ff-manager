@@ -16,7 +16,7 @@ sed \
   -e 's#<script src="\.\./autoupdate\.js" defer></script>#<script src="../../autoupdate.js" defer></script><!-- 【v2 差し替え3】自動更新の場所 -->#' \
   -e 's#\.\./app\.html?sys=ws#../index.html?sys=ws#g' \
   -e "s#^<script>if(!window.__EMBEDDED){document.addEventListener('DOMContentLoaded',function(){var b=document.createElement('div');b.id='standalone-warn'#<script>/* 【v2 差し替え4】単体で開いた時の帯の行き先 */if(!window.__EMBEDDED\&\&!/[?\&]mem=1/.test(location.search)){document.addEventListener('DOMContentLoaded',function(){var b=document.createElement('div');b.id='standalone-warn'#" \
-  "$SRC" > "$DST"
+  "$SRC" | node v2/stamp.cjs --stdin "$DST" > "$DST"
 grep -q "wsshim.js" "$DST" && grep -q 'id="v2-main"' "$DST" || { echo "差し替えに失敗しました。止めます。"; exit 1; }
 echo "作りました: $DST"
 git diff --no-index --stat "$SRC" "$DST" | tail -1 || true

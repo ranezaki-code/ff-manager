@@ -24,7 +24,7 @@ sed \
   -e '/^function _estimateLocalStorageUsage(){/a\  if(!V2FF.MEM)return V2FF.storageUsage();' \
   -e '/^function _estimateLocalStorageUsage(){/,/^}/s#n+=\(.*\);#n+=2*(\1);#' \
   -e '/^function _trimAllBackupsIfNeeded(){/a\  // 長く残す控えは、書き込み時に店ごと3件に制限する。\n  if(!V2FF.MEM)return;' \
-  "$SRC" > "$DST"
+  "$SRC" | node v2/stamp.cjs --stdin "$DST" > "$DST"
 grep -q "ffshim.js" "$DST" && grep -q "window.__v2boot=(async" "$DST" || { echo "差し替えに失敗しました。止めます。"; exit 1; }
 echo "作りました: $DST"
 git diff --no-index --stat "$SRC" "$DST" | tail -1 || true

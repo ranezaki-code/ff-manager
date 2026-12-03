@@ -141,10 +141,10 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="../autoupdate.js" defer></script>
-<script src="core.js"></script>
-<script src="ffspec.js"></script>
-<script src="wsspec.js"></script>
+<script src="../autoupdate.js?v=d21e1972" defer></script>
+<script id="core-script" src="core.js?v=d23f9bde"></script>
+<script src="ffspec.js?v=02c660b1"></script>
+<script src="wsspec.js?v=e18d49d3"></script>
 <style>
 /* ===== ホーム（線画・2026-10-26 店長「これで作ろう」）。見本帳：白い地・青 #1f5fbf・線 1.5px #d6e2f2・面 #f5f8fd・角 32/16/10px・字 BIZ UDPゴシック ===== */
 #home{position:absolute;inset:0;display:none;flex-direction:column;background:#fff;overflow:auto;font-family:"BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans","Yu Gothic UI",sans-serif;color:#1d2b40}
@@ -280,6 +280,7 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
     <div class="settings-row" id="pre-row" style="display:none"><div><div class="label">業務開始前のチェック</div><div class="desc">項目の変更・使う／使わない・記録（店長だけ）</div></div><button class="btn btn-ghost" id="pre-btn">変更・記録</button></div>
     <div class="settings-row"><div><div class="label">古いアプリ（FF・WS）</div><div class="desc">この新しい入口に移りました</div></div></div>
     <div class="muted" id="settings-status"></div>
+    <div class="muted" id="core-stamp" hidden></div>
   </div>
 </div>
 
@@ -812,6 +813,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(e.target.closest('#fix-store-btn')){ if(!hmBoss())return; ls('v2_store_fixed',ls('v2_store_fixed')?null:curStore); renderSwitcher(); return; }
     if(e.target.closest('#boss-btn')){ sw.classList.remove('open'); hmAskBoss(()=>{ renderSwitcher(); sw.classList.add('open'); }); return; }
   });
+  const stamp = new URL(document.getElementById('core-script').src).searchParams.get('v');
+  if (window.V2 && /^[a-f0-9]{8}$/.test(stamp)) {
+    $('core-stamp').hidden = false;
+    $('core-stamp').textContent = '部品 ' + stamp;
+  }
   const openSettings=()=>{ $('devname-desc').textContent='履歴に「だれの端末か」として出ます（いま：'+deviceLabel()+'）'; $('settings-status').textContent=''; gvRow(); nxRow(); openOverlay('settings-overlay'); };
   $('sync').addEventListener('click',openSettings); $('settings-btn').addEventListener('click',openSettings);
   $('gv-btn').addEventListener('click',gvOpen);
