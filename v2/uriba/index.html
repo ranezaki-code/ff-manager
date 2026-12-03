@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>売場直し</title>
+<style>
+:root{font-family:"BIZ UDPゴシック","BIZ UDPGothic","Yu Gothic",Meiryo,sans-serif;color:#203450;background:#fff;--line:#c8dcec;--blue:#135d9e;--red:#b52535;--pale:#f3f8fd}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;overflow:hidden;display:grid;grid-template-rows:52px minmax(0,1fr)}
+button,select{font:inherit;min-width:48px;min-height:48px;color:var(--blue);background:#fff;border:1px solid #a8c9e4;border-radius:7px;padding:0 13px}
+button,select,svg [role=button]{cursor:pointer}
+button:hover,select:hover{background:#e9f4fd}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--pale)}
+nav,.tools,.mode{display:flex;align-items:center;gap:8px}
+nav span,.current{display:grid;place-items:center;min-height:48px;padding:0 18px;border-radius:7px;font-weight:bold}
+nav span{background:#fff;border:1px solid var(--line);color:#48647f}
+nav .active,.current{background:var(--blue);color:#fff}
+.mode{gap:0}.mode .current{border-radius:7px 0 0 7px}.mode button{border-radius:0 7px 7px 0}
+.actor{padding-left:8px;white-space:nowrap;font-size:14px;font-weight:bold}
+main{display:grid;grid-template-rows:minmax(0,78%) minmax(0,1fr);gap:8px;padding:6px 8px 8px;min-height:0}
+@media(min-width:960px) and (orientation:landscape), (min-width:960px) and (max-width:1100px){
+  main{grid-template-columns:minmax(0,59fr) minmax(0,41fr);grid-template-rows:minmax(0,1fr)}
+  .map-footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px 12px}
+  .map-footer .map-hint{margin:0}
+  #record-age{flex-basis:100%}
+}
+@media(min-width:601px) and (max-width:959px){
+  main{grid-template-columns:minmax(0,1fr) max(300px,41%);grid-template-rows:minmax(0,1fr)}
+  main .panel{padding-inline:8px}
+}
+.map,.panel{min-height:0;min-width:0;border:1px solid var(--line);border-radius:12px}
+.map{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:4px;padding:4px 12px;margin:0}
+@media(min-width:601px){.map{padding-inline:0}.map figcaption{padding-inline:12px}}
+.map figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--blue);font-weight:bold}
+.map select{width:45%;font-size:13px}
+.map-controls{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex:1}
+.map-controls button{display:none}
+.drawing{position:relative;min-height:0}
+.map-scroll{position:relative;height:100%;overflow:hidden;overscroll-behavior:contain;scrollbar-width:thin}
+#overlay{display:block;width:100%;height:100%}
+.nearby{position:absolute;z-index:1;display:grid;gap:4px;width:min(240px,100%);max-height:100%;overflow:auto;padding:6px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 12px #20345030}
+.nearby[hidden]{display:none}
+.nearby button{text-align:left;overflow-wrap:anywhere}
+.map-cell[data-kind=text]{pointer-events:all}
+.map-hit{fill:transparent;pointer-events:none}
+.map-hit.active{pointer-events:all;cursor:pointer}
+button:disabled,select:disabled,input:disabled,.zone-tasks button:disabled{background:#e8edf2;color:#4c5c70;border-color:#b8c4d0;cursor:default}
+.tr{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#7586a0;font-size:13px;font-weight:normal;line-height:1.2}
+.reason{display:block;font-size:13px;color:#4c5c70;margin-top:2px}
+button[data-tr]::after{content:attr(data-tr);display:block;color:#7586a0;font-size:13px;font-weight:normal;line-height:1.2}
+.zone-tasks .late button[data-tr]:not(:disabled){color:var(--blue);background:#fff}
+button[data-tr]:disabled::after{color:#4c5c70}
+.owner-card span[data-unassigned]{white-space:nowrap}
+.map-cell{fill:#fff;stroke:#aab7c4;stroke-width:1}
+.zone{fill:#d4e6f7}
+.zone.late{fill:#f8dce0}
+.map-cell[data-kind=zone]{stroke-dasharray:5 4}
+.map-cell[data-kind=door]{fill:url(#door-hatch);stroke:#51667d;stroke-width:2;stroke-dasharray:7 5}
+.map-cell[data-kind=text]{fill:transparent;stroke:none}
+.map-label,.map-icon,.chosen{pointer-events:none}
+.map-callout{position:absolute;color:#203450;line-height:1.2;text-align:center;white-space:nowrap;pointer-events:none}
+.map-callout-line{position:absolute;height:1px;background:#536980;pointer-events:none;transform-origin:left center}
+.map-name{white-space:pre-line;overflow-wrap:anywhere}
+.removed{margin-top:16px;color:#48647f}
+.removed li{overflow-wrap:anywhere;margin:6px 0}
+.removed summary{cursor:pointer;min-height:48px;align-content:center}
+.old-record .zone{stroke:#48647f;stroke-width:3;stroke-dasharray:10 6}
+.old-record .zone.late{stroke:#a42132}
+#record-age{text-align:center;color:#48647f}
+#record-age:empty{display:none}
+.map-cell:focus-visible{stroke:var(--blue);stroke-width:5;outline:none}
+.legend{display:flex;align-items:center;justify-content:center;gap:16px;font-size:12px;color:#48647f}
+.legend span{display:flex;align-items:center;gap:5px}
+.map-hint{text-align:center;color:#48647f;font-size:13px;margin:3px 0 0}
+.swatch{width:13px;height:13px;border:1px solid #99bfdf;background:#d4e6f7;border-radius:3px}
+.swatch.off{background:#fff}
+.swatch.late{background:#f8dce0;border-color:#e4acb3}
+.panel{display:flex;flex-direction:column;padding:8px 16px;overflow:hidden}
+#detail{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+h1,h2,p{margin:0}
+h1{font-size:22px;color:var(--blue);line-height:1.4}
+h2{font-size:15px;color:var(--blue);margin:14px 0 6px}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.heading button{flex:none}
+.owner,.date,.note{color:#48647f;font-size:14px}
+.owner{margin:5px 0 12px}
+.note{margin:5px 0 10px;min-height:1.3em}
+.note:empty{display:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 8px;min-height:52px}
+.row>strong{min-width:0}
+.row .history{display:flex;align-items:center;gap:8px;margin-left:auto;white-space:nowrap;font-size:14px}
+.row button{min-width:66px;font-weight:bold}
+.row .undo{min-width:96px}
+.zone-tasks{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.zone-tasks .row{min-height:52px;padding:4px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:0 8px}
+.zone-tasks .row.late{background:#fdecec;border-color:#f2b5b5}
+.zone-tasks .late button:not(:disabled){background:var(--blue);color:#fff;border-color:var(--blue)}
+.zone-tasks .late button:not(:disabled):hover{background:#104f87}
+.zone-tasks .row>strong{align-self:end}
+.zone-tasks .history{margin:0;grid-row:2;align-self:start;padding-top:3px}
+.zone-tasks .row button{grid-column:2;grid-row:1 / 3}
+.zone-tasks .row:last-child{border-bottom:0}
+.red{color:var(--red)}
+.metrics,.owners{display:grid;gap:8px}
+.metrics{grid-template-columns:repeat(3,1fr);margin-top:12px}
+.owners{grid-template-columns:repeat(4,1fr)}
+.metric,.owner-card{background:var(--pale);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.metric small{display:block;color:#48647f;font-size:13px}
+.metric b{font-size:31px;color:var(--blue)}
+.metric b.red{color:var(--red)}
+.owner-card{display:grid;grid-template-columns:minmax(4em,1fr) auto;gap:3px;font-size:14px}
+.owner-card small{grid-column:1 / -1;font-size:12px;color:#48647f}
+.overdue{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+.overdue button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:0 4px;width:100%;padding:4px 8px;text-align:left}
+.overdue button span{grid-column:1;font-size:13px}
+.overdue button em{font-style:normal;white-space:nowrap}
+.overdue button i{grid-column:2;grid-row:1 / 3;align-self:center}
+.weekly .row:first-child{border-top:1px solid var(--line)}
+.store-summary{margin-top:12px;padding:10px 12px;background:var(--pale);border:1px solid var(--line);border-radius:8px}
+.store-summary .heading h2{margin:0}
+.store-summary .weekly{margin-top:6px}
+.store-summary .owners{grid-template-columns:repeat(4,1fr);margin-top:8px}
+.store-summary .owner-card{padding:3px 4px}
+@media(max-width:760px){main{gap:6px;padding-inline:6px}.panel,.map{padding:8px}header{padding-inline:6px}nav span,.current{padding-inline:7px}.owners{grid-template-columns:repeat(2,1fr)}}
+body.embedded nav{display:none}
+body.embedded header{justify-content:flex-end}
+@media(min-width:761px) and (max-height:800px){
+  body.embedded .panel:has(.zone-tasks){padding-block:12px}
+  body.embedded .zone-tasks .row{min-height:54px}
+  body.embedded .store-summary .row{min-height:48px}
+}
+.mode button:first-child{border-radius:7px 0 0 7px}
+.mode button.current:hover{background:#104f87}
+.note{flex:none;margin:0 0 6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--pale);color:#203450;font-size:16px}
+#task-notices{position:static;display:block;font-size:13px;padding-block:4px}
+#task-notices[hidden]{display:none}
+#task-notices ul{margin:0 0 4px;padding:0;list-style:none}
+#task-notices li{overflow-wrap:anywhere;border-inline-start:3px solid var(--red);padding:3px 6px;color:var(--red)}
+#task-notices li+li{margin-top:3px}
+#task-notices small,#notice-tr{display:block;font-size:13px}
+#notice-tr:empty{display:none}
+.note:has(#notice:empty):has(#notice-tr:empty){display:none}
+#notice{margin:0}
+.note.failure{border-inline-start:3px solid var(--red);color:var(--red)}
+#task-notices .notice-actions{display:flex;flex-wrap:wrap;gap:4px}
+.panel:has(#task-notices:not([hidden])){overflow:auto}
+#task-notices button{min-height:48px;flex:none}
+.settings-fields{display:grid;gap:6px}
+.settings-fields label{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,42%);gap:8px;align-items:center}
+.settings-fields input,.settings-fields select{min-width:0;width:100%;min-height:48px;font:inherit}
+#unlock{max-width:calc(100% - 24px);border:1px solid var(--line);border-radius:12px;color:inherit}
+#unlock::backdrop{background:#20345066}
+#unlock form{display:grid;gap:12px}
+#unlock input{width:100%;min-height:48px;font:inherit}
+#unlock form div{display:flex;gap:8px}
+#unlock-error{color:var(--red)}
+@media(max-width:640px){
+  body{height:auto;min-height:100dvh;overflow:visible;display:block}
+  header{flex-wrap:wrap;padding:6px;gap:6px}
+  .tools{flex-wrap:wrap;gap:4px;max-width:100%}
+  .current,nav span{padding-inline:8px}
+  #actor{max-width:150px}
+  main{grid-template-rows:auto auto;grid-template-columns:minmax(0,1fr)}
+  .drawing{aspect-ratio:var(--map-ratio,1);max-height:max(0px,calc(100dvh - var(--map-top,178px)))}
+  .map-scroll:has(#overlay.zoomed){overflow:auto}
+  .map-controls button{display:block;min-width:48px;padding:0 6px}
+  .map select{width:55%;min-width:0}
+  #overlay.zoomed{width:200%;height:auto}
+  .panel,#detail{overflow:visible;scrollbar-gutter:auto}
+  .note{position:sticky;top:0;z-index:1}
+  .overdue{grid-template-columns:minmax(0,1fr)}
+  .weekly .row{flex-wrap:wrap;gap:4px}
+  .owners,.store-summary .owners{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:601px) and (max-width:640px){
+  .drawing{min-height:515px}
+}
+</style>
+</head>
+<body>
+<header>
+  <nav aria-label="アプリ"><span>FF</span><span>WS</span><span class="active" aria-current="page">売場直し</span></nav>
+  <div class="tools">
+    <div class="mode"><button id="work" class="current" type="button" aria-pressed="true">作業</button><button id="settings" type="button" aria-pressed="false">設定</button></div>
+    <label class="actor" for="actor">押す人：</label><select id="actor"><option value="">選んでください</option></select>
+  </div>
+</header>
+<main>
+  <figure class="map">
+    <figcaption>売場図 <div class="map-controls"><button id="map-zoom" type="button" aria-pressed="false">拡大</button><select id="zone-picker" aria-label="棚を選ぶ"><option value="">棚を選ぶ</option></select></div></figcaption>
+    <div class="drawing">
+      <div class="map-scroll" tabindex="0" aria-label="売場図"><svg id="overlay" aria-label="棚の状態"></svg></div>
+      <div id="nearby" class="nearby" role="group" aria-label="近くの棚" hidden></div>
+    </div>
+    <div class="map-footer">
+      <div id="record-age" role="status"></div>
+      <div class="legend"><span><i class="swatch"></i>期限内</span><span><i class="swatch late"></i>期限こえ・記録なし</span><span><i class="swatch off"></i>対象外</span></div>
+      <p class="map-hint">地図か 選ぶ欄から 棚を選びます</p>
+    </div>
+  </figure>
+  <section class="panel" aria-label="作業と管理状況">
+    <div class="note" role="status"><p id="notice"></p><small id="notice-tr"></small></div>
+    <div id="task-notices" class="note" role="status" hidden></div>
+    <div id="detail">読みこみ中</div>
+  </section>
+</main>
+<dialog id="unlock" aria-labelledby="unlock-label">
+  <form>
+    <h2 id="unlock-label">設定の 合言葉</h2>
+    <input id="phrase" type="password" aria-label="合言葉" autocomplete="off" autofocus>
+    <p id="unlock-error" role="status"></p>
+    <div><button type="submit">開く</button><button id="cancel-unlock" type="button">やめる</button></div>
+  </form>
+</dialog>
+<script src="../core.js?v=7ed41389"></script>
+<script src="../uribaspec.js?v=b46a9223"></script>
+<script>
+(async function () {
+  const $ = id => document.getElementById(id);
+  const actor = $('actor');
+  const picker = $('zone-picker');
+  const overlay = $('overlay');
+  const detail = $('detail');
+  const nearby = $('nearby');
+  const scroller = overlay.parentElement;
+  const zoom = $('map-zoom');
+  zoom.onclick = () => {
+    const expanded = overlay.classList.toggle('zoomed');
+    zoom.textContent = expanded ? '縮小' : '拡大';
+    zoom.setAttribute('aria-pressed', String(expanded));
+    if (!expanded) scroller.scrollTo(0, 0);
+    closeNearby();
+  };
+  let nearOrigin;
+  function closeNearby(restore = false) {
+    if (restore) nearOrigin?.focus();
+    nearby.hidden = true;
+    nearOrigin = null;
+  }
+  scroller.addEventListener('scroll', () => closeNearby(), { passive: true });
+  document.addEventListener('pointerdown', event => {
+    if (!nearby.contains(event.target)) closeNearby();
+  });
+  nearby.addEventListener('keydown', event => { if (event.key === 'Escape') closeNearby(true); });
+  const notice = $('notice');
+  let date = Uriba.today();
+  const md = d => d.slice(5).split('-').map(Number).join('/');
+  const displayDate = () => md(date) + '（' + '日月火水木金土'[Uriba.weekday(date)] + '）';
+  const query = new URLSearchParams(location.search);
+  const host = query.get('mem') !== '1' && query.get('embedded') === '1' && parent !== window ? parent.V2APP : null;
+  const sid = host?.storeId();
+  const { store, cloud } = host ? { store: host.store() } : Uriba.memory(date);
+  document.body.classList.toggle('embedded', !!host);
+  const loadingText = () => store.status().online ? '確かめています' : 'つながっていません。前の記録は まだ 見えません';
+  const paintLoading = () => { detail.textContent = loadingText(); };
+  paintLoading();
+  const loadingTimer = setInterval(paintLoading, 250);
+  let staff = host ? [] : Uriba.staff;
+  const coll = await (host ? host.openStore('uriba', sid) : Uriba.open(store, 'uriba'))
+    .finally(() => clearInterval(loadingTimer));
+  let message = '';
+  const conflict = 'ほかの人が先に記録しました';
+  const storeName = host ? host.stores?.().find(item => item.id === sid)?.name : '大町';
+  const wsName = 'ws~' + (host ? sid : 'sample');
+  let mapView = { map: null, ready: false, error: false, names: {}, duplicates: new Set() };
+  const session = Uriba.session(coll, Uriba.today, text => { message = text; }, { map: () => mapView });
+  const actorKey = 'uriba-actor:' + (host ? sid : 'sample');
+  let choice;
+  try { choice = JSON.parse(localStorage.getItem(actorKey)); } catch (_) {}
+  // 同じ日・同じ人の番号。名簿の並びが変わっても、名前は端末の控えに置かない。
+  function personNumber(name, day) {
+    let high = 0x811c9dc5;
+    let low = 0x9e3779b9;
+    for (const char of day + ':' + name) {
+      const code = char.codePointAt(0);
+      high = Math.imul(high ^ code, 16777619);
+      low = Math.imul(low ^ code, 2246822519);
+    }
+    return (high >>> 11) * 4294967296 + (low >>> 0);
+  }
+  function saveChoice() {
+    try { localStorage.setItem(actorKey, JSON.stringify(choice)); } catch (_) {}
+  }
+  function expireActorDay(day) {
+    if (!choice || choice.day === day) return;
+    choice = null;
+    try {
+      const stored = JSON.parse(localStorage.getItem(actorKey));
+      if (stored && stored.day !== day) localStorage.removeItem(actorKey);
+    } catch (_) {}
+  }
+  expireActorDay(Uriba.today());
+  if (typeof choice?.name === 'string') {
+    const { name, ...old } = choice;
+    choice = { ...old, number: personNumber(name, old.day) };
+    saveChoice();
+  }
+  let actorUntil = Uriba.actorExpiry(choice);
+  function actorName() {
+    const day = Uriba.today();
+    if (choice?.day !== day || Date.now() >= choice.until || performance.now() >= actorUntil) return '';
+    return staff.find(name => personNumber(name, day) === choice.number) || '';
+  }
+  actor.onchange = () => {
+    const duration = 30 * 60000;
+    const day = Uriba.today();
+    const number = personNumber(actor.value, day);
+    choice = { number, day, until: Date.now() + duration,
+      elapsedUntil: performance.timeOrigin + performance.now() + duration };
+    actorUntil = Uriba.actorExpiry(choice);
+    saveChoice();
+    expandedAttempts = false;
+    message = '';
+    paintNotice();
+  };
+  let zones = new Map();
+  const zoneNodes = new Map();
+  const hitNodes = new Map();
+  const make = (tag, content, className) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (content) el.textContent = content;
+    return el;
+  };
+  function svg(tag, attributes, parent = overlay) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+    parent.append(el);
+    return el;
+  }
+  function button(text, action, className) {
+    const el = make('button', text, className);
+    el.type = 'button';
+    el.onclick = action;
+    return el;
+  }
+  function choose(key) {
+    if (key !== session.selected) cancelTaskChecks();
+    session.select(key);
+    if (editing) detail.querySelector('.settings-fields :focus')?.blur();
+    missingShelf = false;
+    picker.value = key;
+    detail.scrollTop = 0;
+    closeNearby();
+    message = '';
+    render();
+    if (!editing && key && matchMedia('(max-width:640px)').matches) {
+      detail.parentElement.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }
+  }
+  function rect(zone) {
+    return { x: zone.x, y: zone.y, width: zone.w, height: zone.h };
+  }
+  function buildMap(map) {
+    closeNearby();
+    zoneNodes.clear();
+    hitNodes.clear();
+    overlay.replaceChildren();
+    const options = [new Option('棚を選ぶ', '')];
+    scroller.parentElement.style.setProperty('--map-ratio', map ? map.w + ' / ' + map.h : '1');
+    if (map) {
+      overlay.setAttribute('viewBox', '0 0 ' + map.w + ' ' + map.h);
+      const defs = svg('defs', {});
+      const hatch = svg('pattern', { id: 'door-hatch', width: 10, height: 10,
+        patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+      svg('rect', { width: 10, height: 10, fill: '#fff' }, hatch);
+      svg('rect', { width: 5, height: 10, fill: '#e5ebf0' }, hatch);
+      const frame = map.frame;
+      if (frame && frame.w > 3 && frame.h > 3) svg('rect', { x: frame.x + 1.5, y: frame.y + 1.5, width: frame.w - 3, height: frame.h - 3, fill: '#fff', stroke: '#111827', 'stroke-width': 3 });
+      const hitLayer = svg('g', { 'aria-hidden': 'true' });
+      for (const [key, cell] of zones) {
+        if (Uriba.kindOf(cell) !== 'cell') continue;
+        const hit = svg('rect', { class: 'map-hit', 'data-key': key }, hitLayer);
+        hit.onclick = event => {
+          const x = event.clientX;
+          const y = event.clientY;
+          let nearest = key;
+          let best = Infinity;
+          for (const [id, area] of hitNodes) {
+            if (!area.classList.contains('active')) continue;
+            const box = area.getBoundingClientRect();
+            if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
+            const cellBox = zoneNodes.get(id).getBoundingClientRect();
+            const distance = Math.hypot(Math.max(cellBox.left - x, 0, x - cellBox.right), Math.max(cellBox.top - y, 0, y - cellBox.bottom));
+            if (distance < best) { nearest = id; best = distance; }
+          }
+          chooseFromMap(nearest, zoneNodes.get(nearest), event);
+        };
+        hitNodes.set(key, hit);
+      }
+      for (const [key, cell] of zones) {
+        const kind = Uriba.kindOf(cell);
+        const name = Uriba.cellName(cell);
+        const node = svg('rect', { ...rect(cell), rx: kind === 'pin' ? Math.min(cell.w, cell.h) / 2 : 2,
+          class: 'map-cell', role: 'button', tabindex: 0, 'data-kind': kind, 'data-key': key, 'aria-label': name });
+        node.onclick = event => chooseFromMap(key, node, event);
+        node.onkeydown = event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          chooseFromMap(key, node, event);
+        };
+        zoneNodes.set(key, node);
+        options.push(new Option(name.replace(/\n/g, ' '), key));
+      }
+    }
+    picker.replaceChildren(...options);
+    picker.value = session.selected;
+    drawLabels();
+  }
+
+  function chooseFromMap(key, node, event) {
+    const rect = node.getBoundingClientRect();
+    const fromMap = event instanceof MouseEvent || event instanceof KeyboardEvent;
+    if (!fromMap || !node.classList.contains('zone') || Math.min(rect.width, rect.height) >= 44) {
+      choose(key);
+      return;
+    }
+    const area = scroller.getBoundingClientRect();
+    const keyboard = event.type === 'keydown' || !event.detail;
+    const x = keyboard ? rect.left + rect.width / 2 : event.clientX;
+    const y = keyboard ? rect.top + rect.height / 2 : event.clientY;
+    const candidates = [];
+    for (const [id, other] of zoneNodes) {
+      if (id === key || !other.classList.contains('zone')) continue;
+      const box = other.getBoundingClientRect();
+      if (box.right <= area.left || box.left >= area.right || box.bottom <= area.top || box.top >= area.bottom) continue;
+      const distance = Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+      if (distance <= 44) candidates.push({ id, distance });
+    }
+    const ids = [key, ...candidates.sort((a, b) => a.distance - b.distance).slice(0, 4).map(item => item.id)];
+    nearby.replaceChildren(...ids.map(id => button(Uriba.cellName(zones.get(id)), () => {
+      choose(id);
+      picker.focus({ preventScroll: true });
+    })));
+    nearby.hidden = false;
+    nearby.style.left = Math.max(0, Math.min(x - area.left, area.width - nearby.offsetWidth)) + 'px';
+    nearby.style.top = Math.max(0, Math.min(y - area.top, area.height - nearby.offsetHeight)) + 'px';
+    nearOrigin = node;
+    nearby.firstElementChild.focus({ preventScroll: true });
+  }
+
+  // WS 5.29 の改行・横書き・縦書きの決め方。
+  const AM_LBL_LW={A:.78,B:.78,C:.78,D:.78,E:.72,F:.67,G:.83,H:.83,J:.67,K:.83,L:.67,M:.94,N:.83,O:.83,P:.72,Q:.83,R:.78,S:.72,T:.72,U:.83,V:.78,W:1,X:.78,Y:.78,Z:.72,m:1,w:.94};
+  function amLblCw(ch){ const c=ch.charCodeAt(0); if(c>=0x250) return 1.0; if(AM_LBL_LW[ch]) return AM_LBL_LW[ch]; return (((c>=97&&c<=122)||(c>=48&&c<=57))&&'ijlfrt'.indexOf(ch)<0)?0.67:0.58; }
+  function amLblTw(t){ let w=0; for(const ch of String(t)) w+=amLblCw(ch); return w; }
+  function amLblCls(ch){ const c=ch.charCodeAt(0); if(c<0x250) return 'a'; if(c>=0x3040&&c<=0x309f) return 'h'; if((c>=0x30a0&&c<=0x30ff)||c===0x30fc) return 'k'; if(c>=0x4e00&&c<=0x9fff) return 'c'; return 'o'; }
+  /* 言葉の 切れ目（ひらがな・カタカナ・漢字・英字が 変わる 所）を 先に、まん中に 近い 所で 切る。ー・①・）の 前と 英字の 中では 切らない */
+  function amLblSplit(s,n){ const a=Array.from(s), N=a.length; if(N<2*n) return null;
+    const ok=i=>i>0&&i<N&&!/[ー・①②③④⑤）)]/.test(a[i])&&!(amLblCls(a[i])==='a'&&amLblCls(a[i-1])==='a'), bd=i=>(amLblCls(a[i])!==amLblCls(a[i-1]))?1.6:0;
+    if(n===4){ const h=amLblSplit(s,2); if(!h) return null; const x=amLblSplit(h[0],2), y=amLblSplit(h[1],2); return (x&&y)?x.concat(y):null; }   // 4行＝2つに 切った 物を それぞれ 2つに
+    if(n===2){ let b=-1, bs=1e9; for(let i=1;i<N;i++) if(ok(i)){ const v=Math.abs(i-N/2)-bd(i); if(v<bs){ bs=v; b=i; } } return b>0?[a.slice(0,b).join(''),a.slice(b).join('')]:null; }
+    let best=null, bs=1e9; for(let i=1;i<N;i++) for(let j=i+1;j<N;j++){ if(!ok(i)||!ok(j)) continue; const v=Math.abs(i-N/3)+Math.abs(j-2*N/3)-bd(i)-bd(j); if(v<bs){ bs=v; best=[a.slice(0,i).join(''),a.slice(i,j).join(''),a.slice(j).join('')]; } } return best; }
+  function amLblVars(c){ const lab=String(c.label||''), lines=lab.split('\n').filter((t,i,a)=>t!==''||a.length===1), j=lines.join(''), v=[lines];
+    if(lines.length>1) v.push([j]);
+    [2,3,4].forEach(n=>{ const s=amLblSplit(j,n); if(s){ s.alg=1; v.push(s); } });   // 名前の まま 改行（言葉の 切れ目）
+    return v; }
+  /* 5.29：マスの 中の あき（字の 0.08 倍）・行の 間（横 1.12・縦 1.08）。横に 入らなければ 縦書き（改行した 物も 列に） */
+  function amLblFit(L,F,c){ const m=Math.max(1,F*0.05), W=c.w-2*m, H=c.h-2*m, n=L.length, mx=Math.max(...L.map(amLblTw));
+    if(mx*F<=W&&((n-1)*1.12+1.25)*F<=H) return {o:'h', lines:L, bw:mx*F, bh:n*F*1.12};   // 字の 箱は 字の 大きさの 約1.25倍の 高さ
+    const mv=Math.max(...L.map(l=>Array.from(l).length))+0.4;   // 縦書きは 字を 立てる（英字も 1字＝1字ぶんの 高さ）
+    if(((n-1)*1.08+1.2)*F<=W&&mv*F<=H) return {o:'v', lines:L, bw:n*F*1.08, bh:mv*F};
+    return null; }
+  function drawLabels() {
+    const scale = overlay.getScreenCTM()?.a;
+    if (!(scale > 0)) return;
+    overlay.querySelectorAll('.map-label-group').forEach(group => group.remove());
+    scroller.querySelectorAll('.map-callout,.map-callout-line').forEach(node => node.remove());
+    for (const [key, hit] of hitNodes) {
+      const cell = zones.get(key);
+      const width = Math.max(cell.w, 48.1 / scale);
+      const height = Math.max(cell.h, 48.1 / scale);
+      for (const [name, value] of Object.entries({ x: cell.x + (cell.w - width) / 2,
+        y: cell.y + (cell.h - height) / 2, width, height })) hit.setAttribute(name, value);
+    }
+    const cells = [...zones.values()].filter(cell => cell.label);
+    const target = zoom.offsetWidth && overlay.classList.contains('zoomed') ? 12 : 9;
+    const medium = innerWidth >= 960 && innerWidth <= 1100;
+    const narrow = innerWidth >= 601 && innerWidth <= 640;
+    const minPx = medium ? 6.25 : narrow ? 6 : .25;
+    const aliases = new Map([['常温和洋菓子生鮮品', '和洋・生鮮'], ['ゴミ箱電子レンジ', 'ゴミ箱\nレンジ']]);
+    const names = new Set(cells.map(cell => cell.label.replace(/\n/g, '')));
+    const reserve = name => {
+      const key = name.replace(/\n/g, '');
+      if (names.has(key)) return false;
+      names.add(key);
+      return true;
+    };
+    for (const [name, alias] of aliases) {
+      if (!reserve(alias)) aliases.delete(name);
+    }
+    const missing = [];
+    for (const source of cells) {
+      let cell = source;
+      const distinct = source.id === 'copyc' && source.label === 'コピー機' ? '青コピー' :
+        source.id === 'pinfb' && source.label === '床' ? '青の床' : '';
+      if (distinct && reserve(distinct)) cell = { ...source, label: distinct };
+      const alias = aliases.get(cell.label.replace(/\n/g, ''));
+      const variants = amLblVars(cell);
+      let fitted = false;
+      fit: for (let px = target; px >= (alias ? 7 : minPx); px -= .25) {
+        const font = px / scale;
+        for (const lines of variants) {
+          const label = amLblFit(lines, font, cell);
+          if (label && drawLabel(cell, label, font, px)) { fitted = true; break fit; }
+        }
+        if (!alias && (px === 7 || px === minPx) && innerWidth > 600) {
+          const width = cell.w / font;
+          const height = cell.h / font;
+          const compression = lines => Math.max(Math.max(...lines.map(amLblTw)) / width,
+            ((lines.length - 1) * 1.12 + 1.25) / height);
+          const sorted = variants.sort((a, b) => compression(a) - compression(b));
+          for (const lines of medium || narrow ? sorted : sorted.slice(0, 1)) {
+            if (px !== minPx && compression(lines) > (medium ? 1.5 : 1.35)) break;
+            if (drawLabel(cell, { o: 'h', lines }, font, px, true, minPx)) { fitted = true; break fit; }
+          }
+        }
+      }
+      if (!fitted && alias) {
+        const font = 7 / scale;
+        for (const lines of amLblVars({ ...cell, label: alias })) {
+          const label = amLblFit(lines, font, cell);
+          if (label && drawLabel(cell, label, font, 7)) { fitted = true; break; }
+        }
+      }
+      if (!fitted) missing.push({ cell, alias });
+    }
+    if (missing.length) drawCallouts(missing, Math.max(6, minPx));
+  }
+
+  function drawCallouts(cells, font) {
+    const matrix = overlay.getScreenCTM();
+    const { x, y, width, height } = overlay.viewBox.baseVal;
+    const origin = scroller.getBoundingClientRect();
+    const left = matrix.e - origin.left + scroller.scrollLeft;
+    const top = matrix.f - origin.top + scroller.scrollTop;
+    const scale = matrix.a;
+    const occupied = [...zones.values()].map(cell => ({
+      x: cell.x * scale, y: cell.y * scale, w: cell.w * scale, h: cell.h * scale
+    }));
+    // マスに 入らない 名前だけ、すぐ そばの 空いた 所に 置く。
+    for (const { cell, alias } of cells) {
+      const name = cell.label.replace(/\n/g, '');
+      const cup = name === 'マチカフェカップ類';
+      const label = make('span', (alias || name).replace(/\n/g, ''), 'map-callout');
+      label.dataset.key = cell.id;
+      label.style.fontSize = (alias ? 7 : font) + 'px';
+      label.setAttribute('aria-hidden', 'true');
+      scroller.append(label);
+      const { width: w, height: h } = label.getBoundingClientRect();
+      const cx = (cell.x + cell.w / 2) * scale;
+      const cy = (cell.y + cell.h / 2) * scale;
+      const hw = cell.w * scale / 2;
+      const hh = cell.h * scale / 2;
+      const gap = 3;
+      const positions = [
+        [cx - w / 2, cy + hh + gap, cx, cy + hh, cx, cy + hh + gap],
+        [cx - w / 2, cy - hh - gap - h, cx, cy - hh, cx, cy - hh - gap],
+        [cx - hw - gap - w, cy - h / 2, cx - hw, cy, cx - hw - gap, cy],
+        [cx + hw + gap, cy - h / 2, cx + hw, cy, cx + hw + gap, cy]
+      ];
+      const aboveAndBelow = positions.slice(0, 2);
+      for (const [a, b, x1, y1, x2, y2] of aboveAndBelow) {
+        positions.push([cx - w + 2, b, x1, y1, x2, y2], [cx - 2, b, x1, y1, x2, y2]);
+      }
+      const position = positions.find(([a, b]) => a >= x * scale && b >= y * scale &&
+        a + w <= (x + width) * scale && b + h <= (y + height) * scale &&
+        occupied.every(box => a + w + 1 <= box.x || box.x + box.w + 1 <= a ||
+          b + h + 1 <= box.y || box.y + box.h + 1 <= b));
+      if (!position) {
+        label.remove();
+        const variants = amLblVars(alias ? { ...cell, label: alias } : cell);
+        fit: for (let px = 6.75; px >= .25; px -= .25) {
+          const size = px / scale;
+          for (const lines of variants) {
+            const fit = amLblFit(lines, size, cell);
+            if (fit && drawLabel(cell, fit, size, px)) break fit;
+          }
+        }
+        continue;
+      }
+      const [a, b, x1, y1, x2, y2] = position;
+      label.style.left = left + a + 'px';
+      label.style.top = top + b + 'px';
+      occupied.push({ x: a, y: b, w, h });
+      const line = make('span', '', 'map-callout-line');
+      const extension = cup ? 7 : 0;
+      line.style.left = left + x1 - extension * (x2 - x1) / gap + 'px';
+      line.style.top = top + y1 - extension * (y2 - y1) / gap + 'px';
+      line.style.width = gap + extension + 'px';
+      if (cup) {
+        line.style.height = '2px';
+        line.style.borderRadius = '2px';
+      }
+      line.style.transform = 'rotate(' + Math.atan2(y2 - y1, x2 - x1) + 'rad)';
+      scroller.append(line);
+    }
+  }
+
+  function drawLabel(cell, label, font, px, compact, minPx = 0) {
+    const enlargement = Math.max(1, 12 / px);
+    const size = font * enlargement;
+    const vertical = label.o === 'v';
+    const group = svg('g', { class: 'map-label-group', 'data-key': cell.id, 'pointer-events': 'none',
+      transform: 'translate(' + (cell.x + cell.w / 2) + ',' + (cell.y + cell.h / 2) + ') scale(' + 1 / enlargement + ')' });
+    const texts = label.lines.map(line => {
+      const text = svg('text', { class: 'map-label', 'font-size': size,
+        'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#203450' }, group);
+      if (vertical) {
+        text.style.writingMode = 'vertical-rl';
+        text.style.textOrientation = 'upright';
+      }
+      text.textContent = line;
+      return text;
+    });
+    const axis = vertical ? 'x' : 'y';
+    const boxes = texts.map(text => text.getBBox());
+    // 字の 箱が ふれない ように、WS の 行間を 必要な 分だけ 広げる。
+    const pitch = Math.max(size * (vertical ? 1.08 : 1.12),
+      ...boxes.map(box => (vertical ? box.width : box.height) + size * .01));
+    texts.forEach((text, i) => {
+      const offset = (i - (texts.length - 1) / 2) * pitch;
+      text.setAttribute(axis, vertical ? -offset : offset);
+    });
+    if (compact) {
+      const width = cell.w * enlargement - 2;
+      for (const text of texts) {
+        if (text.getBBox().width <= width) continue;
+        text.setAttribute('textLength', width);
+        text.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+      }
+      const box = group.getBBox();
+      const ratio = Math.min(1, (cell.h * enlargement - 2) / box.height);
+      if (ratio * px < minPx) {
+        group.remove();
+        return false;
+      }
+      if (ratio < 1) {
+        const offset = -(box.y + box.height / 2) * ratio;
+        for (const text of texts) text.setAttribute('transform', 'translate(0,' + offset + ') scale(1,' + ratio + ')');
+      }
+    }
+    const box = group.getBBox();
+    if (box.x < -cell.w * enlargement / 2 || box.x + box.width > cell.w * enlargement / 2 ||
+        box.y < -cell.h * enlargement / 2 || box.y + box.height > cell.h * enlargement / 2) {
+      group.remove();
+      return false;
+    }
+    const iconSize = size * 1.5;
+    const gap = 3 * enlargement;
+    const shift = (iconSize + gap) / 2;
+    const icon = !vertical && box.y - shift >= -cell.h * enlargement / 2 &&
+      box.y + box.height + shift <= cell.h * enlargement / 2 &&
+      iconSize <= cell.w * enlargement ? Uriba.iconMarkup(cell.icon) : '';
+    if (icon) {
+      for (const text of texts) text.setAttribute('y', Number(text.getAttribute('y')) + shift);
+      const g = svg('g', { class: 'map-icon', transform: 'translate(' + -iconSize / 2 + ',' + (box.y - shift) +
+        ') scale(' + iconSize / 24 + ')', fill: 'none', stroke: '#536980', 'stroke-width': 1.5,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, group);
+      g.innerHTML = icon;
+    }
+    return true;
+  }
+  new ResizeObserver(drawLabels).observe(overlay);
+  const mapTop = new ResizeObserver(() => {
+    scroller.parentElement.style.setProperty('--map-top', scroller.getBoundingClientRect().top + scrollY + 'px');
+  });
+  mapTop.observe(document.querySelector('header'));
+  mapTop.observe(document.querySelector('.map figcaption'));
+
+  const words = {
+    done: ['Done', 'सकियो'],
+    undo: ['Undo', 'रद्द गर्ने'],
+    pending: ['Sending', 'पठाउँदै'],
+    syncing: ['Checking', 'जाँच हुँदैछ'],
+    offline: ['Offline', 'जडान छैन'],
+    map: ['Could not load the map', 'नक्सा लोड भएन'],
+    denied: ['Could not load records', 'रेकर्ड लोड भएन'],
+    unsaved: ['Not saved. Please press again', 'सुरक्षित भएको छैन। फेरि थिच्नुहोस्'],
+    notUndone: ['Not undone. Please press again', 'रद्द भएको छैन। फेरि थिच्नुहोस्'],
+    conflict: ['Someone else recorded it first', 'अरू कसैले पहिले रेकर्ड गर्नुभयो'],
+    close: ['Close', 'बन्द गर्नुहोस्']
+  };
+  const translation = key => words[key].join('／');
+  const pressIntent = new WeakMap();
+  const confirming = new Set();
+  const taskChecks = new Map();
+  function cancelTaskChecks() {
+    if (!taskChecks.size) return;
+    for (const [check, finish] of taskChecks) {
+      check.abort();
+      finish(0);
+    }
+  }
+  function checkVisibility() {
+    if (document.hidden || (host?.uribaVisible && !host.uribaVisible(sid))) cancelTaskChecks();
+  }
+  document.addEventListener('visibilitychange', checkVisibility);
+  if (host) parent.addEventListener('uriba-visibilitychange', checkVisibility);
+  function blockedTask() {
+    if (mapView.error) return ['地図を 読めません', 'map'];
+    if (!store.status().online) return ['つながっていません', 'offline'];
+    if (received?.denied) return ['読みこめませんでした', 'denied'];
+    if (!mapView.ready || !coll.synced || (received && !received.confirmed && !received.failed)) {
+      return ['確かめています', 'syncing'];
+    }
+    return null;
+  }
+  let offlineGraceUntil = 0;
+  let offlineTimer;
+  const online = () => store.status().online && navigator.onLine !== false;
+  let undoTimer;
+  function taskRow(key, id, name, entry, status, action, reverting, pending, delay) {
+    if (delay && (!undoTimer || delay < undoTimer.delay)) {
+      clearTimeout(undoTimer?.timer);
+      undoTimer = { delay, timer: setTimeout(render, delay) };
+    }
+    const row = make('div', '', 'row');
+    row.classList.toggle('late', status.red);
+    row.dataset.task = id;
+    const history = make('div', '', 'history');
+    if (entry) history.append(make('span', md(entry.d) + ' ' + entry.by));
+    if (status.note) history.append(make('strong', status.note, status.red ? 'red' : ''));
+    const label = make('strong', name);
+    const operation = key + ':' + id;
+    const reason = pending ? ['送信待ち', 'pending'] : delay || confirming.has(operation)
+      ? ['確かめています', 'syncing'] : blockedTask();
+    if (reason) {
+      const statusText = make('span', reason[0], 'reason');
+      statusText.id = 'reason-' + id;
+      statusText.append(make('span', translation(reason[1]), 'tr'));
+      label.append(statusText);
+    }
+    row.append(label, history, button(pending ? '送信待ち' : reverting && !delay ? '取り消し' : '済み',
+      event => {
+        const control = event.currentTarget;
+        const intent = pressIntent.get(control);
+        pressIntent.delete(control);
+        if ((intent && (intent.disabled || intent.label !== control.textContent)) ||
+            (event.isTrusted && event.detail > 0 && !intent)) return;
+        message = '';
+        if (actorName()) {
+          const by = actorName();
+          const stamp = session.taskStamp(key, id, reverting);
+          const state = coll.getState();
+          const record = key === 'w:tue' ? state.tue : state.zones[key.slice(2)];
+          const seen = Object.keys(record?.presses?.[id] || {});
+          const check = key !== 'w:tue' ? new AbortController() : null;
+          const attempt = { key, id, stamp, reverting, person: choice.number ?? choice.until,
+            at: Date.now(), day: Uriba.today(), state: 'checking', seen };
+          const shelf = zones.get(key.slice(2));
+          if (shelf) attemptLabels.set(attempt.stamp, Uriba.cellName(shelf).replace(/\n/g, ' '));
+          updateAttempts([attempt]);
+          let settled = false;
+          const finish = saved => {
+            if (settled) return;
+            settled = true;
+            taskChecks.delete(check);
+            confirming.delete(operation);
+            attempt.state = saved ? 'queued' : 'failed';
+            updateAttempts([attempt]);
+            render();
+          };
+          if (check) taskChecks.set(check, finish);
+          try {
+            const result = action(check?.signal, stamp, by);
+            if (typeof result?.then === 'function') {
+              confirming.add(operation);
+              result.then(finish, () => finish(0));
+            } else finish(result);
+          } catch (error) {
+            console.error(error);
+            finish(0);
+          }
+        } else message = staff.length ? '押す人を 選んでください。' : '名簿が読めません。作業を記録できません。';
+        render();
+        detail.querySelector('[data-task="' + id + '"] button')?.focus();
+      }, reverting && !delay && !pending ? 'undo' : ''));
+    const control = row.lastElementChild;
+    control.disabled = !!reason;
+    control.dataset.tr = translation(pending ? 'pending' : reverting && !delay ? 'undo' : 'done');
+    control.setAttribute('aria-label', name + ' ' + control.textContent);
+    if (reason) control.setAttribute('aria-describedby', 'reason-' + id);
+    return row;
+  }
+  function showZone(key, by, shelf, state, red, total) {
+    const title = make('div', '', 'heading');
+    title.append(make('h1', Uriba.cellName(zones.get(key)).replace(/\n/g, ' '), 'map-name'),
+      button('× 外す', () => { choose(''); picker.focus(); }));
+    const tasks = make('div', '', 'zone-tasks');
+    const { t } = session.get('z:' + key, state);
+    for (const [id, name] of Object.entries(Uriba.tasks)) {
+      const undo = session.canUndo(id);
+      tasks.append(taskRow('z:' + key, id, name, t[id], Uriba.taskStatus(date, t[id], shelf.days[id]),
+        (signal, stamp, by) => undo ? session.revert(id, signal, stamp) : session.done(id, by, signal, stamp), undo, session.pending('z:' + key, id),
+        session.undoDelay('z:' + key, id)));
+    }
+    const summary = make('section', '', 'store-summary');
+    const heading = make('div', '', 'heading');
+    const count = make('strong', red.length + '／' + total, red.length ? 'red' : '');
+    const metric = make('p', '赤の区画 ', 'red-count');
+    metric.append(count);
+    heading.append(make('h2', '店全体（' + displayDate() + '）'), metric);
+    summary.append(heading, make('h2', '火曜の2つ'), weeklyRows(state).weekly, ownerCounts(red));
+    updateWork('zone:' + key, title, make('p', '担当：' + (by || 'なし'), 'owner'), tasks, summary);
+  }
+  function weeklyRows(state) {
+    const weekly = make('div', '', 'weekly');
+    const { t } = session.get('w:tue', state);
+    let done = 0;
+    for (const [id, name] of Object.entries(Uriba.weekly)) {
+      const entry = t[id];
+      const status = Uriba.weeklyStatus(date, entry);
+      if (status.done) done++;
+      const undo = session.canUndoWeekly(id);
+      weekly.append(taskRow('w:tue', id, name, entry, status,
+        (_, stamp, by) => undo ? session.revertWeekly(id, stamp) : session.doneWeekly(id, by, stamp), undo, session.pending('w:tue', id),
+        session.undoDelay('w:tue', id)));
+    }
+    return { weekly, done };
+  }
+  function ownerCounts(red) {
+    const owners = make('div', '', 'owners');
+    owners.setAttribute('aria-label', '担当ごとの赤の区画');
+    for (const by of new Set([...staff, ...red.map(item => item.by)])) {
+      const count = red.filter(item => item.by === by).length;
+      const card = make('div', '', 'owner-card');
+      const name = make('span', by || '担当なし');
+      if (!by) name.dataset.unassigned = '';
+      card.append(name, make('b', String(count), count ? 'red' : ''));
+      owners.append(card);
+    }
+    return owners;
+  }
+  function showOverview(red, total, state, conf) {
+    const heading = make('div', '', 'heading');
+    heading.append(make('h1', '店全体の管理状況'), make('span', displayDate(), 'date'));
+    const metrics = make('div', '', 'metrics');
+    const { weekly, done } = weeklyRows(state);
+    for (const [label, count, suffix, style] of [
+      ['赤の区画', red.length, '／' + total, red.length ? 'red' : ''],
+      ['火曜の2つ', done, '／2 済み', ''],
+      ['青の区画', total - red.length, '／' + total, '']
+    ]) {
+      const metric = make('div', '', 'metric');
+      metric.append(make('small', label), make('b', count.toString(), style), make('span', suffix));
+      metrics.append(metric);
+    }
+    const overdue = make('div', '', 'overdue');
+    for (const { key, first } of red) {
+      const status = Uriba.taskStatus(date, session.get('z:' + key, state).t[first], conf.shelf(key).days[first]);
+      const item = button('', () => choose(key));
+      item.dataset.zone = key;
+      const extra = make('span', Uriba.tasks[first] + '　', 'red');
+      extra.append(make('em', status.note));
+      item.append(make('b', Uriba.cellName(zones.get(key))), extra, make('i', '›'));
+      overdue.append(item);
+    }
+    if (!red.length) overdue.append(make('p', '赤い区画なし'));
+    updateWork('overview', heading, metrics, make('h2', '火曜の2つ（店全体で1回ずつ）'), weekly,
+      make('h2', '担当ごとの赤の区画'), ownerCounts(red), make('h2', '赤い区画（古い順）'), overdue);
+  }
+  function updateWork(view, ...parts) {
+    if (detail.dataset.view !== view || detail.children.length !== parts.length) {
+      detail.dataset.view = view;
+      detail.replaceChildren(...parts);
+      return;
+    }
+    function update(current, next) {
+      if (current.dataset.task) {
+        current.className = next.className;
+        if (!current.firstElementChild.isEqualNode(next.firstElementChild)) current.firstElementChild.replaceWith(next.firstElementChild);
+        const history = current.querySelector('.history');
+        const nextHistory = next.querySelector('.history');
+        if (!history.isEqualNode(nextHistory)) history.replaceWith(nextHistory);
+        const control = current.lastElementChild;
+        const nextControl = next.lastElementChild;
+        if (control.textContent !== nextControl.textContent) control.textContent = nextControl.textContent;
+        control.className = nextControl.className;
+        control.disabled = nextControl.disabled;
+        control.dataset.tr = nextControl.dataset.tr;
+        control.removeAttribute('aria-describedby');
+        if (nextControl.hasAttribute('aria-describedby')) control.setAttribute('aria-describedby', nextControl.getAttribute('aria-describedby'));
+        control.setAttribute('aria-label', nextControl.getAttribute('aria-label'));
+        control.onclick = nextControl.onclick;
+      } else if (next.querySelector('[data-task]') && current.children.length === next.children.length) {
+        const children = Array.from(next.children);
+        children.forEach((child, i) => update(current.children[i], child));
+      } else if (!current.isEqualNode(next)) {
+        current.replaceWith(next);
+      }
+    }
+    parts.forEach((part, i) => update(detail.children[i], part));
+  }
+
+  detail.addEventListener('pointerdown', event => {
+    const control = event.target.closest('[data-task] button');
+    if (control) pressIntent.set(control, { disabled: control.disabled, label: control.textContent });
+  }, true);
+  for (const type of ['pointercancel', 'keydown']) {
+    detail.addEventListener(type, event => pressIntent.delete(event.target), true);
+  }
+
+  const received = Uriba.receipt(store, coll.name);
+  // 名前は記録せず、押下の番号で保存先と照らし合わせる。
+  const attemptKey = 'uriba-attempts:' + (host ? sid : 'sample');
+  const attemptLabels = new Map();
+  const attempts = new Map();
+  const attemptId = item => JSON.stringify([item.stamp, item.at, item.key, item.id, item.reverting]);
+  try {
+    const rows = JSON.parse(sessionStorage.getItem(attemptKey));
+    if (Array.isArray(rows)) {
+      for (const item of rows) {
+        if (item && typeof item.key === 'string' && typeof item.id === 'string' &&
+            Number.isFinite(item.at) && Number.isFinite(item.person) && Array.isArray(item.seen)) {
+          attempts.set(attemptId(item), item);
+        }
+      }
+    }
+  } catch (_) {}
+  function updateAttempts(changed, removed = []) {
+    if (!changed.length && !removed.length) return;
+    for (const item of removed) {
+      attempts.delete(attemptId(item));
+      attemptLabels.delete(item.stamp);
+    }
+    for (const item of changed) attempts.set(attemptId(item), item);
+    try { sessionStorage.setItem(attemptKey, JSON.stringify([...attempts.values()])); } catch (_) {}
+  }
+
+  const taskNotices = $('task-notices');
+  let displayedAttempts = '';
+  let expandedAttempts = false;
+  function paintAttempts() {
+    const now = Date.now();
+    const visibleDay = Uriba.today();
+    const denied = session.denied() && !store.busy;
+    const confirmed = coll.synced && (!received || received.confirmed) && store.status().online;
+    const hasAttempt = (record, item) => item.reverting ? record?.undone?.[item.stamp] :
+      record?.presses?.[item.id]?.[item.stamp];
+    const removed = [];
+    const changed = [];
+    for (const item of attempts.values()) {
+      if (item.day !== visibleDay || now - item.at >= Uriba.idleMs) {
+        removed.push(item);
+        continue;
+      }
+      if (item.state === 'checking' && confirming.has(item.key + ':' + item.id)) continue;
+      const saved = coll.recs[item.key];
+      const record = saved && !saved.del && JSON.parse(saved.d);
+      const presses = record?.presses?.[item.id] || {};
+      const resolved = item.reverting ? item.seen.includes(item.stamp) && !Object.hasOwn(presses, item.stamp) :
+        Object.entries(presses).some(([stamp, entry]) =>
+          entry?.d === item.day && !record.undone?.[stamp] && !item.seen.includes(stamp));
+      if (hasAttempt(record, item) || (confirmed && resolved)) {
+        removed.push(item);
+        continue;
+      }
+      if (item.state === 'failed') continue;
+      const queued = store.outbox.filter(op => op.coll === coll.name && op.rec === item.key);
+      if (!(denied && queued.some(op => !op.base?.chain && op.next && hasAttempt(JSON.parse(op.next), item))) &&
+          !(confirmed && !queued.length)) continue;
+      item.state = 'failed';
+      changed.push(item);
+    }
+    updateAttempts(changed, removed);
+
+    const by = actorName();
+    const groups = new Map();
+    for (const item of attempts.values()) {
+      if (!by || item.person !== choice.number || item.state !== 'failed') continue;
+      const key = JSON.stringify([item.key, item.id, item.reverting]);
+      const group = groups.get(key) || [];
+      group.push(item);
+      groups.set(key, group);
+    }
+    const mostRecent = group => Math.max(...group.map(item => item.at));
+    const failed = [...groups.values()].sort((a, b) => mostRecent(a) - mostRecent(b));
+    if (failed.length <= 3) expandedAttempts = false;
+    const visible = expandedAttempts ? failed : failed.slice(-3);
+    const hidden = failed.length - visible.length;
+    const text = JSON.stringify([by, hidden, visible.map(group => group.map(attemptId))]);
+    if (text === displayedAttempts) return;
+    displayedAttempts = text;
+    taskNotices.hidden = !visible.length;
+    const list = make('ul');
+    for (const group of visible) {
+      const [item] = group;
+      const weekly = item.key === 'w:tue';
+      const shelf = item.key.slice(2);
+      const cell = mapView.map?.cells.find(cell => String(cell.id) === shelf);
+      const original = Uriba.initialMap(storeName)?.cells.find(cell => String(cell.id) === shelf);
+      const name = weekly ? '店全体' : (attemptLabels.get(item.stamp) || (cell && Uriba.cellName(cell)) ||
+        mapView.names[shelf] || (original && Uriba.cellName(original)) || shelf).replace(/\n/g, ' ');
+      const reason = item.reverting ? '取り消していません。もう一度 押してください' : '保存していません。もう一度 押してください';
+      const count = group.length;
+      const row = make('li', [name, (weekly ? Uriba.weekly : Uriba.tasks)[item.id], by,
+        reason + (count > 1 ? '（' + count + '回）' : '')].join(' ／ '));
+      const [en, ne] = words[item.reverting ? 'notUndone' : 'unsaved'];
+      const countText = count > 1;
+      row.append(make('small', en + (countText ? ' (' + count + ' times)' : '') + '／' +
+        ne + (countText ? ' (' + count + ' पटक)' : '')));
+      list.append(row);
+    }
+    const actions = make('div', '', 'notice-actions');
+    if (hidden) {
+      const more = button('ほか ' + hidden + 'つ', () => {
+        expandedAttempts = true;
+        paintAttempts();
+        taskNotices.querySelector('button')?.focus();
+      });
+      more.append(make('small', hidden + ' more／अरू ' + hidden + ' वटा'));
+      actions.append(more);
+    }
+    const close = button('閉じる', () => {
+      updateAttempts([], visible.flat());
+      expandedAttempts = false;
+      paintAttempts();
+    });
+    close.append(make('small', translation('close')));
+    actions.append(close);
+    taskNotices.replaceChildren(list, actions);
+  }
+  const stale = () => !store.status().online || !!received && !received.confirmed;
+  function offlineRecord() {
+    if (!received?.at) return 'つながっていません（前の記録）';
+    const d = new Date(received.at);
+    return 'つながっていません（' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
+      d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') + ' の記録）';
+  }
+  let drawnMap;
+  let missingShelf = false;
+  let drawnSync;
+  let drawnActor;
+  function syncState() {
+    const status = store.status();
+    return JSON.stringify([coll.synced, online(), status.error, coll.pending(), session.denied(),
+      received?.at, received?.confirmed, received?.failed, received?.denied, stale()]);
+  }
+  const noticeWords = {
+    [conflict]: words.conflict,
+    [Uriba.syncNotice]: ['Could not sync. Reconnect and press again', 'सिङ्क भएन। जडान भएपछि फेरि थिच्नुहोस्'],
+    '地図を 読めません': words.map,
+    'この棚は 地図から 無くなりました': ['This shelf was removed from the map', 'यो सेल्फ नक्साबाट हटाइएको छ'],
+    '読みこめませんでした': words.denied,
+    '保存できませんでした。': ['Could not save', 'सुरक्षित गर्न सकिएन'],
+    '容量の上限で 保存できません。': ['Storage is full', 'भण्डारण भरिएको छ'],
+    '送信が止まっています。': ['Sending has stopped', 'पठाउने काम रोकिएको छ'],
+    '送っています。': words.pending,
+    '送っています。つながると 保存されます': ['Will save when connected', 'जडान भएपछि सुरक्षित हुनेछ'],
+    'つながっていません': words.offline,
+    '確かめています': words.syncing,
+    '前の記録は 確かめていません': ['Previous records are unverified', 'अघिल्ला रेकर्ड जाँचिएका छैनन्'],
+    '押す人を 選んでください。': ['Select the person recording the work', 'काम रेकर्ड गर्ने व्यक्ति छान्नुहोस्'],
+    '名簿が読めません。作業を記録できません。': ['Could not load the staff list or record the work', 'कर्मचारी सूची लोड भएन। काम रेकर्ड गर्न सकिएन'],
+    '日数は 1〜60 の整数を 入れてください。': ['Enter a whole number from 1 to 60', '१ देखि ६० सम्मको पूर्ण सङ्ख्या लेख्नुहोस्']
+  };
+  function paintNotice() {
+    const status = store.status();
+    const pending = coll.pending();
+    if (mapView.error) notice.textContent = mapView.duplicates.size
+      ? '地図を 読めません（同じ番号：' + [...mapView.duplicates].join('、') + '）' : '地図を 読めません';
+    else if (missingShelf) notice.textContent = 'この棚は 地図から 無くなりました';
+    else if (received?.denied) notice.textContent = '読みこめませんでした';
+    else if (pending && session.denied()) notice.textContent = '保存できませんでした。';
+    else if (pending && status.error.startsWith('保存できません')) {
+      notice.textContent = /resource-exhausted|quota/i.test(status.error)
+        ? '容量の上限で 保存できません。' : '送信が止まっています。';
+    } else if (pending) {
+      notice.textContent = status.online ? '送っています。' : '送っています。つながると 保存されます';
+    } else if (!online()) notice.textContent = message === Uriba.syncNotice ? message : 'つながっていません';
+    else if (status.online && received && !received.confirmed && !received.failed) {
+      notice.textContent = '確かめています';
+    } else if (message) notice.textContent = message;
+    else if (received && !received.confirmed) notice.textContent = received.failed
+      ? '前の記録は 確かめていません' : '確かめています';
+    else notice.textContent = '';
+    const noticeKey = mapView.error ? '地図を 読めません' : notice.textContent;
+    $('notice-tr').textContent = noticeWords[noticeKey]?.join('／') || '';
+    notice.parentElement.classList.toggle('failure', /できません|読めません|止まっています|読みこめません/.test(noticeKey));
+    paintAttempts();
+  }
+  function render() {
+    if (!online() && performance.now() < offlineGraceUntil) return;
+    clearTimeout(undoTimer?.timer);
+    undoTimer = null;
+    date = Uriba.today();
+    expireActorDay(date);
+    if (store.status().online && mapView.ready &&
+        (received?.confirmed || received?.failed || !received) && !received?.denied &&
+        (message === Uriba.syncNotice || message === '読みこめませんでした' || message === '保存できませんでした。') &&
+        !session.denied()) message = '';
+    drawnSync = syncState();
+    drawnActor = actorName();
+    actor.value = drawnActor;
+    paintNotice();
+    if (editing && !session.access.active()) setMode(false);
+    const hasRecord = !!received?.at || Object.keys(coll.recs).length > 0;
+    const showRecords = hasRecord || (coll.synced && (!received || received.confirmed ||
+      (received.failed && store.status().online)));
+    const old = hasRecord && stale();
+    $('record-age').textContent = old ? (store.status().online ? (received?.failed ? '前の記録は 確かめていません' : '確かめています') : offlineRecord()) : '';
+    document.body.classList.toggle('old-record', old);
+    if (!showRecords) {
+      detail.textContent = received?.denied ? '読みこめませんでした' :
+        !store.status().online ? 'つながっていません。前の記録は まだ 見えません' :
+          received?.failed ? '前の記録は 確かめていません' : loadingText();
+      return;
+    }
+    const state = coll.getState();
+    const conf = session.conf(state);
+    const map = mapView.map;
+    if (drawnMap !== map) {
+      zones = new Map((map?.cells || []).map(cell => [String(cell.id), cell]));
+      if (session.selected && !zones.has(session.selected)) {
+        session.select('');
+        missingShelf = true;
+        paintNotice();
+      }
+      buildMap(map);
+      drawnMap = map;
+    }
+    const all = [];
+    for (const [key, cell] of zones) {
+      const shelf = conf.shelf(key);
+      const target = Uriba.isTarget(cell, conf) && !mapView.duplicates.has(key);
+      const status = target ? Uriba.zoneStatus(date, session.get('z:' + key, state), shelf) : {};
+      const node = zoneNodes.get(key);
+      node.classList.toggle('zone', target);
+      hitNodes.get(key)?.classList.toggle('active', target);
+      node.classList.toggle('late', !!status.red);
+      node.setAttribute('aria-pressed', String(key === session.selected));
+      if (target) all.push({ key, by: staff.includes(shelf.owner) ? shelf.owner : '', ...status });
+    }
+    overlay.querySelector('.chosen')?.remove();
+    const key = session.selected;
+    const selected = all.find(item => item.key === key);
+    const red = all.filter(item => item.red).sort((a, b) => a.date.localeCompare(b.date));
+    if (key) {
+      const cell = zones.get(key);
+      svg('rect', { ...rect(cell), rx: Uriba.kindOf(cell) === 'pin' ? Math.min(cell.w, cell.h) / 2 : 2,
+        class: 'chosen', fill: 'none', stroke: '#ca9000', 'stroke-width': 4 });
+      if (!editing && selected) showZone(key, selected.by, conf.shelf(key), state, red, all.length);
+      if (!editing && !selected) {
+        const heading = make('div', '', 'heading');
+        heading.append(make('h1', Uriba.cellName(cell), 'map-name'), button('× 外す', () => { choose(''); picker.focus(); }));
+        updateWork('off:' + key, heading, make('p', '売場直しの 対象外'));
+      }
+    } else if (!editing) {
+      if (map) showOverview(red, all.length, state, conf);
+      else updateWork('no-map', make('p', mapView.error ? '地図を 読めません' : mapView.loaded ? 'この店の 地図は ありません' : '地図を 読みこみ中'));
+    }
+    if (editing && !document.activeElement?.matches('.settings-fields input, .settings-fields select')) showSettings(conf, key, state);
+  }
+  let editing = false;
+  let idleTimer;
+  function paintStaff() {
+    actor.replaceChildren(new Option('選んでください', ''), ...staff.map(name => new Option(name, name)));
+    actor.value = actorName();
+  }
+  function setMode(on) {
+    editing = on;
+    delete detail.dataset.view;
+    if (!on) session.access.lock();
+    for (const [id, active] of [['settings', on], ['work', !on]]) {
+      $(id).classList.toggle('current', active);
+      $(id).setAttribute('aria-pressed', String(active));
+    }
+  }
+  function expire() {
+    if (editing && !session.access.active()) {
+      setMode(false);
+      render();
+    }
+  }
+  function touchSettings() {
+    expire();
+    if (!editing) return;
+    session.access.touch();
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(expire, Uriba.idleMs);
+  }
+  let archive;
+  function showSettings(conf, key, state) {
+    const content = [make('h1', '売場直しの 設定')];
+    const cell = zones.get(key);
+    if (cell && Uriba.kindOf(cell) === 'cell') {
+      const form = make('div', '', 'settings-fields');
+      const shelf = conf.shelf(key);
+      const reason = blockedTask();
+      if (reason) {
+        const statusText = make('p', reason[0], 'reason');
+        statusText.id = 'settings-reason';
+        statusText.append(make('span', translation(reason[1]), 'tr'));
+        form.append(statusText);
+      }
+      const bind = (label, input, field, get, task) => {
+        input.disabled = !!reason;
+        if (reason) input.setAttribute('aria-describedby', 'settings-reason');
+        input.value = get(shelf);
+        input.onchange = () => {
+          message = '';
+          const next = field === 'days' ? input.valueAsNumber : field === 'target' ? input.value === 'true' : input.value;
+          session.changeSetting(field, key, next, staff, task);
+          input.value = get(session.conf().shelf(key));
+          render();
+        };
+        const row = make('label');
+        row.append(make('span', label), input);
+        form.append(row);
+      };
+      const target = make('select');
+      target.append(new Option('対象にする', 'true'), new Option('対象外', 'false'));
+      bind('対象にする', target, 'target', item => item.target);
+      const owner = make('select');
+      owner.append(new Option('担当なし', ''), ...staff.map(name => new Option(name, name)));
+      if (shelf.owner && !staff.includes(shelf.owner)) owner.append(new Option('名簿にない担当', shelf.owner));
+      bind('担当', owner, 'owner', item => item.owner);
+      for (const [task, label] of Object.entries(Uriba.tasks)) {
+        const days = make('input');
+        days.type = 'number';
+        days.min = '1';
+        days.max = '60';
+        days.step = '1';
+        bind(label, days, 'days', item => item.days[task], task);
+      }
+      content.push(make('h2', Uriba.cellName(cell), 'map-name'), make('p', '赤くなる までの日数を 作業ごとに 選べます'), form);
+    } else {
+      content.push(make('p', cell ? 'このマスは 対象にできません。' : '対象・担当・日数を 変える 棚を 選んでください。'));
+    }
+    if (mapView.map) {
+      const removed = Uriba.removedShelves(mapView.map, mapView.names, state, conf);
+      const section = make('details', '', 'removed');
+      section.open = !!detail.querySelector('.removed')?.open;
+      section.append(make('summary', '消えた棚の記録 ' + removed.length + '件'));
+      const list = make('ul');
+      const revision = mapView.revision;
+      if (!archive || archive.revision !== revision) archive = { revision, names: new Map(), visited: new Set() };
+      const result = archive;
+      for (const item of removed) list.append(make('li',
+        item.key + '　' + (result.names.get(item.key) || item.name) + '　' + (item.last || '済みなし')));
+      async function fillNames() {
+        if (!section.open || !mapView.ready || !Number.isSafeInteger(revision)) return;
+        const keys = removed.map(item => item.key).filter(key => !result.visited.has(key));
+        if (!keys.length) return;
+        keys.forEach(key => result.visited.add(key));
+        const current = () => editing && result === archive && mapView.ready && mapView.revision === revision;
+        const names = await Uriba.archivedNames(store, wsName, revision, keys, current);
+        if (!current()) {
+          keys.forEach(key => result.visited.delete(key));
+          return;
+        }
+        for (const [key, value] of names) result.names.set(key, value);
+        render();
+      }
+      section.addEventListener('toggle', fillNames);
+      section.append(list);
+      content.push(section);
+    }
+    detail.replaceChildren(...content);
+  }
+  detail.addEventListener('focusout', event => {
+    if (event.target.matches('.settings-fields input, .settings-fields select')) setTimeout(render, 0);
+  });
+  picker.onchange = () => choose(picker.value);
+  const dialog = $('unlock');
+  $('settings').onclick = () => {
+    if (editing) return;
+    $('unlock-error').textContent = '';
+    dialog.showModal();
+  };
+  $('work').onclick = () => { setMode(false); render(); };
+  $('cancel-unlock').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => { $('phrase').value = ''; });
+  dialog.querySelector('form').onsubmit = async event => {
+    event.preventDefault();
+    const submit = dialog.querySelector('[type=submit]');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    const phrase = $('phrase').value;
+    $('phrase').value = '';
+    try {
+      const allowed = await session.access.unlock(phrase);
+      if (!dialog.open || (host && host.storeId() !== sid)) { session.access.lock(); return; }
+      if (!allowed) { $('unlock-error').textContent = '合言葉が違います。'; $('phrase').focus(); return; }
+      dialog.close();
+      message = '';
+      setMode(true);
+      touchSettings();
+      render();
+    } catch (_) {
+      $('unlock-error').textContent = '合言葉を 確認できませんでした。';
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  for (const event of ['pointerdown', 'keydown', 'input', 'change', 'click']) {
+    document.addEventListener(event, touchSettings, true);
+  }
+  function refresh() {
+    expire();
+    if (date !== Uriba.today() || drawnActor !== actorName() || drawnSync !== syncState()) render();
+  }
+  document.addEventListener('visibilitychange', refresh);
+  window.addEventListener('focus', refresh);
+  window.addEventListener('online', refresh);
+  window.addEventListener('offline', () => {
+    offlineGraceUntil = performance.now() + 250;
+    clearTimeout(offlineTimer);
+    offlineTimer = setTimeout(render, 250);
+  });
+  const dateTimer = setInterval(refresh, 60000);
+  const syncTimer = setInterval(() => {
+    if (drawnSync !== syncState() || drawnActor !== actorName()) render();
+    else if (attempts.size) paintAttempts();
+  }, 250);
+  const subscriptions = [coll.onChange(remote => { if (remote) render(); })];
+  window.addEventListener('pagehide', event => {
+    cancelTaskChecks();
+    if (event.persisted) return;
+    if (host) parent.removeEventListener('uriba-visibilitychange', checkVisibility);
+    clearInterval(dateTimer);
+    clearInterval(syncTimer);
+    clearTimeout(offlineTimer);
+    clearTimeout(undoTimer?.timer);
+    subscriptions.forEach(unsubscribe => unsubscribe());
+  });
+  paintStaff();
+  subscriptions.push(Uriba.watchMap(store, wsName, storeName, view => {
+    mapView = view;
+    if (host && staff !== view.staff) {
+      staff = view.staff;
+      paintStaff();
+    }
+    render();
+  }, !!host, host?.uribaVisible ? { active: () => host.uribaVisible(sid), target: parent } : undefined));
+  render();
+  if (!host) window.uribaMock = { session, store, cloud, render, wsName, mapView: () => mapView };
+})().catch(error => {
+  document.getElementById('detail').textContent = '売場直しを開けませんでした';
+  console.error(error);
+});
+</script>
+</body>
+</html>

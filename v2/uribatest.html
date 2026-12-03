@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>売場直しの試験</title>
+<style>
+body{font:16px "BIZ UDPゴシック",sans-serif;color:#203450;padding:12px}
+li{margin:6px 0}.fail{color:#b52535}
+iframe{width:1180px;height:820px;border:1px solid #c8dcec}
+</style>
+</head>
+<body>
+<h1>売場直しの試験</h1>
+<p id="sum">試験中…</p>
+<ol id="results"></ol>
+<iframe title="売場直しの試験画面" src="uriba/index.html?today=2026-12-01"></iframe>
+<script src="core.js"></script>
+<script src="wsspec.js"></script>
+<script src="uribaspec.js"></script>
+<script>
+(async function () {
+  const date = '2026-12-01';
+  const [A, B] = Uriba.staff;
+  const key = 'z:sokuseki';
+  const value = by => ({ d: date, by });
+  const ordered = (_, v) => v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v;
+  const same = (a, b) => JSON.stringify(a, ordered) === JSON.stringify(b, ordered);
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const out = [];
+  function assert(ok, message) {
+    if (!ok) throw Error(message);
+  }
+  async function test(name, run) {
+    let error = '';
+    try { await run(); } catch (e) { error = e.message; }
+    out.push({ name, error });
+    const line = document.createElement('li');
+    line.className = error ? 'fail' : '';
+    line.textContent = name + ' — ' + (error || '合格');
+    document.getElementById('results').append(line);
+  }
+  async function until(fn) {
+    for (let i = 0; i < 200; i++) {
+      if (fn()) return;
+      await wait(25);
+    }
+    throw Error('同期または画面の読み込みが時間内に終わりませんでした');
+  }
+  async function settle(...stores) {
+    for (const store of stores) await store.settle(5000);
+  }
+  const record = ({ cloud, store }, k, name = 'uriba') => JSON.parse(cloud.docs[store.id('r', name, k)].d);
+  const saved = (mem, k, name) => Uriba.taskRecord?.(record(mem, k, name)) || record(mem, k, name);
+  async function pair() {
+    const mem = Uriba.memory(date);
+    const stores = [mem.store, mem.device('mock-B')];
+    const sessions = await Promise.all(stores.map(async store => {
+      const s = Uriba.session(await store.open('uriba', 'uriba'), date);
+      s.select('sokuseki');
+      return s;
+    }));
+    return { ...mem, stores, sessions };
+  }
+  async function concurrent(mem, id1, id2) {
+    const [a, b] = mem.sessions;
+    a.done(id1, A);
+    b.done(id2, B);
+    mem.stores.forEach(store => store.be.setOnline(false));
+    await Promise.all(mem.stores.map(store => store.flush()));
+    for (const store of [...mem.stores].reverse()) {
+      store.be.setOnline(true);
+      await settle(store);
+    }
+    await settle(...mem.stores);
+    await until(() => mem.sessions.every(s => same(s.get(key), saved(mem, key))));
+    return saved(mem, key).t;
+  }
+  const frame = document.querySelector('iframe');
+  const page = frame.contentWindow;
+  const q = selector => frame.contentDocument.querySelector(selector);
+  const all = selector => [...frame.contentDocument.querySelectorAll(selector)];
+  const pick = k => q('.zone[data-key="' + k + '"]').dispatchEvent(new page.Event('click'));
+  const press = id => q('[data-task="' + id + '"] button').click();
+  async function ready() { await until(() => page.uribaMock?.mapView().ready); return page.uribaMock; }
+  function selectActor(doc, name) {
+    const input = doc.querySelector('#actor');
+    input.value = name;
+    input.dispatchEvent(new Event('change'));
+  }
+  async function withEntry(enabled, missing, run, options = {}) {
+    const oldStore = localStorage.getItem('v2_store');
+    const source = await (await fetch('index.html')).text();
+    const dom = new DOMParser().parseFromString(source, 'text/html');
+    for (const script of dom.querySelectorAll('script[src^="https:"], script[src^="../autoupdate.js"]')) script.remove();
+    if (missing) dom.querySelector('#uriba-loader').content.querySelector('script').src = 'uribaspec-missing.js';
+    const boot = [...dom.scripts].find(script => script.textContent.includes('function uribaAvailable'));
+    boot.textContent = boot.textContent.replace('  boot();', '').replace(
+      'const URIBA_ENABLED=false;', 'const URIBA_ENABLED=' + enabled + ';');
+    const base = dom.createElement('base');
+    base.href = location.href;
+    dom.head.prepend(base);
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.srcdoc = '<!doctype html>' + dom.documentElement.outerHTML;
+    try {
+      await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
+      const entry = frame.contentWindow;
+      const cloud = new entry.V2.MemoryCloud();
+      const kv = new entry.V2.MemKV();
+      const create = (device, cache) => new entry.V2.Store({ backend: cloud.device(), space: 'TEST',
+        device, kv: cache, snapshot: false });
+      const seed = create('seed', new entry.V2.MemKV());
+      const stores = [{ id: 'test-om', name: '大町' }];
+      if (options.other) {
+        stores.unshift({ id: 'test-other', name: '新村' });
+        entry.localStorage.setItem('v2_store', 'test-other');
+      }
+      (await seed.open('meta', 'meta')).setState({ stores });
+      await seed.settle();
+      if ((enabled && !missing && !options.empty) || options.queued) {
+        const previous = create('previous', kv);
+        const coll = await previous.open('uriba~test-om', missing ? 'meta' : 'uriba');
+        coll.setRecs({ 'z:sake': JSON.stringify({ t: { price: value(A) } }) });
+        await previous._saveOutbox();
+        entry.clearTimeout(previous.flushT);
+      }
+      const store = create('entry', kv);
+      entry.V2.connect = async () => store;
+      await entry.start('test-only');
+      await run(entry, store, cloud);
+    } finally {
+      if (options.other) {
+        if (oldStore === null) localStorage.removeItem('v2_store');
+        else localStorage.setItem('v2_store', oldStore);
+      }
+      frame.remove();
+    }
+  }
+
+  await test('第3段 uribaspec.js が404でも入口・店の一覧・FF・WS・カレンダー・書き出しが動く', async () => {
+    for (const enabled of [false, true]) await withEntry(enabled, true, async entry => {
+      assert(!entry.Uriba && entry.document.querySelector('.store-item')?.dataset.id === 'test-om',
+        '売場直しの欠落で入口が止まりました');
+      for (const sys of ['ff', 'ws', 'cal']) {
+        entry.showSystem(sys);
+        assert((await entry.V2APP.open(sys)).name === sys + '~test-om', sys + ' の保存先が開きません');
+      }
+      let blob;
+      entry.HTMLAnchorElement.prototype.click = () => {};
+      entry.URL.createObjectURL = value => { blob = value; return 'blob:test'; };
+      await entry.doExport();
+      assert(same(Object.keys(JSON.parse(await blob.text()).data), ['ff', 'ws', 'cal']), '書き出しが違います');
+    });
+  });
+  await test('第3段 大町の入口で売場直しの未送信を送り、タブは開かない', async () => {
+    await withEntry(true, false, async (entry, store, cloud) => {
+      assert(!entry.document.querySelector('iframe[src*="uriba/"]'), '作業タブを開いてしまいました');
+      const calendar = await entry.V2APP.open('cal');
+      calendar.setState({ events: [{ id: 'test', date, title: '予定' }] });
+      await store.settle(1200);
+      assert(cloud.docs[store.id('i', 'uriba~test-om')] && cloud.docs[store.id('i', 'cal~test-om')],
+        '売場直しかカレンダーが未送信です');
+    });
+  });
+  await test('第4回 1 非表示・新村でも列にある店だけを開いて送る', async () => {
+    for (const [enabled, other] of [[false, false], [true, true]]) {
+      await withEntry(enabled, false, async (entry, store, cloud) => {
+        assert(entry.document.querySelector('#uriba-tab').hidden &&
+          !entry.document.querySelector('iframe[src*="uriba/"]'), '売場直しが画面に出ました');
+        const targets = [];
+        for (const sys of ['ff', 'ws', 'cal']) {
+          const coll = await entry.V2APP.open(sys);
+          coll.setRecs({ demo: '{}' });
+          targets.push(coll.name);
+        }
+        await store.settle(2000);
+        assert(cloud.docs[store.id('i', 'uriba~test-om')], '大町の待ち分が届きません');
+        assert(targets.every(name => cloud.docs[store.id('i', name)]), 'FF・WS・カレンダーの保存が止まりました');
+        assert(!store.colls['uriba~test-other'], '列にない新村の保存先を開きました');
+      }, { queued: true, other });
+      await withEntry(enabled, false, async (_entry, store) => {
+        assert(!Object.keys(store.colls).some(name => name.startsWith('uriba~')), '空の列で売場直しを開きました');
+      }, { empty: true, other });
+    }
+  });
+  await test('第4回 1 404で未送信の列と他の保存先を保持する', async () => {
+    await withEntry(false, true, async (entry, store, cloud) => {
+      const targets = [];
+      for (const sys of ['ff', 'ws', 'cal']) {
+        const coll = await entry.V2APP.open(sys);
+        coll.setRecs({ demo: '{}' });
+        targets.push(coll.name);
+      }
+      await store.flush();
+      assert(!store.colls['uriba~test-om'] &&
+        same(store.outbox.map(op => op.coll), ['uriba~test-om', ...targets]) &&
+        targets.every(name => !cloud.docs[store.id('i', name)]), '404で列の順か保存先が変わりました');
+    }, { queued: true });
+  });
+
+  await test('第3段 押す人を選ぶまでは書かず、30分と日付で選び直す', async () => {
+    const mock = await ready();
+    selectActor(frame.contentDocument, '');
+    assert(q('#actor').selectedOptions[0].textContent === '選んでください', '選択前の表示が違います');
+    pick('sokuseki');
+    press('price');
+    assert(!mock.session.coll.pending() && q('#notice').textContent.includes('押す人'), '選ぶ前に押せました');
+    const originalNow = page.Date.now;
+    const originalUrl = page.location.href;
+    const reopened = document.createElement('iframe');
+    reopened.hidden = true;
+    try {
+      selectActor(frame.contentDocument, B);
+      const now = JSON.parse(page.localStorage.getItem('uriba-actor:sample')).until - 30 * 60000;
+      reopened.src = frame.src;
+      document.body.append(reopened);
+      await until(() => !!reopened.contentWindow.uribaMock);
+      assert(reopened.contentDocument.querySelector('#actor').value === B, '開き直すと押す人が消えました');
+      page.Date.now = () => now + 29 * 60000;
+      mock.render();
+      assert(q('#actor').value === B, '30分より前に消えました');
+      page.Date.now = () => now + 30 * 60000;
+      mock.render();
+      assert(!q('#actor').value, '30分で選び直しになりません');
+      selectActor(frame.contentDocument, B);
+      page.history.replaceState(null, '', '?today=2026-12-02');
+      frame.contentDocument.dispatchEvent(new Event('visibilitychange'));
+      assert(!q('#actor').value && q('.store-summary h2').textContent.includes('12/2（水）') &&
+        q('[data-task="torikeshi"] .red'), '翌日の日付・曜日・赤・押す人が更新されません');
+    } finally {
+      reopened.remove();
+      page.Date.now = originalNow;
+      page.history.replaceState(null, '', originalUrl);
+      mock.render();
+    }
+  });
+  await test('済みの日付・押す人・保存先', async () => {
+    const mock = await ready();
+    pick('sokuseki');
+    selectActor(frame.contentDocument, B);
+    press('price');
+    await settle(mock.store);
+    await until(() => q('[data-task="price"] button').textContent === '取り消し');
+    assert(same(mock.session.get(key).t.price, value(B)) && same(saved(mock, key).t.price, value(B)), '画面と保存先の値が違います');
+    press('price');
+    await settle(mock.store);
+  });
+  await test('第3段 日付が変わった後の押下を新しい日付で保存する', async () => {
+    const mock = await ready();
+    const originalUrl = page.location.href;
+    const originalRecord = mock.session.coll.view()['z:soft'];
+    try {
+      const rec = JSON.parse(originalRecord);
+      rec.t.seiso.d = '2026-11-24';
+      mock.session.coll.setRecs({ 'z:soft': JSON.stringify(rec) });
+      await settle(mock.store);
+      pick('soft');
+      assert(!q('[data-task="seiso"]').classList.contains('late'), '7日目が赤です');
+      page.history.replaceState(null, '', '?today=2026-12-02');
+      frame.contentDocument.dispatchEvent(new Event('visibilitychange'));
+      const boundaryRed = q('[data-task="seiso"]').classList.contains('late');
+      selectActor(frame.contentDocument, A);
+      press('sku');
+      await settle(mock.store);
+      assert(saved(mock, 'z:soft').t.sku.d === '2026-12-02', '開いた日付のまま保存されました');
+      assert(boundaryRed, '8日目に赤になりません');
+    } finally {
+      mock.session.coll.setRecs({ 'z:soft': originalRecord });
+      await settle(mock.store);
+      page.history.replaceState(null, '', originalUrl);
+      selectActor(frame.contentDocument, B);
+      mock.render();
+    }
+  });
+  await test('7日と8日の境目、記録なし、区画の色', async () => {
+    const { sessions: [session] } = await pair();
+    const conf = session.conf({});
+    const record = session.get(key);
+    for (const id of Object.keys(Uriba.tasks)) record.t[id] = { d: '2026-11-24', by: A };
+    assert(!Uriba.zoneStatus(date, record, conf).red, '7日目が赤になりました');
+    record.t.price.d = '2026-11-23';
+    assert(Uriba.zoneStatus(date, record, conf).red, '8日目が青になりました');
+    delete record.t.price;
+    assert(Uriba.zoneStatus(date, record, conf).red, '記録なしが青になりました');
+  });
+  const bothRemain = t => same(t.price, value(A)) && same(t.seiso, value(B));
+  await test('オフラインで別の作業を済みにして同期', async () => {
+    assert(bothRemain(await concurrent(await pair(), 'price', 'seiso')), '別々の作業の片方が消えました');
+  });
+  await test('同じ作業を同時に済みにして同期', async () => {
+    const mem = await pair();
+    const initial = mem.sessions[0].coll.getState();
+    const t = await concurrent(mem, 'price', 'price');
+    assert([A, B].some(by => same(t.price, value(by))), '同時に押した値が壊れました');
+    initial.zones.sokuseki.t.price = t.price;
+    assert(Object.keys(initial.zones).every(k => same(saved(mem, 'z:' + k), initial.zones[k])) &&
+      mem.sessions.every(s => Object.keys(initial.zones).every(k => same(s.get('z:' + k), initial.zones[k]))), 'ほかの作業か区画が変わりました');
+  });
+  await test('取り消しで元の値を戻し、別端末の作業を残す', async () => {
+    const mem = await pair();
+    const [a, b] = mem.sessions;
+    a.done('seiso', A);
+    await settle(...mem.stores);
+    a.revert('seiso');
+    mem.stores[0].be.setOnline(false);
+    await mem.stores[0].flush();
+    b.done('price', B);
+    await settle(mem.stores[1]);
+    mem.stores[0].be.setOnline(true);
+    await settle(...mem.stores);
+    await until(() => mem.sessions.every(s => same(s.get(key), saved(mem, key))));
+    assert(!('seiso' in saved(mem, key).t) && same(saved(mem, key).t.price, value(B)), '記録なしへの取り消しか別端末の保存に失敗しました');
+    a.done('kijun', A);
+    await settle(mem.store);
+    a.revert('kijun');
+    await settle(...mem.stores);
+    assert(same(saved(mem, key).t.kijun, { d: '2026-11-20', by: B }), '元の日付・押す人に戻りませんでした');
+    const mock = await ready();
+    pick('sokuseki');
+    press('seiso');
+    await settle(mock.store);
+    await until(() => q('[data-task="seiso"] button').textContent === '取り消し');
+    press('seiso');
+    await settle(mock.store);
+    press('seiso');
+    await settle(mock.store);
+    pick('soup');
+    pick('sokuseki');
+    assert(!q('.undo'), '区画を切り替えたあとも取り消しが出ます');
+  });
+  await test('火曜・水曜・月曜・次の火曜', async () => {
+    for (const id of Object.keys(Uriba.weekly)) {
+      const mem = await pair();
+      mem.sessions[0].doneWeekly(id, B);
+      await settle(mem.store);
+      const entry = saved(mem, 'w:tue').t[id];
+      assert(same(entry, value(B)), '火曜の記録が保存されません');
+      assert(!Uriba.weeklyStatus(date).red && Uriba.weeklyStatus('2026-12-02').red &&
+        Uriba.weeklyStatus('2026-12-07', entry).done &&
+        !Uriba.weeklyStatus('2026-12-08', entry).done && !Uriba.weeklyStatus('2026-12-08', entry).red,
+      '火曜の週の切り替わりが違います');
+    }
+  });
+  await test('区画37と担当別の合計', async () => {
+    await ready();
+    if (q('.heading button')) q('.heading button').click();
+    const numbers = all('.metric b').map(x => Number(x.textContent));
+    const totals = all('.owner-card b').reduce((sum, x) => sum + Number(x.textContent), 0);
+    assert(numbers[0] + numbers[2] === 37 && totals === numbers[0] &&
+      numbers[0] === all('.zone.late').length, '管理状況と地図の合計が違います');
+    assert(all('.overdue button span')[0].textContent.includes('記録なし'), '古い順の先頭が記録なしではありません');
+  });
+  await test('開く・描く・選ぶ・外すだけでは書かない', async () => {
+    const fresh = document.createElement('iframe');
+    fresh.hidden = true;
+    fresh.src = frame.getAttribute('src');
+    document.body.append(fresh);
+    const w = fresh.contentWindow;
+    await until(() => w.uribaMock?.mapView().ready);
+    const mock = w.uribaMock;
+    const doc = w.document;
+    doc.querySelector('#settings').click();
+    assert(doc.querySelector('#unlock')?.open, '設定の鍵が開きません');
+    doc.querySelector('#cancel-unlock').click();
+    doc.querySelector('.zone').dispatchEvent(new w.MouseEvent('click'));
+    const nearby = doc.querySelector('#nearby');
+    if (!nearby.hidden) nearby.querySelector('button').click();
+    assert(!!mock.session.selected, '地図から棚を選べません');
+    doc.querySelector('.heading button').click();
+    mock.render();
+    await settle(mock.store);
+    assert(mock.cloud.writes === 0, '操作していないのに書き込みました');
+  });
+  await test('古い売場図を配らず、売場直しから参照しない', async () => {
+    const oldName = ['omachi', 'layout'].join('_');
+    const old = await fetch('uriba/' + oldName + '.svg');
+    assert(!old.ok, '古い売場図が配られています');
+    for (const path of ['uriba/index.html', 'uribaspec.js', 'uribatest.html', 'index.html']) {
+      const response = await fetch(path);
+      assert(response.ok && !(await response.text()).includes(oldName), '古い売場図を参照しています');
+    }
+  });
+  await test('画面のコードに外部保存先の呼び出しなし', async () => {
+    for (const path of ['uriba/index.html', 'uribaspec.js']) {
+      const source = await (await fetch(path)).text();
+      assert(!/firebase|FirestoreBackend|V2\.connect/i.test(source), path + ' に外部保存先があります');
+    }
+  });
+  await test('1180×820、画面のはみ出しなし、6行とボタン', async () => {
+    await ready();
+    pick('sokuseki');
+    const root = frame.contentDocument.documentElement;
+    const rows = all('.zone-tasks .row');
+    assert(page.innerWidth === 1180 && page.innerHeight === 820, '試験の表示サイズが違います');
+    assert(root.scrollWidth <= page.innerWidth && root.scrollHeight <= page.innerHeight, 'ページがはみ出しています');
+    const panel = q('.panel').getBoundingClientRect();
+    assert(rows.length === 6 && rows.every(row => row.getBoundingClientRect().bottom <= panel.bottom &&
+      row.querySelector('button').textContent === '済み'), '6行すべての済みボタンが見えていません');
+    assert(all('button,select,.current,nav span').filter(el => el.getClientRects().length).every(el => el.getBoundingClientRect().height >= 44), 'ボタンか選択欄が44px未満です');
+    const cells = all('.map-cell');
+    const picker = q('#zone-picker');
+    assert(cells.length === 59 && picker.getBoundingClientRect().height >= 44 &&
+      cells.every(cell => Array.from(picker.options).some(option => option.value === cell.dataset.key)),
+      '小さいマスを選ぶ欄で選べません');
+  });
+  await test('区画を選んだ時も店全体の赤の数が右に出る', async () => {
+    await ready();
+    q('.heading button').click();
+    const count = q('.metrics .metric').textContent;
+    pick('sokuseki');
+    const summary = q('.panel .store-summary');
+    assert(summary?.querySelector('.red-count')?.textContent.replace(/ /g, '') === count,
+      '店全体の赤の数が選択前と同じ値で表示されていません');
+    assert(all('.store-summary .weekly button').length === 2 &&
+      all('.store-summary .weekly button').every(button => button.textContent === '済み'),
+      '火曜の2つの済みボタンがありません');
+    assert(all('.store-summary .owner-card').length === 4, '担当4人分の赤の数がありません');
+  });
+  await test('赤の作業の行に赤の印が付く', async () => {
+    await new Promise(resolve => {
+      frame.addEventListener('load', resolve, { once: true });
+      page.location.reload();
+    });
+    await ready();
+    pick('sokuseki');
+    const late = all('.zone-tasks .row.late').map(row => row.dataset.task);
+    assert(same(late, ['kijun', 'seiso']), '7日こえと記録なしの行だけに赤の印が付いていません');
+  });
+  await test('比較用：古い記録での上書きは試験3で落ちる', async () => {
+    const mem = await pair();
+    for (const session of mem.sessions) {
+      const set = session.coll.setRecs.bind(session.coll);
+      session.coll.setRecs = map => set(map, { force: true });
+    }
+    assert(!bothRemain(await concurrent(mem, 'price', 'seiso')), '古い値で上書きしても試験3が落ちませんでした');
+  });
+  await test('P1 別端末が先に記録した同じ作業を取り消さない', async () => {
+    for (const watch of [true, false]) {
+      const mem = await pair();
+      const [a, b] = mem.sessions;
+      a.done('seiso', A);
+      await settle(mem.store);
+      await until(() => same(b.get(key).t.seiso, value(A)));
+      if (!watch) a.coll.unsub();
+      b.done('seiso', B);
+      await settle(mem.stores[1]);
+      if (watch) await until(() => same(a.get(key).t.seiso, value(B)));
+      else assert(same(a.get(key).t.seiso, value(A)), '別端末の記録が先に画面へ届きました');
+      a.revert('seiso');
+      await settle(mem.store);
+      assert(same(saved(mem, key).t.seiso, value(B)),
+        '取り消しが別端末の記録を変えました');
+    }
+  });
+  await test('P2 記録なしの区画に押した作業だけを保存する', async () => {
+    const mem = Uriba.memory(date);
+    delete mem.cloud.docs[mem.store.id('i', 'uriba')].recs[key];
+    delete mem.cloud.docs[mem.store.id('r', 'uriba', key)];
+    const s = Uriba.session(await mem.store.open('uriba', 'uriba'), date, mem.sample);
+    s.select('sokuseki');
+    const before = s.get(key).t;
+    s.done('price', A);
+    await settle(mem.store);
+    assert(same(before, {}) && same(saved(mem, key).t, { price: value(A) }),
+      '見本の値が記録なしの区画に入りました');
+  });
+  await test('P3 1180×820 で選択前の管理欄を最後まで見られる', async () => {
+    q('.heading button').click();
+    const panel = q('.panel');
+    const list = q('.overdue');
+    const content = q('#detail');
+    content.scrollTop = content.scrollHeight;
+    assert(page.innerWidth === 1180 && page.innerHeight === 820 &&
+      panel.scrollHeight <= panel.clientHeight && list.scrollHeight <= list.clientHeight &&
+      list.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom,
+    '管理欄を最後まで送れません');
+    content.scrollTop = 0;
+  });
+  await test('P5 59マスを棚番号で選び、ゴンドラの枠と丸を描かない', async () => {
+    await ready();
+    assert(all('.map-cell').length === 59 && !all('.outline,.marker,optgroup').length &&
+      all('.map-cell[data-kind=pin]').length === 2 && q('.map-cell[data-kind=door]') &&
+      q('.map-cell[data-kind=zone]') && q('.map-cell[data-kind=text]'), 'マスの形が違います');
+  });
+  let undoConflictRetry;
+  await test('P8 火曜の取り消しは区画を替えると消える', async () => {
+    const mock = await ready();
+    const weeklyKey = 'w:tue';
+    const before = saved(mock, weeklyKey);
+    press('torikeshi');
+    await settle(mock.store);
+    pick('sokuseki');
+    assert(q('[data-task="torikeshi"] button').textContent === '済み' &&
+      !same(saved(mock, weeklyKey), before), '区画を替えても火曜の取り消しが残っています');
+    press('miroku');
+    await settle(mock.store);
+    const other = new V2.Store({ backend: mock.cloud.device(), space: 'URIBA', device: 'mock-B',
+      kv: new V2.MemKV(), snapshot: false });
+    const s = Uriba.session(await other.open('uriba', 'uriba'), date);
+    const by = q('#actor').value === A ? B : A;
+    s.doneWeekly('miroku', by);
+    await settle(other);
+    await until(() => same(mock.session.get(weeklyKey).t.miroku, value(by)) &&
+      q('[data-task="miroku"] button').textContent === '取り消し');
+    press('miroku');
+    await settle(mock.store);
+    await until(() => q('#notice').textContent === 'ほかの人が先に記録しました');
+    undoConflictRetry = /取り消していません/.test(q('#task-notices').textContent);
+    assert(same(saved(mock, weeklyKey).t.miroku, value(by)), '別端末の火曜の記録が失われました');
+  });
+  await test('頼み6 取り消しの競合で元の記録が残ると知らせる', async () => {
+    assert(undoConflictRetry === true, '取り消していない知らせが出ません');
+  });
+  await test('第2段 3台で同じ名前・同じ日、取り消しの到着が先でも別の押下を残す', async () => {
+    const mem = await pair();
+    const [a, b] = mem.sessions;
+    const third = mem.device('mock-C');
+    const c = Uriba.session(await third.open('uriba', 'uriba'), date);
+    c.select('sokuseki');
+    a.done('seiso', A);
+    await settle(mem.store);
+    await until(() => same(c.get(key).t.seiso, value(A)) && same(b.get(key).t.seiso, value(A)));
+    b.done('seiso', A);
+    c.done('price', B);
+    await Promise.all([mem.stores[1], third].map(async store => {
+      store.be.setOnline(false);
+      await store.flush();
+    }));
+    a.revert('seiso');
+    await settle(mem.store);
+    for (const store of [third, mem.stores[1]]) {
+      store.be.setOnline(true);
+      await settle(store);
+    }
+    await until(() => [a, b, c].every(s => same(s.get(key), saved(mem, key))));
+    assert(same(saved(mem, key).t.seiso, value(A)) && same(saved(mem, key).t.price, value(B)),
+      '同じ名前の押下、または別の作業が消えました');
+  });
+  await test('第2段 オフラインの押下は書かず、復帰した後の押下は保存する', async () => {
+    const mock = await ready();
+    pick('soup');
+    mock.store.be.setOnline(false);
+    const writes = mock.cloud.writes;
+    press('seiso');
+    assert(q('#notice').textContent === '同期できません。つながってから もう一度 押してください' &&
+      !mock.session.canUndo('seiso') && mock.cloud.writes === writes, 'オフラインの押下が画面か保存先に入りました');
+    const panel = q('.panel');
+    assert(parseFloat(page.getComputedStyle(q('#notice')).fontSize) >= 16 &&
+      panel.scrollHeight === panel.clientHeight, '知らせが小さいか、右の欄にはみ出しました');
+    mock.render();
+    assert(q('[data-task="seiso"] button').disabled &&
+      q('[data-task="seiso"] .reason').textContent.includes('Offline／जडान छैन'), '切断中の理由が出ません');
+    mock.store.be.setOnline(true);
+    await until(() => !q('[data-task="seiso"] button').disabled);
+    press('seiso');
+    await settle(mock.store);
+    assert(same(saved(mock, 'z:soup').t.seiso, value(q('#actor').value)), '復帰した後の押下が届きません');
+  });
+  await test('第2段 permission-denied の時は知らせ、保存先は変えない', async () => {
+    const mock = await ready();
+    pick('sake');
+    const backend = mock.store.be;
+    const txn = backend.txn;
+    const writes = mock.cloud.writes;
+    backend.txn = () => Promise.reject(Object.assign(Error('denied'), { code: 'permission-denied' }));
+    try {
+      press('seiso');
+      await until(() => q('#notice').textContent === '保存できませんでした。');
+      assert(mock.cloud.writes === writes, '権限が無いのに保存先が変わりました');
+      assert(q('[data-task="seiso"] button').disabled, '断られた押下をもう一度操作できます');
+      pick('soup');
+      assert(q('#notice').textContent === '保存できませんでした。', '区画を替えると知らせが消えました');
+    } finally {
+      backend.txn = txn;
+      await settle(mock.store);
+    }
+  });
+  await test('第3段 押した直後に切れても1回だけ送信し、届いてから取り消せる', async () => {
+    const mock = await ready();
+    pick('sake');
+    const task = () => q('[data-task="sku"] button');
+    const prior = record(mock, 'z:sake').presses?.sku || {};
+    try {
+      press('sku');
+      mock.store.be.setOnline(false);
+      assert(task().disabled && task().textContent === '送信待ち', '保存前に押し直せます');
+      press('sku');
+      await until(() => q('#notice').textContent === '送っています。つながると 保存されます');
+    } finally {
+      mock.store.be.setOnline(true);
+      await settle(mock.store);
+    }
+    await until(() => task().textContent === '取り消し');
+    assert(Object.keys(record(mock, 'z:sake').presses.sku).length === Object.keys(prior).length + 1,
+      '押下が重なりました');
+  });
+  await test('第2段 空の店舗を開くだけでは0件、店を替えても混ざらない', async () => {
+    const cloud = new V2.MemoryCloud();
+    const store = new V2.Store({ backend: cloud.device(), space: 'TEST', device: 'embedded',
+      kv: new V2.MemKV(), snapshot: false });
+    const staff = await store.open('ws~test-a', 'ws');
+    staff.setState({ staff: [B] });
+    await settle(store);
+    let sid = 'test-a';
+    let firstReceive;
+    const received = new Promise(resolve => { firstReceive = resolve; });
+    window.V2APP = {
+      store: () => store, storeId: () => sid, stores: () => ['test-a', 'test-b'].map(id => ({ id, name: '大町' })),
+      openStore: async (sys, id) => {
+        if (sys === 'uriba' && id === 'test-a') await received;
+        assert(sys !== 'ws', 'WS を書ける形で開きました');
+        return store.open(sys + '~' + id, sys);
+      }
+    };
+    const embedded = document.createElement('iframe');
+    embedded.style.cssText = 'position:absolute;left:-2000px;width:1180px;height:779px;border:0';
+    try {
+      embedded.src = 'uriba/index.html?embedded=1';
+      document.body.append(embedded);
+      const doc = () => embedded.contentDocument;
+      await until(() => ['確かめています', '読みこみ中'].includes(doc()?.querySelector('#detail')?.textContent));
+      store.be.setOnline(false);
+      await until(() => doc()?.querySelector('#detail')?.textContent === 'つながっていません。前の記録は まだ 見えません');
+      assert(!doc().querySelector('.metrics,.zone.late'), '受信前に記録なしを表示しました');
+      store.be.setOnline(true);
+      firstReceive();
+      await until(() => doc()?.querySelector('#actor option[value="' + B + '"]'));
+      selectActor(doc(), B);
+      const writes = cloud.writes;
+      assert(doc().querySelectorAll('.zone.late').length === 37 && !doc().querySelector('.zone-tasks') &&
+        cloud.writes === writes && !cloud.docs[store.id('i', 'uriba~test-a')], '空の店に見本が入りました');
+      doc().querySelector('.zone').dispatchEvent(new embedded.contentWindow.Event('click'));
+      assert(doc().querySelectorAll('.zone-tasks .history .red').length === 6, '記録なしの表示が違います');
+      doc().querySelector('.zone-tasks button').click();
+      await settle(store);
+      assert(cloud.docs[store.id('i', 'uriba~test-a')], '店別の保存先に届きません');
+      sid = 'test-b';
+      embedded.src = 'uriba/index.html?embedded=1&change=1';
+      await until(() => doc()?.URL.includes('change=1') && doc().querySelectorAll('.zone.late').length === 37);
+      assert(doc().querySelectorAll('.zone.late').length === 37 &&
+        !doc().querySelector('#actor').value &&
+        !cloud.docs[store.id('i', 'uriba~test-b')], '前の店か名簿の内容が混ざりました');
+      embedded.src = 'uriba/index.html?embedded=1&mem=1';
+      await until(() => embedded.contentWindow.uribaMock?.mapView().ready);
+      assert(doc().querySelectorAll('.zone.late').length < 37 && doc().querySelector('#actor').options.length === 5,
+        'mem=1 が親の保存先を使いました');
+    } finally {
+      store.be.setOnline(true);
+      firstReceive();
+      embedded.remove();
+      delete window.V2APP;
+    }
+  });
+  async function embeddedReceipt(kind, run) {
+    const cloud = new V2.MemoryCloud();
+    const kv = new V2.MemKV();
+    const makeStore = () => new V2.Store({ backend: cloud.device(), space: 'RECEIPT',
+      kv, snapshot: false });
+    const name = 'uriba~test-receipt';
+    const cached = kind === 'cached' || kind === 'wan';
+    const recs = cached ? {
+      'z:sake': { rev: 1, ct: new Date(2026, 11, 1, 9, 7).getTime(),
+        d: JSON.stringify({ t: { price: value(A) } }) }
+    } : {};
+    if (cached) await kv.set('c:' + name, { recs, synced: true });
+    const store = makeStore();
+    const backend = store.be;
+    const watch = backend.watch.bind(backend);
+    const index = store.id('i', name);
+    if (kind === 'cached' || kind === 'empty') backend.setOnline(false);
+    if (kind === 'hang' || kind === 'quota') cloud.docs[index] = { seq: 1, recs: {}, dels: {} };
+    const control = { visible: true, reads: 0, kind, started: 0 };
+    const get = backend.get.bind(backend);
+    backend.get = id => {
+      if (id !== index) return get(id);
+      control.reads++;
+      control.started = performance.now();
+      const fault = {
+        'get-denied': 'permission-denied', wan: 'unavailable', quota: 'resource-exhausted', transient: 'aborted'
+      }[control.kind];
+      if (control.kind === 'hang') return new Promise(() => {});
+      if (fault) return Promise.reject(Object.assign(Error(fault), { code: fault }));
+      return get(id);
+    };
+    backend.watch = (id, receive, fail) => {
+      if (id === index && kind === 'denied') {
+        setTimeout(() => fail({ code: 'permission-denied' }), 0);
+        return () => {};
+      }
+      if (id === index && (kind === 'cached' || kind === 'empty')) setTimeout(() => receive(null), 0);
+      return watch(id, receive, fail);
+    };
+    window.V2APP = { store: () => store, stores: () => [{ id: 'test-receipt', name: '大町' }], storeId: () => 'test-receipt', openStore: (sys, id) => {
+      if (sys === 'ws') return Promise.reject(Error('no roster'));
+      const collection = sys + '~' + id;
+      return Uriba.open ? Uriba.open(store, collection, () => control.visible) : store.open(collection, sys);
+    } };
+    const embedded = document.createElement('iframe');
+    embedded.hidden = true;
+    try {
+      embedded.src = 'uriba/index.html?embedded=1';
+      document.body.append(embedded);
+      await until(() => embedded.contentDocument?.querySelector('#zone-picker'));
+      await run(selector => embedded.contentDocument.querySelector(selector), backend, control, store, name);
+    } finally {
+      embedded.remove();
+      delete window.V2APP;
+    }
+  }
+  await test('第2段 3回目 1 受信の時間切れ後に押せて、通信の切りかえなしで確かめ直す', async () => {
+    await embeddedReceipt('hang', async (find, backend, control, store, name) => {
+      assert(find('#detail').textContent.includes('確かめています'), '確認中の知らせがありません');
+      await until(() => control.reads === 1);
+      control.kind = '';
+      await wait(Math.max(0, 6100 - (performance.now() - control.started)));
+      await until(() => Uriba.receipt(store, name).failed && store.colls[name].synced);
+      const session = Uriba.session(store.colls[name], date);
+      session.select('sake');
+      assert(session.done('seiso', A), '確認の失敗で保存まで止まりました');
+      await settle(store);
+      assert(same(saved({ store, cloud: backend.cloud }, 'z:sake', name).t.seiso, value(A)), '押下が届きません');
+      await until(() => Uriba.receipt(store, name).confirmed && !find('#notice').textContent);
+    });
+  });
+  await test('第2段 3回目 2 送信待ちで押した指と1秒以内の2度押しで取り消さない', async () => {
+    const mock = await ready();
+    pick('sake');
+    selectActor(frame.contentDocument, A);
+    const task = () => q('.zone-tasks [data-task="kigu"] button');
+    const down = () => task().dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
+    const started = performance.now();
+    press('kigu');
+    assert(task().textContent === '送信待ち', '送信待ちになりません');
+    down();
+    await settle(mock.store);
+    assert(!q('.zone-tasks [data-task="kigu"] .undo'), '1秒を待たずに取り消しが出ました');
+    await until(() => task().textContent === '取り消し');
+    assert(performance.now() - started >= 1000, '1秒を待たずに取り消しが出ました');
+    const before = saved(mock, 'z:sake');
+    task().click();
+    await settle(mock.store);
+    assert(same(saved(mock, 'z:sake'), before), '送信待ちで置いた指で取り消しました');
+    down();
+    task().click();
+    await settle(mock.store);
+    assert(!same(saved(mock, 'z:sake'), before), '取り消しを押せません');
+  });
+  async function receiptClock(control, run) {
+    const now = performance.now.bind(performance);
+    let offset = 0;
+    performance.now = () => now() + offset;
+    try {
+      await run(ms => {
+        offset += ms;
+        window.dispatchEvent(new Event('uriba-visibilitychange'));
+      });
+    } finally { performance.now = now; }
+  }
+  await test('第2段 3回目 3 容量の再確認は30秒間隔で、画面が隠れている間は止まる', async () => {
+    await embeddedReceipt('quota', async (find, backend, control) => {
+      await until(() => find('#notice').textContent.includes('確かめていません') && find('.metrics'));
+      await receiptClock(control, async advance => {
+        advance(29000 - (performance.now() - control.started));
+        assert(control.reads === 1, '30秒より前に読みました');
+        control.visible = false;
+        advance(2000);
+        await wait(50);
+        assert(control.reads === 1, '画面が隠れていても読みました');
+        control.visible = true;
+        advance(0);
+        await until(() => control.reads === 2);
+      });
+    });
+  });
+  await test('第2段 3回目 4 外に出られない回線でも押す前から古い印が出る', async () => {
+    await embeddedReceipt('wan', async (find, backend) => {
+      await until(() => find('.metrics'));
+      assert(backend.online && find('body.old-record .zone') &&
+        find('#record-age').textContent.includes('確かめていません'), '古い印がありません');
+    });
+  });
+  await test('第2段 3回目 5 読みこみの拒否は確かめ直せたら消える', async () => {
+    await embeddedReceipt('get-denied', async (find, backend, control) => {
+      await until(() => find('#notice').textContent === '読みこめませんでした');
+      await receiptClock(control, async advance => {
+        control.kind = '';
+        advance(31000);
+        await until(() => find('.metrics') && !find('#notice').textContent);
+      });
+    });
+  });
+  await test('第4回 2 前の記録をオフラインで開くと時刻と古い印が出る', async () => {
+    await embeddedReceipt('cached', async find => {
+      await until(() => find('.metrics'));
+      assert(find('#record-age')?.textContent === 'つながっていません（12月1日 9:07 の記録）' &&
+        find('body.old-record .zone'), '前の記録の時刻または地図の印がありません');
+    });
+  });
+  await test('第4回 3 キャッシュの空の受信では 37／37 を出さない', async () => {
+    await embeddedReceipt('empty', async (find, backend) => {
+      await wait(6500);
+      assert(!find('.metrics') && find('#detail').textContent.includes('前の記録は'), '空の受信で記録なしが出ました');
+      backend.setOnline(true);
+      await until(() => find('.metrics'));
+      assert(find('.metric b').textContent === '37', '保存先で確かめた後に 37／37 が出ません');
+    });
+  });
+  await test('第4回 4 0.4秒おき25回、押している間に別端末から届いても押せる', async () => {
+    const mock = await ready();
+    const other = new page.V2.Store({ backend: mock.cloud.device(), space: mock.store.space,
+      kv: new page.V2.MemKV(), snapshot: false });
+    const remote = await other.open('uriba', 'uriba');
+    selectActor(frame.contentDocument, A);
+    pick('soup');
+    const task = () => q('.zone-tasks [data-task="kigu"] button');
+    let accepted = 0;
+    for (let i = 0; i < 25; i++) {
+      const started = performance.now();
+      const button = task();
+      button.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
+      remote.setRecs({ 'c:touch-test': JSON.stringify({ i }) }, { now: true });
+      await other.settle();
+      await until(() => mock.session.coll.view()['c:touch-test'] === JSON.stringify({ i }));
+      if (task() === button && !button.disabled) {
+        button.click();
+        if (button.disabled) accepted++;
+      }
+      await settle(mock.store);
+      pick('sake');
+      pick('soup');
+      await wait(Math.max(0, 400 - (performance.now() - started)));
+    }
+    remote.setRecs({ 'c:touch-test': null });
+    await settle(other);
+    assert(accepted === 25, accepted + '／25 回しか押せません');
+  });
+  await test('第4回 5 容量・詰まりの知らせと回線切れを分ける', async () => {
+    const mock = await ready();
+    pick('sake');
+    selectActor(frame.contentDocument, A);
+    const backend = mock.store.be;
+    const txn = backend.txn;
+    try {
+      for (const [code, notice] of [['resource-exhausted', '容量'], ['aborted', '送信が止まっています']]) {
+        await until(() => !q('.zone-tasks [data-task="kigu"] button').disabled);
+        backend.txn = () => Promise.reject(Object.assign(Error(code), { code }));
+        press('kigu');
+        await until(() => mock.store.status().error.includes(code));
+        mock.render();
+        assert(q('#notice').textContent.includes(notice) && !q('#notice').textContent.includes('つながると'),
+          'オンラインのエラーが回線切れの知らせになりました');
+        backend.txn = txn;
+        await settle(mock.store);
+      }
+    } finally {
+      backend.txn = txn;
+      await settle(mock.store);
+    }
+  });
+  await test('第4回 5 読みこみを断られたら読みこめませんでしたと出る', async () => {
+    for (const kind of ['denied', 'get-denied']) await embeddedReceipt(kind, async find => {
+      await wait(500);
+      assert(find('#notice').textContent === '読みこめませんでした', '読みこみの拒否を表示できません');
+    });
+  });
+  await test('第4回 6 時計が戻っても経過30分で消える', async () => {
+    const mock = await ready();
+    const now = page.Date.now;
+    const elapsed = page.performance.now.bind(page.performance);
+    try {
+      selectActor(frame.contentDocument, A);
+      const wall = now();
+      const started = elapsed();
+      page.Date.now = () => wall - 1000;
+      page.performance.now = () => started + 30 * 60000 + 100;
+      mock.render();
+      assert(!q('#actor').value, '時計を戻すと押す人が残ります');
+    } finally {
+      page.Date.now = now;
+      delete page.performance.now;
+      mock.render();
+    }
+  });
+  await test('第4回 6 名簿が読めない理由が出て記録しない', async () => {
+    await embeddedReceipt('roster', async find => {
+      await until(() => find('.weekly button'));
+      find('.weekly button').click();
+      assert(find('#notice').textContent.includes('名簿が読めません'), '名簿を読めない理由が出ません');
+    });
+  });
+
+  await test('第2段 設定の鍵と10分で作業へ戻る', async () => {
+    const mock = await ready();
+    const picker = q('#zone-picker');
+    picker.value = '';
+    picker.dispatchEvent(new page.Event('change'));
+    const button = q('#settings');
+    button.click();
+    assert(q('#unlock')?.open && !q('.settings-fields'), '合言葉なしで設定を開きました');
+    const originalFetch = page.fetch;
+    const originalNow = page.Date.now;
+    let clock = originalNow();
+    // 作り物の照合値。実際のクルー画面は読まない。
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', enc.encode('test-only'), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({
+      name: 'PBKDF2', salt: enc.encode('ff-manager::admin-lock::v1'), iterations: 200000, hash: 'SHA-256'
+    }, key, 256);
+    const hash = Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('');
+    page.fetch = async () => new Response("const ADMIN_PW_HASH='" + hash + "';");
+    page.Date.now = () => clock;
+    const submit = phrase => {
+      q('#phrase').value = phrase;
+      q('#unlock form').requestSubmit();
+    };
+    try {
+      submit('incorrect');
+      await until(() => q('#unlock-error').textContent.includes('違います'));
+      assert(!q('.settings-fields'), '違う合言葉で開きました');
+      submit('test-only');
+      await until(() => !q('#unlock').open);
+      assert(!mock.session.selected && !q('.settings-fields'), '棚を選ばずに設定が変えられます');
+      pick('sokuseki');
+      const assignee = all('.settings-fields select')[1];
+      const panel = q('.panel');
+      assert(mock.session.selected === 'sokuseki' && assignee?.getClientRects().length &&
+        assignee.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom &&
+        frame.contentDocument.documentElement.scrollHeight === page.innerHeight,
+        '棚の担当が見えないか、右の欄以外に送りがあります');
+      const target = () => q('.settings-fields select');
+      target().value = 'false';
+      target().dispatchEvent(new page.Event('change', { bubbles: true }));
+      assert(!q('.zone[data-key=sokuseki]') && !mock.session.done('price', A), '対象外の棚に記録できました');
+      target().value = 'true';
+      target().dispatchEvent(new page.Event('change', { bubbles: true }));
+      assert(q('.zone[data-key=sokuseki]') && !mock.session.changeSetting('target', 'pinfr', true, []),
+        '棚が対象に戻らないか、cell 以外が対象になりました');
+      const assigneeNow = all('.settings-fields select')[1];
+      const nextAssignee = assigneeNow.value === A ? B : A;
+      assigneeNow.value = nextAssignee;
+      assigneeNow.dispatchEvent(new page.Event('change', { bubbles: true }));
+      const days = q('.settings-fields input');
+      const nextDays = Number(days.value) + 1;
+      days.value = nextDays;
+      days.dispatchEvent(new page.Event('change', { bubbles: true }));
+      await settle(mock.store);
+      assert(record(mock, 'c:conf').shelves.sokuseki.owner === nextAssignee &&
+        record(mock, 'c:conf').shelves.sokuseki.days[Object.keys(Uriba.tasks)[0]] === nextDays,
+        '棚ごとの変更を保存できませんでした');
+      const draft = q('.settings-fields input');
+      draft.focus();
+      draft.value = '61';
+      const peer = new V2.Store({ backend: mock.cloud.device(), space: 'URIBA', device: 'settings-peer',
+        kv: new V2.MemKV(), snapshot: false });
+      const access = Uriba.settingsAccess(async () => true);
+      await access.unlock('test-only');
+      const remote = Uriba.session(await peer.open('uriba', 'uriba'), date, undefined, { access });
+      remote.changeSetting('days', 'sokuseki', 12, [], 'kepin');
+      await settle(peer);
+      await until(() => mock.session.conf().shelf('sokuseki').days.kepin === 12);
+      const ws = await peer.open(mock.wsName, 'ws');
+      const map = JSON.parse(JSON.stringify(Uriba.initialMap('大町')));
+      map.cells.find(cell => cell.id === 'sokuseki').x += 10;
+      try {
+        ws.setRecs({ 's:amMap': JSON.stringify(map) }, { now: true });
+        await settle(peer);
+        await until(() => mock.mapView().ready && same(mock.mapView().map, map));
+        assert(q('.settings-fields input') === draft && draft.value === '61' &&
+          mock.session.selected === 'sokuseki', 'WS の受信で入力中の値か選択が失われました');
+      } finally {
+        ws.setRecs({ 's:amMap': null }, { now: true });
+        await settle(peer);
+        await until(() => mock.mapView().ready && !same(mock.mapView().map, map));
+      }
+      assert(q('.settings-fields input') === draft && draft.value === '61' &&
+        frame.contentDocument.activeElement === draft, '別の端末の保存で打ちかけの欄が変わりました');
+      draft.dispatchEvent(new page.Event('change', { bubbles: true }));
+      assert(Number(draft.value) === nextDays && q('#notice').textContent.includes('1〜60') &&
+        !mock.session.coll.pending(), '範囲外の日数が元に戻りません');
+      draft.blur();
+      clock += 9 * 60000;
+      q('#settings').click();
+      clock += 9 * 60000;
+      page.dispatchEvent(new page.Event('focus'));
+      assert(q('.settings-fields'), '操作した後に設定が閉じました');
+      clock += 60000;
+      page.dispatchEvent(new page.Event('focus'));
+      assert(!q('.settings-fields') && q('#work').getAttribute('aria-pressed') === 'true',
+        '10分経っても作業に戻りません');
+    } finally {
+      q('#work').click();
+      page.fetch = originalFetch;
+      page.Date.now = originalNow;
+    }
+  });
+  await test('第3段 高さ779のアプリ内で区画を開いても右の欄が送られない', async () => {
+    await ready();
+    frame.style.height = '779px';
+    frame.contentDocument.body.classList.add('embedded');
+    try {
+      const panel = q('.panel');
+      assert(page.innerHeight === 779, '試験画面の高さが779ではありません');
+      for (const zone of all('.zone')) {
+        pick(zone.dataset.key);
+        assert(panel.scrollHeight === panel.clientHeight, zone.getAttribute('aria-label') + ' の右の欄に送りがあります');
+      }
+    } finally {
+      frame.style.height = '';
+      frame.contentDocument.body.classList.remove('embedded');
+    }
+  });
+  await test('旧担当と日数を棚番号で引き継ぐ', async () => {
+    const mock = await ready();
+    const raw = { placement: { ice2: 8 }, assignees: { 8: A }, owners: { sokuseki: B }, days: { seiso: 8 } };
+    const conf = mock.session.conf({ conf: raw });
+    assert(conf.shelf('ice2').owner === A && conf.shelf('sokuseki').owner === B &&
+      conf.shelf('ice2').days.seiso === 8 && !conf.shelf('c_new').target &&
+      same(raw, { placement: { ice2: 8 }, assignees: { 8: A }, owners: { sokuseki: B }, days: { seiso: 8 } }),
+      '旧設定の読み出しが違います');
+  });
+  await test('第2段 3台から設定の別項目を直しても両方残り、鍵を閉じると書けない', async () => {
+    let now = 100;
+    const access = () => Uriba.settingsAccess(async phrase => phrase === 'test-only', () => now);
+    const mem = await pair();
+    const stores = [...mem.stores, mem.device('mock-C')];
+    const sessions = await Promise.all(stores.map(async store =>
+      Uriba.session(await store.open('uriba', 'uriba'), date, undefined, { access: access() })));
+    const [a, b, c] = sessions;
+    assert(!a.changeSetting('days', 'sokuseki', 9, [], 'seiso') && !await a.access.unlock('incorrect'), '鍵が閉じたまま保存できました');
+    await Promise.all(sessions.map(s => s.access.unlock('test-only')));
+    a.changeSetting('days', 'sokuseki', 9, [], 'seiso');
+    b.changeSetting('days', 'sokuseki', 11, [], 'price');
+    c.changeSetting('target', 'sokuseki', false, []);
+    c.changeSetting('owner', 'sokuseki', A, [A, B]);
+    for (const store of [...stores].reverse()) await settle(store);
+    await until(() => sessions.every(s => {
+      const conf = s.conf().shelf('sokuseki');
+      return conf.days.seiso === 9 && conf.days.price === 11 &&
+        !conf.target && conf.owner === A;
+    }));
+    now += 600000;
+    assert(!c.changeSetting('target', 'sokuseki', true, []), '鍵が切れた後も書けました');
+  });
+  await test('第2段 タブは既定で閉じ、大町だけで開く', async () => {
+    const oldStore = localStorage.getItem('v2_store');
+    const source = await (await fetch('index.html')).text();
+    assert(source.includes('const URIBA_ENABLED=false;') &&
+      source.includes("if(sys==='uriba'&&!uribaAvailable()) sys=activeSys='home';") &&
+      source.includes("id!==curStore||!uribaAvailable()") &&
+      !Uriba.tabAvailable(false, '信濃大町駅前店') && Uriba.tabAvailable(true, '大町') &&
+      Uriba.tabAvailable(true, '大町店') && Uriba.tabAvailable(true, '信濃大町駅前店') &&
+      !Uriba.tabAvailable(true, '松本新村店') && !Uriba.tabAvailable(true, '別の店') &&
+      !Uriba.tabAvailable(true, undefined), 'タブに店と既定値の制限がありません');
+  });
+  await test('第2段 390幅の横はみ出しは0、右の欄は地図の下', async () => {
+    const mobile = document.createElement('iframe');
+    mobile.style.cssText = 'width:390px;height:820px;border:0';
+    mobile.src = frame.getAttribute('src');
+    document.body.append(mobile);
+    try {
+      await until(() => mobile.contentWindow.uribaMock?.mapView().ready);
+      const doc = mobile.contentDocument;
+      assert(mobile.contentWindow.innerWidth === 390 && doc.documentElement.scrollWidth === doc.documentElement.clientWidth &&
+        doc.querySelector('.panel').getBoundingClientRect().top >= doc.querySelector('.map').getBoundingClientRect().bottom &&
+        doc.querySelector('#zone-picker').options.length === 60 &&
+        doc.querySelector('#zone-picker').getBoundingClientRect().height >= 44,
+      '390幅で横にはみ出したか、右の欄が地図の下にありません');
+    } finally {
+      mobile.remove();
+    }
+  });
+  const omachi = () => JSON.parse(JSON.stringify(Uriba.initialMap('大町')));
+  const cloneMap = value => JSON.parse(JSON.stringify(value));
+  const shelf = (map, id) => map.cells.find(cell => cell.id === id);
+  function wsSave(coll, map) {
+    coll.setRecs({ 's:amMap': JSON.stringify(map) }, { now: true });
+  }
+  async function mockWS(mock) {
+    const writer = new V2.Store({ backend: mock.cloud.device(), space: mock.store.space,
+      kv: new V2.MemKV(), snapshot: false });
+    return writer.open(mock.wsName, 'ws');
+  }
+
+  await test('WS の初期図と大町の59マスが1つずつ同じ', async () => {
+    const response = await fetch('../ws/index.html');
+    assert(response.ok, 'WS のソースを読めません');
+    const source = await response.text();
+    const match = source.match(/const OMACHI_MAP = (\(function\(\)\{[\s\S]*?\n\}\)\(\));/);
+    assert(match, 'WS の初期地図が見つかりません');
+    const expected = Function('return ' + match[1])();
+    const actual = omachi();
+    assert(expected.cells.length === 59 && actual.cells.length === 59, 'マスが59個ではありません');
+    expected.cells.forEach((cell, i) => assert(same(actual.cells[i], cell), 'マスが違います：' + cell.id));
+    assert(same(actual, expected) && Uriba.initialMap('新村') === null, '外枠か初期図の店が違います');
+  });
+
+  await test('WS の読み出し・オフライン・開き直し・復帰・拒否で書き込み0件', async () => {
+    const cloud = new V2.MemoryCloud();
+    const kv = new V2.MemKV();
+    const make = () => new V2.Store({ backend: cloud.device(), space: 'MAP-READ', kv });
+    const store = make();
+    const collection = 'ws~test';
+    const indexId = store.id('i', collection);
+    const mapId = store.id('r', collection, 's:amMap');
+    const map = omachi();
+    shelf(map, 'sake').label = '試験の棚';
+    cloud.docs[indexId] = { seq: 1, recs: { 's:amMap': 1 } };
+    cloud.docs[mapId] = { rev: 1, d: JSON.stringify(map) };
+    let view;
+    let stop = Uriba.watchMap(store, collection, '大町', value => { view = value; }, true);
+    try {
+      await until(() => view?.ready);
+      assert(same(view.map, map) && !store.colls[collection], '地図か読み方が違います');
+      stop();
+      const reopened = make();
+      reopened.be.setOnline(false);
+      view = undefined;
+      stop = Uriba.watchMap(reopened, collection, '大町', value => { view = value; });
+      await until(() => same(view?.map, map));
+      assert(!view.ready, 'キャッシュで書ける状態になりました');
+      reopened.be.setOnline(true);
+      await until(() => view.ready);
+      stop();
+      view = undefined;
+      const denied = make();
+      const get = denied.be.get.bind(denied.be);
+      denied.be.get = id => id === mapId
+        ? Promise.reject(Object.assign(Error('denied'), { code: 'permission-denied' })) : get(id);
+      stop = Uriba.watchMap(denied, collection, '大町', value => { view = value; });
+      await until(() => view?.error);
+      assert(!view.ready && same(view.map, map), '拒否で前の地図が失われました');
+      stop();
+      view = undefined;
+      stop = Uriba.watchMap(make(), 'ws~another', '新村', value => { view = value; });
+      await until(() => view?.loaded);
+      assert(!view.map && !view.ready && !view.error, '地図のない店に初期図が出ました');
+      assert(cloud.writes === 0 && Object.keys(cloud.docs).length === 2, 'WS に書き込みました');
+    } finally { stop(); }
+  });
+
+  await test('地図の変更・削除・同名の別棚・復帰で番号と記録を保つ', async () => {
+    const mock = await ready();
+    const coll = await mockWS(mock);
+    const map = omachi();
+    const before = mock.session.get(key);
+    const owner = mock.session.conf().shelf('sokuseki').owner;
+    pick('sokuseki');
+    const original = shelf(map, 'sokuseki');
+    Object.assign(original, { x: original.x + 12, w: original.w + 3, label: '試験の\n棚' });
+    const publish = async () => {
+      const desired = cloneMap(map);
+      wsSave(coll, map);
+      await settle(coll.store);
+      await until(() => mock.mapView().ready && same(mock.mapView().map, desired));
+    };
+    try {
+      await publish();
+      assert(mock.session.selected === 'sokuseki' && q('.zone-tasks') &&
+        q('.map-cell[data-key=sokuseki]').getAttribute('x') === String(original.x) &&
+        q('#detail h1').textContent === '試験の 棚' && same(before, mock.session.get(key)) &&
+        owner === mock.session.conf().shelf('sokuseki').owner, '移動・名前変更で記録か選択が変わりました');
+      map.cells = map.cells.filter(cell => cell !== original).concat({ ...original, id: 'c_other' });
+      await publish();
+      assert(!mock.session.selected && q('#notice').textContent.includes('この棚は 地図から 無くなりました') &&
+        !q('.map-cell[data-key=sokuseki]') && !q('.zone[data-key=c_other]') &&
+        same(before, mock.session.get(key)), '消えた棚か同名の新しい棚が正しく扱われません');
+      const [removed] = Uriba.removedShelves(map, mock.mapView().names, mock.session.coll.getState(), mock.session.conf());
+      assert(removed.key === 'sokuseki' && removed.name === original.label && removed.last, '最後の名前か済みがありません');
+      const fresh = new V2.Store({ backend: mock.cloud.device(), space: mock.store.space, snapshot: true });
+      const names = await Uriba.archivedNames(fresh, mock.wsName, mock.mapView().revision, ['sokuseki'], () => true);
+      assert(names.get('sokuseki') === original.label && fresh.be.writes === 0, '開き直した端末で最後の名前が読めません');
+      map.cells = omachi().cells;
+      await publish();
+      pick('sokuseki');
+      assert(q('.zone-tasks') && same(before, mock.session.get(key)), '初期図に戻した時に記録が出ません');
+    } finally {
+      coll.setRecs({ 's:amMap': null }, { now: true });
+      await settle(coll.store);
+      await until(() => mock.mapView().ready);
+    }
+  });
+
+  await test('壊れた地図・0マス・未知の形・番号の重なりは前の図を残し記録を止める', async () => {
+    const mock = await ready();
+    const coll = await mockWS(mock);
+    const base = omachi();
+    pick('sokuseki');
+    try {
+      const invalid = [
+        '{',
+        JSON.stringify({ ...base, cells: [] }),
+        JSON.stringify({ ...base, cells: [{ ...base.cells[0], kind: 'unknown' }] }),
+        JSON.stringify({ ...base, cells: base.cells.concat(shelf(base, 'sokuseki')) })
+      ];
+      for (let i = 0; i < invalid.length; i++) {
+        coll.setRecs({ 's:amMap': invalid[i] }, { now: true });
+        await settle(coll.store);
+        await until(() => mock.mapView().error && (i !== 3 || mock.mapView().duplicates.has('sokuseki')));
+        assert(same(mock.mapView().map, base) && q('#notice').textContent.startsWith('地図を 読めません') &&
+          all('.map-cell').length === 59 && !mock.session.doneWeekly('miroku', A), '壊れた地図で表示か記録が変わりました');
+        if (i === 3) assert(!q('.zone[data-key=sokuseki]'), '重なった棚が対象のままです');
+      }
+    } finally {
+      coll.setRecs({ 's:amMap': null }, { now: true });
+      await settle(coll.store);
+      await until(() => mock.mapView().ready);
+    }
+  });
+
+  await test('WS から地図が届いても選択と送信待ちを保つ', async () => {
+    const mock = await ready();
+    const ws = await mockWS(mock);
+    const backend = mock.store.be;
+    const txn = backend.txn;
+    const gate = {};
+    gate.wait = new Promise(resolve => { gate.release = resolve; });
+    backend.txn = async function (ids, fn) { await gate.wait; return txn.call(this, ids, fn); };
+    try {
+      pick('sokuseki');
+      selectActor(frame.contentDocument, A);
+      press('sku');
+      assert(mock.session.pending(key, 'sku'), '送信待ちになりません');
+      const map = omachi();
+      shelf(map, 'sokuseki').x += 5;
+      wsSave(ws, map);
+      await settle(ws.store);
+      await until(() => same(mock.mapView().map, map) && mock.mapView().ready);
+      assert(mock.session.selected === 'sokuseki' && mock.session.pending(key, 'sku') &&
+        q('.zone-tasks [data-task=sku] button').textContent === '送信待ち', '選択か送信待ちが失われました');
+    } finally {
+      backend.txn = txn;
+      gate.release();
+      await settle(mock.store);
+      ws.setRecs({ 's:amMap': null }, { now: true });
+      await settle(ws.store);
+      await until(() => mock.mapView().ready);
+    }
+  });
+
+  const move = (map, id, x) => { shelf(map, id).x = x; };
+  const add = (map, id, label) => { map.cells.push({ ...map.cells[0], id, label }); };
+  const remove = (map, id) => { map.cells = map.cells.filter(cell => cell.id !== id); };
+  const rename = (map, id) => { shelf(map, id).label = '改名'; };
+  const front = (map, id) => { const cell = shelf(map, id); remove(map, id); map.cells.push(cell); };
+  for (const [title, left, right, expected] of [
+    ['①別の棚を移動', m => move(m, 'sake', 5), m => move(m, 'soft', 6),
+      m => shelf(m, 'sake').x === 5 && shelf(m, 'soft').x === 6 && m.cells.length === 59],
+    ['②同じ棚を移動', m => move(m, 'sake', 5), m => move(m, 'sake', 6),
+      m => shelf(m, 'sake').x === 6 && m.cells.length === 59],
+    ['③追加と削除', m => add(m, 'c_left', '追加'), m => remove(m, 'sake'),
+      m => shelf(m, 'c_left') && !shelf(m, 'sake') && m.cells.length === 59],
+    ['④別の棚を追加', m => add(m, 'c_left', '左'), m => add(m, 'c_right', '右'),
+      m => shelf(m, 'c_left') && shelf(m, 'c_right') && m.cells.length === 61],
+    ['⑤削除が先、改名が後', m => remove(m, 'sake'), m => rename(m, 'sake'),
+      m => !shelf(m, 'sake') && m.cells.length === 58],
+    ['⑤改名が先、削除が後', m => rename(m, 'sake'), m => remove(m, 'sake'),
+      m => shelf(m, 'sake')?.label === '改名' && m.cells.length === 59],
+    ['⑥別々の棚を手前に移す', m => front(m, 'sake'), m => front(m, 'soft'),
+      m => m.cells[m.cells.length - 1].id === 'sake' && m.cells.length === 59],
+    ['④補足 同じ番号で別々の棚を追加', m => add(m, 'c_same', '左'), m => add(m, 'c_same', '右'),
+      m => m.cells.filter(c => c.id === 'c_same').length === 1 && m.cells.length === 60]
+  ]) {
+    await test('WS 同時編集 ' + title, async () => {
+      const cloud = new V2.MemoryCloud();
+      const make = device => new V2.Store({ backend: cloud.device(), space: 'WS-MERGE', device,
+        kv: new V2.MemKV(), snapshot: false });
+      const stores = [make('A'), make('B')];
+      const name = 'ws~test';
+      const colls = await Promise.all(stores.map(store => store.open(name, 'ws')));
+      wsSave(colls[0], omachi());
+      await settle(...stores);
+      await until(() => colls.every(coll => coll.getState().amMap?.cells.length === 59));
+      const reader = make('reader');
+      let view;
+      const stop = Uriba.watchMap(reader, name, '大町', map => { view = map; });
+      try {
+        await until(() => view?.ready);
+        stores.forEach(store => store.be.setOnline(false));
+        for (const [i, edit] of [left, right].entries()) {
+          const map = cloneMap(colls[i].getState().amMap);
+          edit(map);
+          wsSave(colls[i], map);
+          await wait(10);
+        }
+        await wait(25);
+        for (const store of stores) {
+          store.be.setOnline(true);
+          await settle(store);
+        }
+        const savedMap = record({ store: stores[0], cloud }, 's:amMap', name);
+        await until(() => view.ready && same(view.map, savedMap) &&
+          colls.every(coll => same(coll.getState().amMap, savedMap)));
+        assert(Uriba.inspectMap(savedMap).valid && expected(savedMap), '保存先のマス・並びの結果が違います');
+        assert(reader.be.writes === 0 && !reader.colls[name], '売場直しから WS に書きました');
+      } finally { stop(); }
+    });
+  }
+
+  frame.remove();
+  const attemptStorage = 'uriba-attempts:sample';
+  const choiceStorage = 'uriba-actor:sample';
+  const originalChoice = localStorage.getItem(choiceStorage);
+  const originalAttempts = sessionStorage.getItem(attemptStorage);
+  const clearNoticeStorage = () => {
+    localStorage.removeItem(choiceStorage);
+    sessionStorage.removeItem(attemptStorage);
+  };
+  async function noticePage(run, prepare) {
+    const panel = document.createElement('iframe');
+    panel.src = 'uriba/index.html?today=' + date;
+    document.body.append(panel);
+    const w = panel.contentWindow;
+    try {
+      prepare?.();
+      await until(() => w.uribaMock?.mapView().ready);
+      await run(w, selector => w.document.querySelector(selector));
+    } finally {
+      panel.remove();
+    }
+  }
+  const attempt = (person, id = 'price', extra = {}) => ({
+    person, key: 'z:sokuseki', id, day: date, at: Date.now(), state: 'failed', seen: [],
+    stamp: String(Date.now()).padStart(16, '0') + '-' + crypto.randomUUID(), ...extra
+  });
+  const number = () => JSON.parse(localStorage.getItem('uriba-actor:sample')).number;
+  const setAttempts = rows => sessionStorage.setItem(attemptStorage, JSON.stringify(rows));
+  const lines = w => [...w.document.querySelectorAll('#task-notices li')];
+  async function noticeFixture(rows, run) {
+    clearNoticeStorage();
+    await noticePage(async (w, find) => {
+      selectActor(w.document, A);
+      setAttempts(rows(number()));
+    });
+    await noticePage(run);
+  }
+
+  await test('頼み5-1 人を替えて読み直し、元の人を選ぶと知らせが戻る', async () => {
+    await noticeFixture(n => [attempt(n)], async w => {
+      selectActor(w.document, B);
+      assert(lines(w).length === 0, '別の人の知らせが見えます');
+    });
+    await noticePage(async w => {
+      selectActor(w.document, A);
+      w.uribaMock.render();
+      assert(lines(w).length === 1, '元の人の知らせが戻りません');
+    });
+  });
+  await test('頼み5-2 4件の失敗を開く・見えている分だけ閉じる', async () => {
+    const rows = n => Object.keys(Uriba.tasks).slice(0, 4).map(id => attempt(n, id));
+    await noticeFixture(rows, async (w, find) => {
+      const more = [...w.document.querySelectorAll('#task-notices button')].find(b => b.textContent.includes('ほか'));
+      assert(lines(w).length === 3 && more, 'ほかの知らせを開けません');
+      more.click();
+      assert(lines(w).length === 4, '全件が出ません');
+    });
+    await noticeFixture(rows, async (w, find) => {
+      [...w.document.querySelectorAll('#task-notices button')].find(b => b.textContent.includes('閉じる')).click();
+      assert(lines(w).length === 1 && lines(w)[0].textContent.includes(Uriba.tasks[Object.keys(Uriba.tasks)[0]]),
+        '最初の失敗が消えました');
+    });
+  });
+  await test('頼み5-4 失敗は赤い帯で日本語・英語・ネパール語', async () => {
+    await noticeFixture(n => [attempt(n)], async (w, find) => {
+      const row = lines(w)[0];
+      const style = row && w.getComputedStyle(row);
+      assert(row && /保存していません/.test(row.textContent) && /saved/i.test(row.textContent) &&
+        /[\u0900-\u097f]/.test(row.textContent) && parseFloat(style.borderInlineStartWidth) > 0,
+        '失敗の翻訳または帯がありません');
+    });
+  });
+  await test('頼み5-5 ほかの人が保存した仕事の行だけ消える', async () => {
+    await noticeFixture(n => [attempt(n), attempt(n, 'seiso')], async (w, find) => {
+      const mock = w.uribaMock;
+      const other = new V2.Store({ backend: mock.cloud.device(), space: 'URIBA', device: 'notice-other',
+        kv: new V2.MemKV(), snapshot: false });
+      const s = Uriba.session(await other.open('uriba', 'uriba'), date);
+      s.select('sokuseki');
+      await s.done('price', B);
+      await settle(other);
+      await until(() => mock.session.get(key).t.price?.by === B);
+      mock.render();
+      assert(lines(w).length === 1 && lines(w)[0].textContent.includes(Uriba.tasks.seiso), '保存した行だけ消えません');
+    });
+  });
+  await test('頼み6 同じタブを読み直すと確かめ中の失敗が出る', async () => {
+    await noticeFixture(n => [attempt(n, 'price', { state: 'checking' })], async w => {
+      await until(() => lines(w).length === 1);
+    });
+  });
+
+  await test('頼み6 古い端末の控えを読み込まない', async () => {
+    clearNoticeStorage();
+    const old = localStorage.getItem(attemptStorage);
+    try {
+      let legacy;
+      await noticePage(async w => {
+        selectActor(w.document, A);
+        legacy = JSON.stringify([attempt(number())]);
+        localStorage.setItem(attemptStorage, legacy);
+      });
+      await noticePage(async w => {
+        assert(lines(w).length === 0, '古い控えの知らせが出ました');
+        assert(localStorage.getItem(attemptStorage) === legacy, '古い控えが変わりました');
+      });
+    } finally {
+      if (old === null) localStorage.removeItem(attemptStorage);
+      else localStorage.setItem(attemptStorage, old);
+    }
+  });
+
+  await test('頼み5-7 同じ仕事の失敗を1行にまとめて回数を出す', async () => {
+    await noticeFixture(n => [attempt(n), attempt(n), attempt(n, 'seiso')], async w => {
+      assert(lines(w).length === 2 && lines(w).some(row => row.textContent.includes('2回')),
+        '同じ仕事が2回の1行にまとまりません');
+      w.document.querySelector('#task-notices button').click();
+    });
+  });
+  await test('頼み5-10 端末の控えがこわれていても済みの欄が出る', async () => {
+    clearNoticeStorage();
+    for (const data of ['[null]', '"文字"', '{}', '文字']) {
+      await noticePage(async (w, find) => {
+        const picker = find('#zone-picker');
+        picker.value = 'sokuseki';
+        picker.dispatchEvent(new Event('change'));
+        assert(find('[data-task="price"] button')?.textContent === '済み', '済みの欄が出ません');
+      }, () => sessionStorage.setItem(attemptStorage, data));
+    }
+    setAttempts([]);
+  });
+
+  clearNoticeStorage();
+  if (originalChoice !== null) localStorage.setItem(choiceStorage, originalChoice);
+  if (originalAttempts !== null) sessionStorage.setItem(attemptStorage, originalAttempts);
+
+  const failures = out.filter(item => item.error).length;
+  document.getElementById('sum').textContent = (out.length - failures) + '／' + out.length + ' 合格';
+  window.__results = { total: out.length, ng: failures, rows: out };
+})();
+</script>
+</body>
+</html>

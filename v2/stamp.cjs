@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 
 const root = path.resolve(__dirname, '..');
 const pages = ['v2/index.html', 'v2/ff/index.html', 'v2/ws/index.html',
-  'v2/cal/index.html', 'v2/migrate.html'];
+  'v2/cal/index.html', 'v2/migrate.html', 'v2/uriba/index.html'];
 
 function stamp(html, page, readPart = file => fs.readFileSync(path.join(root, file))) {
   const scriptsAndComments = /(<!--[\s\S]*?-->)|(<script\b)([^>]*)(>[\s\S]*?<\/script\s*>)/gi;

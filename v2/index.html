@@ -145,6 +145,7 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 <script id="core-script" src="core.js?v=7ed41389"></script>
 <script src="ffspec.js?v=02c660b1"></script>
 <script src="wsspec.js?v=e18d49d3"></script>
+<template id="uriba-loader"><script src="uribaspec.js?v=b46a9223"></script></template>
 <style>
 /* ===== ホーム（線画・2026-10-26 店長「これで作ろう」）。見本帳：白い地・青 #1f5fbf・線 1.5px #d6e2f2・面 #f5f8fd・角 32/16/10px・字 BIZ UDPゴシック ===== */
 #home{position:absolute;inset:0;display:none;flex-direction:column;background:#fff;overflow:auto;font-family:"BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans","Yu Gothic UI",sans-serif;color:#1d2b40}
@@ -247,6 +248,7 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
   <button class="tab active" data-sys="ff"><span class="emoji">🍗</span>FF管理</button>
   <button class="tab" data-sys="ws"><span class="emoji">📋</span>ワークスケジュール</button>
   <button class="tab" data-sys="cal"><span class="emoji">📅</span>カレンダー</button>
+  <button class="tab" id="uriba-tab" data-sys="uriba" hidden style="display:none"><span class="emoji">🗺</span>売場直し</button>
   <button class="tab" data-sys="names"><span class="emoji">👤</span>名前</button><!-- 5.27：ワークスケジュールの 画面の「名前の 窓」を 開く（合言葉つき） -->
   <span class="tab-note">ほかの画面は、順番に入ります</span>
 </nav>
@@ -299,7 +301,8 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 // 新しいシステムの入口。画面の並びは いまの統合アプリ（app.html）と同じ。
 // ちがい：本物のデータはネット上の1か所（1件ずつ）。この画面が1本だけ接続を持ち、中の各画面はそれを使う。
 // =====================================================================
-const SYSTEMS={ ff:{url:'./ff/index.html',label:'FF管理',spec:'ff'}, ws:{url:'./ws/index.html',label:'ワークスケジュール',spec:'ws'}, cal:{url:'./cal/index.html',label:'カレンダー',spec:'cal'} };
+const URIBA_ENABLED=false;
+const SYSTEMS={ ff:{url:'./ff/index.html',label:'FF管理',spec:'ff'}, ws:{url:'./ws/index.html',label:'ワークスケジュール',spec:'ws'}, cal:{url:'./cal/index.html',label:'カレンダー',spec:'cal'}, uriba:{url:'./uriba/index.html',label:'売場直し',spec:'uriba'} };
 const BUILD=Date.now();
 const frames={};
 let store=null, meta=null, activeSys='ff', curStore='', ffStartOk={};
@@ -312,10 +315,14 @@ function ls(k,v){ try{ if(v===undefined)return localStorage.getItem(k); if(v===n
 // 中の画面（iframe）が使う窓口
 window.V2APP={
   storeId:()=>curStore,
-  open:sys=>store.open(sys+'~'+curStore,SYSTEMS[sys].spec),
+  uribaVisible:id=>activeSys==='uriba'&&curStore===id,
+  open:sys=>window.V2APP.openStore(sys,curStore),
   store:()=>store,
   stores:()=>stores(),
-  openStore:(sys,id)=>store.open(sys+'~'+id,SYSTEMS[sys].spec),
+  openStore:(sys,id)=>{
+    if(sys==='uriba'&&(id!==curStore||!uribaAvailable())) throw Error('売場直しは 使えません');
+    return sys==='uriba' ? window.Uriba.open(store,sys+'~'+id,()=>activeSys==='uriba'&&curStore===id) : store.open(sys+'~'+id,SYSTEMS[sys].spec);
+  },
   namesDone:()=>{ if(activeSys==='ws') markTab('ws'); }   // 5.27：名前の 窓を 閉じた
 };
 // 5.27：👤 クルーの名前（店長 10/26）。別の 画面は 作らず、ワークスケジュールの 画面の 中の 窓（合言葉つき）を 開く。名前の 保存先は ワークスケジュールの 従業員の 一覧
@@ -660,9 +667,14 @@ function nxRow(){   // ⚙ の「🗂 作業の 画面」の行：店長の時�
 // ---------- 店舗 ----------
 function stores(){ const m=meta?meta.getState():{}; return Array.isArray(m.stores)?m.stores:[]; }
 function saveStores(list){ const m=meta.getState(); m.stores=list; meta.setState(m); }
+function uribaAvailable(){ return URIBA_ENABLED && !!window.Uriba && window.Uriba.tabAvailable(true, stores().find(s=>s.id===curStore)?.name); }
 function renderSwitcher(){
   const list=stores();
   if(!curStore||!list.find(s=>s.id===curStore))curStore=(list[0]||{}).id||'';
+  const uribaTab=$('uriba-tab');
+  uribaTab.hidden=!uribaAvailable(); uribaTab.style.display=uribaTab.hidden?'none':'';
+  if(!uribaTab.hidden) window.V2APP.openStore('uriba',curStore).catch(console.error);
+  if(uribaTab.hidden&&activeSys==='uriba') showSystem('home');
   $('store-name').textContent=(list.find(s=>s.id===curStore)||{}).name||'(店舗なし)';
   const boss=hmBoss(), fixed=ls('v2_store_fixed');
   $('store-menu').innerHTML=list.map(s=>`<div class="store-item ${s.id===curStore?'current':''}" data-id="${escapeHtml(s.id)}">
@@ -681,6 +693,8 @@ function sysUrl(sys){return SYSTEMS[sys].url+'?embedded=1&v='+BUILD;}
 function showSystem(sys){
   activeSys=sys;
   document.body.classList.toggle('ws-compact',true);   // 5.11：上の見出しを1行にたたむ。5.29（店長 10/26「上のタブをFF開いてる時もワークスケジュール開いてるときも同じにして」）：どのタブでも 同じ 1行（前は ワークスケジュールの 時だけ）
+  if(sys==='uriba'&&!uribaAvailable()) sys=activeSys='home';
+  window.dispatchEvent(new Event('uriba-visibilitychange'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.sys===sys));
   Object.values(frames).forEach(f=>f.classList.remove('active'));
   const hb=$('home'); if(hb) hb.classList.toggle('on',sys==='home');   // ホーム：中の画面は 消さずに 隠すだけ
@@ -700,10 +714,11 @@ function showSystem(sys){
     return;
   }
   $('frame-loading').style.display='none';
-  if(!frames[sys]){ const ifr=document.createElement('iframe'); ifr.className='frame'; ifr.src=sysUrl(sys); $('main').appendChild(ifr); frames[sys]=ifr; }
+  if(sys==='uriba'&&frames.uriba&&frames.uriba.dataset.store!==curStore){ frames.uriba.remove(); delete frames.uriba; }
+  if(!frames[sys]){ const ifr=document.createElement('iframe'); ifr.className='frame'; if(sys==='uriba')ifr.dataset.store=curStore; ifr.src=sysUrl(sys); $('main').appendChild(ifr); frames[sys]=ifr; }
   frames[sys].classList.add('active');
 }
-function reloadFrames(){ Object.keys(frames).forEach(k=>{ frames[k].remove(); delete frames[k]; }); showSystem(activeSys); }
+function reloadFrames(){ window.dispatchEvent(new Event('uriba-visibilitychange')); Object.keys(frames).forEach(k=>{ frames[k].remove(); delete frames[k]; }); showSystem(activeSys); }
 
 // ---------- 保存の状態 ----------
 function renderStatus(s){
@@ -725,6 +740,13 @@ async function start(pass){
   store=await V2.connect(pass,{device:deviceLabel()});
   store.onStatus(renderStatus);
   meta=await store.open('meta','meta');
+  const queued=new Set(store.outbox.map(op=>op.coll).filter(name=>/^uriba~.+$/.test(name)));
+  const uribaLoaded=(URIBA_ENABLED||queued.size)&&!window.Uriba ? new Promise(resolve=>{
+    const script=document.createElement('script');
+    script.src=$('uriba-loader').content.querySelector('script').getAttribute('src');
+    script.onload=script.onerror=resolve;
+    document.head.appendChild(script);
+  }) : Promise.resolve();
   // 店舗の一覧がまだ無ければ、この端末の いまのアプリの一覧（名前だけ）を写す。いまのアプリ側は読むだけ
   if(meta.synced&&!stores().length){
     let old=[]; try{ old=JSON.parse(ls('global_stores')||'[]')||[]; }catch(_){}
@@ -735,9 +757,29 @@ async function start(pass){
   meta.onChange(()=>{ const before=curStore; renderSwitcher(); if(before!==curStore||!frames[activeSys])showSystem(activeSys); });
   renderSwitcher();
   let init='home'; try{ const q=new URLSearchParams(location.search).get('sys'); if(q&&(SYSTEMS[q]||q==='home'))init=q; }catch(_){}
-  showSystem(init);
+  showSystem(init==='uriba'&&!window.Uriba?'home':init);
   renderStatus(store.status());
   if(!meta.synced){ $('frame-loading').style.display='flex'; $('frame-loading').innerHTML='ネットにつながっていないため、まだ読み込めていません。<br>つながると自動で表示します。'; }
+  let timer;
+  let resumeUriba=init==='uriba';
+  const stopResume=()=>{ resumeUriba=false; };
+  if(resumeUriba)window.addEventListener('uriba-visibilitychange',stopResume,{once:true});
+  const opened=uribaLoaded.then(()=>{
+    window.removeEventListener('uriba-visibilitychange',stopResume);
+    if(typeof window.Uriba?.open!=='function')return;
+    const current='uriba~'+curStore;
+    if(URIBA_ENABLED)renderSwitcher();
+    for(const name of queued){
+      if(name===current&&uribaAvailable())continue;
+      window.Uriba.open(store,name,()=>activeSys==='uriba'&&name==='uriba~'+curStore).catch(console.error);
+    }
+    if(resumeUriba&&activeSys==='home'&&uribaAvailable())showSystem(init);
+  });
+  if(URIBA_ENABLED||queued.size){
+    await Promise.race([opened,new Promise(resolve=>{
+      timer=setTimeout(resolve,2000);
+    })]).finally(()=>clearTimeout(timer));
+  }
 }
 async function boot(){
   const up=passFromUrl(); if(up){ ls('v2_pass',up); try{history.replaceState(null,'',location.pathname+location.search);}catch(_){} }
@@ -789,7 +831,7 @@ async function onHistoryClick(ev){
 }
 async function doExport(){
   const out={app:'店舗運営管理システム v2',savedAt:new Date().toISOString(),storeId:curStore,stores:stores(),data:{}};
-  for(const sys of Object.keys(SYSTEMS)){ const c=await store.open(sys+'~'+curStore,SYSTEMS[sys].spec); out.data[sys]=c.getState(); }
+  for(const sys of Object.keys(SYSTEMS)){ if(sys==='uriba'&&!uribaAvailable())continue; const c=await window.V2APP.open(sys); out.data[sys]=c.getState(); }
   const d=new Date(), a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));
   a.download=`新システムの控え_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}.json`;
