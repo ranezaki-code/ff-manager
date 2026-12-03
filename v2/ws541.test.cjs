@@ -24,7 +24,7 @@ function setup(s=source,enabled=true){
   const state={amRun:{'r:one':active[0],'r:two':long[0]},amHere:{},areaChecks:{},amNx:{on:1}};
   const nodes=Object.fromEntries(['tab-handover','tab-handover-badge','ho-list'].map(id=>[id,{style:{}}]));
   const c=vm.createContext({state,q,active,long,nodes,present:[A],roster:[A,B],clock:now,tick:1000,saves:0,local:{},currentView:'handover',_amNx:{},AM_LOG_PRE:'amLog_',AM_LOG_DAYS:35,AM_HOLD_MS:500,
-    document:{getElementById:id=>nodes[id],querySelector:()=>null},escapeHtml:s=>String(s??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),amTr2:(en,ne)=>'<small>'+en+' / '+ne+'</small>',amHM:()=> '12:00',
+    document:{getElementById:id=>nodes[id],querySelector:()=>null,querySelectorAll:()=>[]},escapeHtml:s=>String(s??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),amTr2:(en,ne)=>'<small>'+en+' / '+ne+'</small>',amHM:()=> '12:00',
     amNxOn:()=>c.on!==false,amFT:()=>c.tick,amNxQueue:()=>c.q,amRunActive:()=>c.active,amNxLongRuns:()=>c.long,amRunMap:()=>c.state.amRun,am539People:r=>[{n:r.by}],amRunMin:()=>30,amWork:id=>jobs.find(w=>w.id===id),amNxRunLabel:r=>({full:r.w,base:jobs.find(w=>w.id===r.w)}),amIsFreshLegacy:()=>false,
     amNxStaffOrd:x=>x,amNxHere:()=>c.present.map(n=>({n})),staffList:()=>c.roster,am539Restricted:w=>!!w?.permission,am539Allowed:(w,n)=>!w?.permission||n===B,amNxAv2:()=>'',amNxTrbNow:()=>({band:[]}),amNxGvNow:()=>({live:[]}),am5391Missed:()=>[],am5392ReadFrame:f=>f(),
     amDevId:()=> 'fixture', _amSheet:html=>{c.sheet=html;},amSheetName:()=>c.sheet?'handover':'',amCloseSheet:()=>{c.sheet='';},amSnack:(m,_,label,f)=>{c.undo=f;},_origSaveState:()=>{c.saves++;c.local.saved=JSON.stringify(c.state);},renderMapView:()=>run(c,'amHoRender()')});
@@ -68,8 +68,12 @@ test('97hb2 take pending and unfinished, permission, stable urgent queue and pin
   c.present=[A,B];take(c,'late','restricted');assert.match(c.sheet,/クルーB/);assert.doesNotMatch(c.sheet,/クルーA/);choose(c,A);assert.equal(c.saves,4);choose(c,B);assert.equal(c.saves,5);
   const none=setup();none.roster=[A];take(none,'late','restricted');assert.match(none.sheet,/権限の ある 人が 受けます/);assert.doesNotMatch(none.sheet,/amHoChoose/);assert.equal(none.saves,0);
 });
-test('97hb3 undo keeps IDs, permits re-taking and allocates a new ID when adding again',()=>{
-  const c=setup();add(c,'late');const [id]=records(c)[0];c.undo();assert.ok(records(c)[0][1].u);
+test('97hb3 added tasks finish by check; receipt undo keeps the ID, and adding again uses a new ID',()=>{
+  const c=setup();add(c,'late');
+  const [id,original]=records(c)[0], first=JSON.stringify(original), ref=[c.key,id,original.t].join('|');
+  tap(c,'amHoMark('+JSON.stringify(ref)+')');
+  assert.equal(JSON.stringify(records(c)[0][1]),first);
+  assert.equal(run(c,'amHoResolved.get('+JSON.stringify(ref)+').marks.length'),1);
   add(c,'late');assert.equal(records(c).length,2);const [again]=records(c)[1];assert.notEqual(again,id);
   take(c,'want',c.key+'|'+again);c.undo();const previously=records(c)[1][1];assert.ok(previously.ou>previously.ok);
   take(c,'want',c.key+'|'+again);assert.equal(records(c).length,2);assert.ok(records(c)[1][1].ok>previously.ou);
@@ -84,9 +88,19 @@ test('97hb4 day boundary, seventh and eighth days, completion and a minute of sk
   c.state.areaChecks.late=[{at:iso(now-6*day+1)}];assert.equal(run(c,'amHoRead(clock).want.length'),0);assert.ok(c.state[key(now-7*day)].h8);
   seed(c,c.key,'hOk',{...pending(now-1),ok:iso(now+60000)});assert.ok(run(c,'amHoRead(clock).want.some(x=>x.id==="hOk")'));assert.equal(run(c,'amHoRead(clock).got.length'),0);
 });
-test('97hb5 render is pure and each action saves only the day record',()=>{
+test('97hb5 render is pure; task actions save the day record and one archive event for older handovers',()=>{
   const c=setup(),before=JSON.stringify(c.state);run(c,'amHoRender();amHoBadge(q,long);currentView="map";amHoRender();currentView="handover";amHoRender()');assert.equal(JSON.stringify(c.state),before);assert.deepEqual(c.local,{});
-  add(c,'late');assert.equal(c.saves,1);const {[c.key]:bucket,...rest}=JSON.parse(c.local.saved);assert.equal(JSON.stringify(rest),before);assert.equal(Object.keys(bucket).length,1);
+  add(c,'late');assert.equal(c.saves,1);
+  const {[c.key]:bucket,...rest}=JSON.parse(c.local.saved);
+  const events=Object.keys(rest).filter(key=>key.startsWith('wsHo_'));
+  assert.equal(events.length,1);
+  assert.equal(Object.keys(bucket).length,1);
+  const [id]=Object.keys(bucket), {[events[0]]:archive,...unchanged}=rest;
+  assert.equal(archive.action,'task');
+  assert.equal(archive.task.key,c.key);
+  assert.equal(archive.task.id,id);
+  assert.deepEqual(archive.task.r,bucket[id]);
+  assert.equal(JSON.stringify(unchanged),before);
 });
 test('97hb6 completion history and urgent queue are unaffected',()=>{
   const c=setup();add(c,'late');assert.equal(run(c,'amLogRange(clock-1,clock+1).length'),0);assert.equal(run(c,'amLogSince(clock)'),null);
@@ -139,10 +153,18 @@ test('97hb8 flag off never touches handover buckets or writes',()=>{
   const c=setup(source,false);Object.defineProperty(c.state,c.key,{get(){throw Error('read while disabled');}});
   run(c,'amHoMount();amHoRender();amHoBadge(q,long);amHoOpen("add");amHoRead(clock);amHoPin(q,clock)');assert.equal(c.saves,0);assert.equal(c.nodes['ho-list'].innerHTML,undefined);
 });
-test('97hb9 badge and tiles use global supplied rows and subtract accepted work',()=>{
+test('97hb9 global badge excludes received work and keeps it in history',()=>{
   const c=setup();add(c,'late');const n=run(c,'amHoData(clock)');assert.equal(n.want.length,1);assert.equal(n.late.length,2);assert.equal(n.long.length,1);
-  assert.equal(c.nodes['tab-handover-badge'].textContent,'4');assert.match(c.nodes['ho-list'].innerHTML,/data-ho-tile="want"[^]*?<b[^>]*>1<\/b>/);
-  take(c,'want',c.key+'|'+records(c)[0][0]);assert.equal(c.nodes['tab-handover-badge'].textContent,'3');
+  assert.equal(c.nodes['tab-handover-badge'].textContent,'4');assert.match(c.nodes["ho-list"].innerHTML,/<h2>引き継ぎ（まだ 1）/);
+  const [id,record]=records(c)[0], ref=c.key+'|'+id;
+  take(c,'want',ref);
+  assert.equal(c.nodes['tab-handover-badge'].textContent,'3');
+  assert.equal(run(c,'amHoLists(amHoData(clock),clock).earlier.length'),1);
+  assert.equal(run(c,'amHoData(clock).late.length'),2);
+  tap(c,'amHoMark('+JSON.stringify(ref+'|'+record.t)+')');
+  assert.equal(run(c,'amHoPending(amHoData(clock))'),0);
+  assert.equal(run(c,'amHoData(clock).late.length'),2);
+  assert.equal(c.nodes['tab-handover-badge'].textContent,'3');
 });
 test('97hb10 only rebuilds the changed bucket index; repeat pressing saves once',()=>{
   const c=setup();let scans=0;
@@ -157,10 +179,10 @@ test('97hb10 only rebuilds the changed bucket index; repeat pressing saves once'
 test('97hb13 detects the six requested regressions',()=>{
   const mutations=[
     ["const r={h:1,w:x.w,t:","const r={h:1,at:new Date(now).toISOString(),w:x.w,t:",c=>{add(c,'late');assert.equal(run(c,'amLogRange(clock-1,clock+1).length'),0);}],
-    ['  const stamp=new Date(Math.max(Date.now()','  amLogRemove(ref); return; const stamp=new Date(Math.max(Date.now()',c=>{add(c,'late');c.undo();assert.equal(records(c).length,1);}],
+    ['  const stamp=new Date(Math.max(Date.now()','  amLogRemove(ref); return; const stamp=new Date(Math.max(Date.now()',c=>{add(c,'late');const [id]=records(c)[0];take(c,'want',c.key+'|'+id);c.undo();assert.equal(records(c).length,1);assert.ok(records(c)[0][1].ou);}],
     ['(x.id<y.id?-1:x.id>y.id?1:0));','(x.id<y.id?-1:x.id>y.id?1:0)).reverse();',(_,s)=>assert.equal(fn('amNxQueue',s),fn('amNxQueue',old('170c29f')))],
     ["  amHoMount(); const view=document.getElementById('ho-list');","  state.extra=1; amHoMount(); const view=document.getElementById('ho-list');",c=>{const before=JSON.stringify(c.state);run(c,'amHoRender()');assert.equal(JSON.stringify(c.state),before);}],
-    ['if(!entry||entry.bucket!==bucket){','if(true){',c=>{let scans=0;c.state[c.key]=new Proxy({}, {ownKeys(o){scans++;return Reflect.ownKeys(o);}});run(c,'amHoBadge(q,long);amHoBadge(q,long)');assert.equal(scans,1);}],
+    ['if(!entry||entry.raw!==raw){','if(true){',c=>{let scans=0;c.state[c.key]=new Proxy({}, {ownKeys(o){scans++;return Reflect.ownKeys(o);}});run(c,'amHoBadge(q,long);amHoBadge(q,long)');assert.equal(scans,1);}],
     ['if(!AM_HO_LIST) return [];\n  const keys','\n  const keys',c=>{Object.defineProperty(c.state,c.key,{get(){throw Error('read while disabled');}});run(c,'amHoRead(clock)');}]
   ];
   mutations.forEach(([from,to,check],i)=>{
@@ -188,8 +210,8 @@ test('97hb15 pending handovers show the date only for an earlier business day',(
   seed(c,'amLog_'+run(c,'amLogDay(clock-86400000)'),'hyesterday',{h:1,w:'future',t:iso(yesterday),y:'kikai'});
   run(c,'amHoRender()');
   const html=c.nodes['ho-list'].innerHTML;
-  assert.match(html,/<wbr>11\/20 12:00/);
-  assert.match(html,/<wbr>12:00/);
+  assert.match(html,/<span class="ho-meta ho-written"><span class="ho-by">前の 時間から<\/span><time>11\/20 12:00（1日前）<\/time>/);
+  assert.match(html,/<span class="ho-meta ho-written"><span class="ho-by">前の 時間から<\/span><time>12:00<\/time>/);
 });
 
 function morningSaves(s,enabled){
