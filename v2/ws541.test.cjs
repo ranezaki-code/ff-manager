@@ -66,7 +66,7 @@ test('97hb2 take pending and unfinished, permission, stable urgent queue and pin
   take(c,'long','r:two');const r=records(c).find(([i])=>i==='hrtwo')[1];assertFields(r,['rk','ok','ob']);assert.equal(r.src,'take');assert.equal(r.y,'');assert.equal(r.by,B);
   take(c,'late','late');assert.equal(records(c).find(([,r])=>r.w==='late')[1].by,'');
   c.present=[A,B];take(c,'late','restricted');assert.match(c.sheet,/クルーB/);assert.doesNotMatch(c.sheet,/クルーA/);choose(c,A);assert.equal(c.saves,4);choose(c,B);assert.equal(c.saves,5);
-  const none=setup();none.roster=[A];take(none,'late','restricted');assert.match(none.sheet,/権限の ある 人が 受けます/);assert.doesNotMatch(none.sheet,/amHoChoose/);assert.equal(none.saves,0);
+  const none=setup();none.roster=[A];take(none,'late','restricted');assert.match(none.sheet,/権限の ある 人が できます/);assert.doesNotMatch(none.sheet,/amHoChoose/);assert.equal(none.saves,0);
 });
 test('97hb3 added tasks finish by check; receipt undo keeps the ID, and adding again uses a new ID',()=>{
   const c=setup();add(c,'late');
@@ -155,10 +155,14 @@ test('97hb8 flag off never touches handover buckets or writes',()=>{
 });
 test('97hb9 global badge excludes received work and keeps it in history',()=>{
   const c=setup();add(c,'late');const n=run(c,'amHoData(clock)');assert.equal(n.want.length,1);assert.equal(n.late.length,2);assert.equal(n.long.length,1);
-  assert.equal(c.nodes['tab-handover-badge'].textContent,'4');assert.match(c.nodes["ho-list"].innerHTML,/<h2>引き継ぎ（まだ 1）/);
+  assert.equal(c.nodes['tab-handover-badge'].textContent,'4');assert.match(c.nodes["ho-list"].innerHTML,/<h2>引き継ぎ事項（まだ 1）/);
   const [id,record]=records(c)[0], ref=c.key+'|'+id;
   take(c,'want',ref);
   assert.equal(c.nodes['tab-handover-badge'].textContent,'3');
+  const active=c.nodes['ho-list'].innerHTML.split('</section>')[0];
+  assert.match(active,/<h2>引き継ぎ事項（まだ 0）/);
+  assert.doesNotMatch(active,/data-ho="got"/);
+  assert.match(run(c,"amHoEarlierHTML()"),/data-ho="got".*さんが やります/);
   assert.equal(run(c,'amHoLists(amHoData(clock),clock).earlier.length'),1);
   assert.equal(run(c,'amHoData(clock).late.length'),2);
   tap(c,'amHoMark('+JSON.stringify(ref+'|'+record.t)+')');
