@@ -97,13 +97,18 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     if (missing) dom.querySelector('#uriba-loader').content.querySelector('script').src = 'uribaspec-missing.js';
     const boot = [...dom.scripts].find(script => script.textContent.includes('function uribaAvailable'));
     boot.textContent = boot.textContent.replace('  boot();', '')
-      .replace('const URIBA_CLEAN_ENABLED=false;', 'const URIBA_CLEAN_ENABLED=' + (options.clean ?? enabled) + ';')
-      .replace('const URIBA_SHELF_ENABLED=false;', 'const URIBA_SHELF_ENABLED=' + (options.shelf ?? enabled) + ';');
+      .replace(/const URIBA_CLEAN_ENABLED=(?:true|false);/, 'const URIBA_CLEAN_ENABLED=' + (options.clean ?? enabled) + ';')
+      .replace(/const URIBA_SHELF_ENABLED=(?:true|false);/, 'const URIBA_SHELF_ENABLED=' + (options.shelf ?? enabled) + ';');
     const base = dom.createElement('base');
     base.href = location.href;
     dom.head.prepend(base);
     const frame = document.createElement('iframe');
     frame.hidden = true;
+    if (options.size) {
+      const [width, height] = options.size;
+      frame.hidden = false;
+      frame.style.cssText = 'position:absolute;left:-2000px;width:' + width + 'px;height:' + height + 'px;border:0';
+    }
     frame.srcdoc = '<!doctype html>' + dom.documentElement.outerHTML;
     try {
       await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
@@ -119,6 +124,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         entry.localStorage.setItem('v2_store', 'test-other');
       }
       (await seed.open('meta', 'meta')).setState({ stores });
+      if (options.staff) (await seed.open('ws~test-om', 'ws')).setState({ staff: options.staff });
       await seed.settle();
       if ((enabled && !missing && !options.empty) || options.queued) {
         const previous = create('previous', kv);
@@ -160,9 +166,210 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     }
   }
 
-  await test('棚の作業が最初から見える数 8・8・6', async () => {
+  async function openWsCleaning(entry) {
+    entry.document.querySelector('[data-sys=ws]').click();
+    entry.V2APP.openCleaning(A);
+    const embedded = entry.eval('frames.uriba');
+    await until(() => embedded.contentDocument?.body?.classList.contains('cleaning') &&
+      !embedded.contentDocument.getElementById('clean-return').hidden);
+    return embedded.contentDocument;
+  }
+
+  for (const size of [[1180, 820], [1024, 768], [820, 1180]]) {
+    await test('棚と清掃を行き来しても WS に 戻る ' + size.join('×'), () => withEntry(true, false, async entry => {
+      const previous = entry.sessionStorage.getItem('ws_am_me');
+      try {
+        entry.sessionStorage.setItem('ws_am_me', A);
+        const doc = await openWsCleaning(entry);
+        const back = doc.getElementById('clean-return');
+        await until(() => doc.getElementById('actor').value === A);
+        doc.getElementById('work').click();
+        assert(back.hidden, '棚に WS に 戻る が出ました');
+        doc.getElementById('clean-tab').click();
+        assert(!back.hidden && doc.getElementById('actor').value === A, '清掃に戻ると押す人か WS に 戻る が消えました');
+        back.click();
+        assert(entry.eval("activeSys==='ws'"), 'WS に戻れません');
+        assert(!entry.sessionStorage.getItem('ws_am_me'), 'WS に戻った後に前の人が残りました');
+        entry.document.querySelector('[data-sys=uriba]').click();
+        assert(back.hidden, 'WS に戻った後も WS に 戻る が出ました');
+      } finally {
+        if (previous === null) entry.sessionStorage.removeItem('ws_am_me');
+        else entry.sessionStorage.setItem('ws_am_me', previous);
+      }
+    }, {empty:true, staff:Uriba.staff, size}));
+  }
+
+  for (const size of [[1180, 820], [1024, 768], [820, 1180]]) {
+    await test('棚が切でも WS に 戻ると前の人が消える ' + size.join('×'), () =>
+      withEntry(true, false, async entry => {
+        const previous = entry.sessionStorage.getItem('ws_am_me');
+        try {
+          entry.sessionStorage.setItem('ws_am_me', A);
+          const doc = await openWsCleaning(entry);
+          await until(() => doc.getElementById('actor').value === A);
+          doc.getElementById('clean-return').click();
+          assert(entry.eval("activeSys==='ws'") && !entry.sessionStorage.getItem('ws_am_me'),
+            'WS に戻れないか、前の人が残りました');
+        } finally {
+          if (previous === null) entry.sessionStorage.removeItem('ws_am_me');
+          else entry.sessionStorage.setItem('ws_am_me', previous);
+        }
+      }, {empty:true, staff:Uriba.staff, size, shelf:false}));
+  }
+
+  await test('ホームから清掃を開くと WS に 戻る は出ない', () => withEntry(true, false, async entry => {
+    const doc = await openWsCleaning(entry);
+    entry.showSystem('home');
+    entry.document.querySelector('[data-sys=uriba]').click();
+    const hiddenOnEntry = doc.getElementById('clean-return').hidden;
+    doc.getElementById('clean-tab').click();
+    assert(hiddenOnEntry && doc.body.classList.contains('cleaning') && doc.getElementById('clean-return').hidden,
+      'ホームから来た清掃に WS に 戻る が出ました');
+    entry.document.querySelector('[data-sys=ws]').click();
+    assert(entry.eval("activeSys==='ws'"), '上のワークスケジュールのタブで戻れません');
+  }, {empty:true, size:[1180, 820]}));
+
+  const ownerSizes = [[1180, 820], [1024, 768], [1180, 660], [820, 1180], [768, 1024], [844, 390], [390, 844]];
+  const weeklyStaff = ['クルーP', '試験用売場担当者', 'クルーとても長い名前A'];
+  for (const [width, height] of [[1180, 660], [1280, 700], [1133, 674], [1101, 640], [1120, 700], [1150, 660]]) {
+    for (const [person, actor] of weeklyStaff.entries()) {
+      await test('火曜の縦並びと済みの字 ' + width + '×' + height + ' 名簿' + (person + 1), () =>
+        withEntry(true, false, async entry => {
+          entry.document.querySelector('[data-sys=uriba]').click();
+          const embedded = entry.eval('frames.uriba');
+          await until(() => embedded.contentDocument?.querySelector('#detail .weekly button'));
+          const doc = embedded.contentDocument;
+          selectActor(doc, actor);
+          const weekly = doc.querySelector('#detail .weekly');
+          const measure = () => {
+            const rows = [...weekly.querySelectorAll('.row')];
+            const headings = [weekly.previousElementSibling, weekly.nextElementSibling]
+              .map(heading => heading.getBoundingClientRect());
+            const range = doc.createRange();
+            const rect = element => {
+              range.selectNodeContents(element);
+              return range.getBoundingClientRect();
+            };
+            const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 &&
+              a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+            const hits = rows.flatMap(row => [...row.querySelectorAll('strong')]
+              .map(rect)).filter(box => headings.some(heading => overlaps(box, heading))).length;
+            return { rows, hits, stacked: rows[0].getBoundingClientRect().bottom <= rows[1].getBoundingClientRect().top };
+          };
+          const before = measure();
+          before.rows[0].querySelector('button').click();
+          await until(() => weekly.querySelector('.history span')?.textContent.endsWith(actor) &&
+            weekly.querySelector('button.undo'));
+          const after = measure();
+          const history = weekly.querySelector('.history span').firstChild;
+          const button = weekly.querySelector('button').getBoundingClientRect();
+          const range = doc.createRange();
+          let visible = 0;
+          for (let i = 0; i < history.length; i++) {
+            range.setStart(history, i);
+            range.setEnd(history, i + 1);
+            if (range.getBoundingClientRect().right <= button.left + 0.5) visible++;
+          }
+          const row = document.createElement('span');
+          row.hidden = true;
+          row.dataset.weeklyLayout = JSON.stringify({ width, height, person, visible, total: history.length,
+            before: before.hits, after: after.hits, stacked: after.stacked });
+          document.getElementById('results').append(row);
+          assert(after.stacked && visible === history.length && before.hits + after.hits === 0,
+            '縦並び ' + after.stacked + '、見える字 ' + visible + '／' + history.length +
+            '、見出しに重なる数 ' + before.hits + '→' + after.hits);
+        }, {empty:true, staff:weeklyStaff, size:[width, height]}));
+    }
+  }
+  // 1722d60 の最初の赤ボタンの位置（右の欄または画面の上からの px）。
+  const firstRedBaseline = {
+    '短い名前': [350, 364, 350, 476, 476, 408, 1181],
+    '16人': [510, 580, 510, 692, 692, 624, 1461],
+    '全角8字': [418, 446, 418, 558, 670, 490, 1261],
+    '長い名前': [418, 446, 418, 586, 600, 518, 1275]
+  };
+  for (const [label, staff] of [
+    ['短い名前', ['クルーP', '試験A', '試験B']],
+    ['16人', 'ABCDEFGHIJKLMNOP'.split('').map(c => 'クルー' + c)],
+    ['全角8字', ['試験用売場担当者', '試験用作業担当者', '試験用清掃担当者', '試験用品出担当者',
+      '試験用発注担当者', '試験用掃除担当者', '試験用点検担当者']],
+    ['長い名前', ['クルーとても長い名前A', 'クルーとても長い名前B', 'クルーC', 'クルーD', 'クルーE', 'クルーF', 'クルーG']],
+    ['担当なしだけ', []]
+  ]) {
+    for (const [sizeIndex, [width, height]] of ownerSizes.entries()) {
+      await test('棚の担当の名前と数 ' + label + ' ' + width + '×' + height, () =>
+        withEntry(true, false, async entry => {
+          entry.document.querySelector('[data-sys=uriba]').click();
+          const embedded = entry.eval('frames.uriba');
+          const cards = () => [...embedded.contentDocument.querySelectorAll('.owner-card')];
+          await until(() => embedded.contentDocument?.querySelector('.owner-card [data-unassigned]') &&
+            cards().length === staff.length + 1);
+          await wait(200);
+          const doc = embedded.contentDocument;
+          const win = embedded.contentWindow;
+          const grid = doc.querySelector('#detail .owners');
+          const red = doc.querySelector('#detail .overdue button').getBoundingClientRect();
+          let scroller = grid.parentElement;
+          while (scroller !== doc.documentElement &&
+            (!/auto|scroll/.test(win.getComputedStyle(scroller).overflowY) ||
+              scroller.scrollHeight <= scroller.clientHeight + 1)) scroller = scroller.parentElement;
+          const viewport = scroller === doc.documentElement;
+          const top = viewport ? 0 : scroller.getBoundingClientRect().top;
+          const bottom = viewport ? doc.documentElement.clientHeight : scroller.getBoundingClientRect().bottom;
+          const offset = Math.round(red.top - top + (viewport ? doc.scrollingElement : scroller).scrollTop);
+          const columns = win.getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+          const row = document.createElement('span');
+          row.hidden = true;
+          const font = parseFloat(win.getComputedStyle(cards()[0].firstElementChild).fontSize);
+          row.dataset.ownerLayout = JSON.stringify({ label, width, height, offset, columns, font,
+            limit: Math.round(bottom - top), visible: red.top >= top && red.bottom <= bottom + 0.5 });
+          document.getElementById('results').append(row);
+          if (staff.length) {
+            assert(columns === (width >= 960 ? 4 : 2), '担当欄が ' + columns + ' 列です');
+            assert(offset <= firstRedBaseline[label][sizeIndex], '赤い区画が ' + offset + 'px まで下がりました');
+            if (width > 844 || height > 844) {
+              assert(red.top >= top && red.bottom <= bottom + 0.5, '赤い区画が最初に見えません');
+            }
+          }
+          const range = doc.createRange();
+          const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          const inside = (text, box) => text.width > 0 && text.left >= box.left && text.right <= box.right &&
+            text.top >= box.top && text.bottom <= box.bottom;
+          const ownerCards = cards();
+          assert(same(ownerCards.map(card => card.firstElementChild.textContent), [...staff, '担当なし']),
+            '試験の名簿と表示が違います');
+          for (const [i, card] of ownerCards.entries()) {
+            const [name, count] = card.children;
+            const box = card.getBoundingClientRect();
+            range.selectNodeContents(name);
+            const lines = [...range.getClientRects()];
+            const nameBox = range.getBoundingClientRect();
+            range.selectNodeContents(count);
+            const number = range.getBoundingClientRect();
+            assert(lines.length <= (name.textContent.length > 8 ? 2 : 1) && inside(nameBox, box),
+              '担当欄 ' + (i + 1) + ' の名前が ' + lines.length + ' 行か、枠の外です');
+            assert(count.textContent === (name.hasAttribute('data-unassigned') ? '37' : '0') && inside(number, box),
+              '担当欄 ' + (i + 1) + ' の数が違うか、切れています');
+            assert(!overlaps(nameBox, number) && ownerCards.slice(0, i)
+              .every(other => !overlaps(box, other.getBoundingClientRect())), '担当欄に重なりがあります');
+          }
+          const controls = [...doc.querySelectorAll('#detail button')].map(button => button.getBoundingClientRect());
+          for (const [i, box] of controls.entries()) {
+            assert(box.width >= 48 && box.height >= 48, '48px より小さいボタンがあります');
+            assert(controls.slice(0, i).every(other => !overlaps(box, other)) &&
+              ownerCards.every(card => !overlaps(box, card.getBoundingClientRect())), 'ボタンに重なりがあります');
+          }
+          const overflow = [doc.documentElement, doc.querySelector('main'), doc.querySelector('.panel'), doc.getElementById('detail')]
+            .map(element => element.scrollWidth - element.clientWidth);
+          assert(overflow.every(pixels => pixels === 0), '横のはみ出し ' + overflow.join('・') + 'px');
+          assert(font >= 13, '担当の字が ' + font + 'px です');
+        }, {empty:true, staff, size:[width, height]}));
+    }
+  }
+
+  await test('棚の作業が最初から見える数は 8・8・6・8・7・2', async () => {
     const counts = [];
-    for (const [width, height] of [[1180, 820], [1024, 768], [1180, 660]]) {
+    for (const [width, height] of [[1180, 820], [1024, 768], [1180, 660], [820, 1180], [768, 1024], [844, 390]]) {
       await withShelfLayout(width, height, doc => {
         const limit = doc.getElementById('detail').getBoundingClientRect();
         const buttons = [...doc.querySelectorAll('#detail [data-task] button')];
@@ -173,7 +380,50 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         }).length);
       });
     }
-    assert(same(counts, [8, 8, 6]), '最初から見える作業 ' + counts.join('・'));
+    assert(same(counts, [8, 8, 6, 8, 7, 2]), '最初から見える作業 ' + counts.join('・'));
+  });
+
+  await test('棚の知らせ19つと地図の重複、行の移動は7画面で 0px', async () => {
+    const hidden = [];
+    for (const [width, height] of [[1180, 820], [1024, 768], [1180, 660], [820, 1180], [768, 1024], [844, 390], [390, 844]]) {
+      await withShelfLayout(width, height, (doc, win) => {
+        const notice = doc.getElementById('notice');
+        const translation = doc.getElementById('notice-tr');
+        const box = notice.closest('.note');
+        const messages = [...box.querySelectorAll('.notice-size > div')].map(sample =>
+          [sample.firstElementChild.textContent, sample.lastElementChild.textContent]);
+        const mapMessage = messages.find(([ja]) => ja === '地図を 読めません');
+        assert(messages.length === 19 && mapMessage, '知らせの試験に使う文が足りません');
+        messages.push(['地図を 読めません（同じ番号：1、2、3）', mapMessage[1]]);
+        const rows = [...doc.querySelectorAll('#detail [data-task]')];
+        const positions = () => rows.map(row => row.getBoundingClientRect().top);
+        const before = positions();
+        assert(rows.length && !notice.textContent, '空の知らせと作業の行がありません');
+        let clipped = 0;
+        for (const [ja, translated] of messages) {
+          notice.textContent = ja;
+          translation.textContent = translated;
+          box.classList.toggle('failure', /できません|読めません|止まっています|読みこめません/.test(ja));
+          const bounds = box.getBoundingClientRect();
+          const fits = [notice, translation].every(line => {
+            const range = doc.createRange();
+            range.selectNodeContents(line);
+            const rects = [...range.getClientRects()];
+            return rects.length > 0 && win.getComputedStyle(line).visibility === 'visible' &&
+              rects.every(r => r.left >= bounds.left && r.right <= bounds.right &&
+                r.top >= bounds.top && r.bottom <= bounds.top + box.clientHeight + box.clientTop);
+          });
+          if (!fits || box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth) clipped++;
+          assert(same(before, positions()), width + '×' + height + ' で知らせが出ると行が動きました');
+          notice.textContent = translation.textContent = '';
+          box.classList.remove('failure');
+          assert(same(before, positions()), width + '×' + height + ' で知らせが消えると行が動きました');
+        }
+        hidden.push(clipped);
+      });
+    }
+    // 390幅は行の位置だけを比べる。
+    assert(hidden.slice(0, 6).every(count => count === 0), '箱に収まらない知らせ ' + hidden.join('・'));
   });
 
   await test('棚の期限こえのボタンは指やマウスが残っても読める', () =>
@@ -1438,8 +1688,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   }
   await test('第2段 3回目 1 受信の時間切れ後に押せて、通信の切りかえなしで確かめ直す', async () => {
     await embeddedReceipt('hang', async (find, backend, control, store, name) => {
-      assert(find('#detail').textContent.includes('確かめています'), '確認中の知らせがありません');
       await until(() => control.reads === 1);
+      assert(find('#detail').textContent.includes('確かめています'), '確認中の知らせがありません');
       control.kind = '';
       await wait(Math.max(0, 6100 - (performance.now() - control.started)));
       await until(() => Uriba.receipt(store, name).failed && store.colls[name].synced);
@@ -1542,6 +1792,12 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     selectActor(frame.contentDocument, A);
     pick('soup');
     const task = () => q('.zone-tasks [data-task="kigu"] button');
+    const otherTasks = () => ({
+      sake: mock.session.get('z:sake'),
+      soup: Object.fromEntries(Object.entries(mock.session.get('z:soup')?.t || {}).filter(([id]) => id !== 'kigu'))
+    });
+    const before = JSON.stringify(otherTasks(), ordered);
+    let wrong = 0;
     let accepted = 0;
     for (let i = 0; i < 25; i++) {
       const started = performance.now();
@@ -1555,12 +1811,14 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         if (button.disabled) accepted++;
       }
       await settle(mock.store);
+      if (JSON.stringify(otherTasks(), ordered) !== before) wrong++;
       pick('sake');
       pick('soup');
       await wait(Math.max(0, 400 - (performance.now() - started)));
     }
     remote.setRecs({ 'c:touch-test': null });
     await settle(other);
+    assert(wrong === 0, '別の作業に記録が入った回数 ' + wrong);
     assert(accepted === 25, accepted + '／25 回しか押せません');
   });
   await test('第4回 5 容量・詰まりの知らせと回線切れを分ける', async () => {
@@ -1770,10 +2028,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     now += 600000;
     assert(!c.changeSetting('target', 'sokuseki', true, []), '鍵が切れた後も書けました');
   });
-  await test('第2段 タブは既定で閉じ、大町だけで開く', async () => {
+  await test('第2段 清掃と棚は既定で開き、大町だけで使える', async () => {
     const oldStore = localStorage.getItem('v2_store');
     const source = await (await fetch('index.html')).text();
-    assert(source.includes('const URIBA_CLEAN_ENABLED=false;') && source.includes('const URIBA_SHELF_ENABLED=false;') &&
+    assert(source.includes('const URIBA_CLEAN_ENABLED=true;') && source.includes('const URIBA_SHELF_ENABLED=true;') &&
       source.includes("if(sys==='uriba'&&!uribaAvailable()) sys=activeSys='home';") &&
       source.includes("id!==curStore||!uribaAvailable()") &&
       !Uriba.tabAvailable(false, '信濃大町駅前店') && Uriba.tabAvailable(true, '大町') &&
@@ -2079,6 +2337,17 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     await noticeFixture(rows, async (w, find) => {
       const more = [...w.document.querySelectorAll('#task-notices button')].find(b => b.textContent.includes('ほか'));
       assert(lines(w).length === 3 && more, 'ほかの知らせを開けません');
+      for (const width of [360, 390]) {
+        w.frameElement.style.width = width + 'px';
+        const label = more.querySelector('.notice-more-label');
+        const range = w.document.createRange();
+        range.selectNodeContents(label);
+        const rects = [...range.getClientRects()];
+        const button = more.getBoundingClientRect();
+        assert(rects.length === 1 && rects[0].left >= button.left && rects[0].right <= button.right,
+          width + '幅で「ほか 1つ」がボタンの1行に収まりません（文字 ' +
+          rects.map(rect => rect.width.toFixed(1)).join('・') + 'px、ボタン ' + button.width.toFixed(1) + 'px）');
+      }
       more.click();
       assert(lines(w).length === 4, '全件が出ません');
     });

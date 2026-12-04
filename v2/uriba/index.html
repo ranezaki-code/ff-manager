@@ -52,7 +52,6 @@ button:disabled,select:disabled,input:disabled,.zone-tasks button:disabled{backg
 button[data-tr]::after{content:attr(data-tr);display:block;color:#7586a0;font-size:13px;font-weight:normal;line-height:1.2}
 .zone-tasks .late button[data-tr]:not(:disabled){color:var(--blue);background:#fff}
 button[data-tr]:disabled::after{color:#4c5c70}
-.owner-card span[data-unassigned]{white-space:nowrap}
 .map-cell{fill:#fff;stroke:#aab7c4;stroke-width:1}
 .zone{fill:#d4e6f7}
 .zone.late{fill:#f8dce0}
@@ -106,25 +105,52 @@ h2{font-size:15px;color:var(--blue);margin:14px 0 6px}
 .red{color:var(--red)}
 .metrics,.owners{display:grid;gap:8px}
 .metrics{grid-template-columns:repeat(3,1fr);margin-top:12px}
-.owners{grid-template-columns:repeat(4,1fr)}
+.owners{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:960px){
+  .owners{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
 .metric,.owner-card{background:var(--pale);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .metric small{display:block;color:#48647f;font-size:13px}
 .metric b{font-size:31px;color:var(--blue)}
 .metric b.red{color:var(--red)}
-.owner-card{display:grid;grid-template-columns:minmax(4em,1fr) auto;gap:3px;font-size:14px}
-.owner-card small{grid-column:1 / -1;font-size:12px;color:#48647f}
+.owner-card{display:flex;flex-wrap:wrap;align-items:baseline;align-content:start;
+  gap:0 3px;padding:3px 4px;font-size:13px;line-height:1.2}
+@media(min-width:960px){
+  .owners{column-gap:4px}
+  .owner-card{padding-inline:2px}
+}
+@media(min-width:960px) and (max-width:1100px){
+  .owner-card.wide-name{grid-column:span 2}
+}
+@media(min-width:1101px){
+  .owners{container-type:inline-size}
+  @container(width < 452px){
+    .owner-card.wide-name{grid-column:span 2}
+    #detail[data-view=overview] .owner-card.wide-name{padding-block:0}
+  }
+}
+.owner-card span{min-width:0;max-width:100%;word-break:keep-all;overflow-wrap:anywhere}
+.owner-card b{margin-inline-start:auto;white-space:nowrap}
 .overdue{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
 .overdue button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:0 4px;width:100%;padding:4px 8px;text-align:left}
 .overdue button span{grid-column:1;font-size:13px}
 .overdue button em{font-style:normal;white-space:nowrap}
 .overdue button i{grid-column:2;grid-row:1 / 3;align-self:center}
 .weekly .row:first-child{border-top:1px solid var(--line)}
+@media(max-width:640px), (min-width:1101px) and (max-height:660px){
+  #detail[data-view=overview] .metrics{margin-top:4px}
+  #detail[data-view=overview] .metric{padding-block:3px}
+  #detail[data-view=overview] h2{margin-block:3px 2px}
+}
+@media(min-width:1101px) and (max-height:660px){
+  #detail[data-view=overview] .owners{row-gap:4px}
+  #detail[data-view=overview] .owner-card:not(.wide-name){padding-block:1px}
+}
 .store-summary{margin-top:12px;padding:10px 12px;background:var(--pale);border:1px solid var(--line);border-radius:8px}
 .store-summary .heading h2{margin:0}
 .store-summary .weekly{margin-top:6px}
-.store-summary .owners{grid-template-columns:repeat(4,1fr);margin-top:8px}
-.store-summary .owner-card{padding:3px 4px}
-@media(max-width:760px){main{gap:6px;padding-inline:6px}.panel,.map{padding:8px}header{padding-inline:6px}nav span,.current{padding-inline:7px}.owners{grid-template-columns:repeat(2,1fr)}}
+.store-summary .owners{margin-top:8px}
+@media(max-width:760px){main{gap:6px;padding-inline:6px}.panel,.map{padding:8px}header{padding-inline:6px}nav span,.current{padding-inline:7px}}
 body.embedded nav{display:none}
 body.embedded header{justify-content:flex-end}
 @media(min-width:761px) and (max-height:800px){
@@ -151,8 +177,9 @@ body.cleaning .notice-lines{line-height:1.2;overflow-wrap:anywhere}
 body:is(.cleaning,.shelf-work){--clean-live-height:64px}
 .clean-live{height:var(--clean-live-height);margin:0;padding:3px 8px;font-size:14px;overflow:auto;overflow-wrap:anywhere}
 body.shelf-work .clean-live{font-size:16px}
-.clean-live #notice-tr{margin-top:2px;font-size:12px;line-height:1.15}
+.clean-live #notice-tr,.clean-live .notice-size small{margin-top:2px;font-size:12px;line-height:1.15}
 #notice{margin:0}
+.notice-size{display:none}
 .note.failure{border-inline-start:3px solid var(--red);color:var(--red)}
 #task-notices .notice-actions{display:flex;flex-wrap:wrap;gap:4px}
 .panel:has(#task-notices:not([hidden])){overflow:auto}
@@ -176,13 +203,33 @@ body.shelf-work #task-notices .clean-failure{flex:0 1 32%}
 body:is(.cleaning:not(.cleaning-settings),.shelf-work) #record-age{display:block;height:1.5em;line-height:1.5;overflow:hidden}
 body.shelf-work .panel{overflow:hidden}
 @media(min-width:641px){
-  body.shelf-work:not(.cleaning){--clean-live-height:36px;--clean-notices-height:52px}
+  body.shelf-work:not(.cleaning){--clean-notices-height:52px}
+  body.shelf-work .clean-live{height:auto;padding-block:2px;border-inline-start-width:3px}
+  body.shelf-work .clean-live .notice-lines{position:relative}
+  body.shelf-work .notice-text{position:absolute;inset:0}
+  body.shelf-work .notice-size{display:grid;visibility:hidden}
+  body.shelf-work .notice-size>div{grid-area:1 / 1}
+  body.shelf-work .notice-size small{display:block}
   body.shelf-work > #task-notices:not([hidden]){margin-bottom:2px;padding-block:0}
 }
+@media(min-width:641px) and (max-height:450px), (min-width:960px) and (max-width:1100px){
+  body.shelf-work .map:has(>.clean-live){grid-template-rows:auto minmax(0,1fr) auto auto}
+  body.shelf-work .map>.clean-live{margin-inline:8px}
+}
+body.shelf-work #task-notices .notice-more-label{white-space:nowrap}
 @media(max-width:640px){
   body.shelf-work:not(.cleaning){--clean-notices-height:118px}
+  body.shelf-work #task-notices .notice-actions:has(.notice-more-label){
+    grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)
+  }
+  body.shelf-work #task-notices:not(:has(.clean-failure + ul)) .notice-actions:has(.notice-more-label){
+    width:34%;max-width:34%
+  }
   body.shelf-work > #task-notices:has(.clean-failure + ul):not([hidden]){
     display:grid;grid-template-columns:minmax(0,1fr) 30%;grid-template-rows:minmax(0,1fr) auto;gap:4px 8px;align-items:stretch
+  }
+  body.shelf-work > #task-notices:has(.clean-failure + ul):has(.notice-more-label){
+    grid-template-columns:minmax(0,1fr) 34%
   }
   body.shelf-work > #task-notices:has(.clean-failure + ul) ul{grid-column:1;grid-row:1 / 3;align-self:center}
   body.shelf-work > #task-notices .clean-failure:has(+ ul){grid-column:2;grid-row:1;min-height:0;overflow:auto}
@@ -198,7 +245,7 @@ body.shelf-work .row[data-task] button{grid-column:2;grid-row:1 / 3;align-self:c
 body.shelf-work .row[data-task] .reason .tr{display:block}
 body.shelf-work .row[data-task] button.undo{font-size:14px;line-height:1.1;word-break:keep-all;overflow-wrap:normal}
 body.shelf-work .row[data-task] button.undo::after{font-size:11px;word-break:normal;overflow-wrap:anywhere}
-@media(min-width:960px){
+@media(min-width:960px), (min-width:641px) and (max-height:450px){
   body.shelf-work .panel:has(.zone-tasks){padding-block:6px}
   body.shelf-work #detail>.owner{margin-block:2px 3px}
   body.shelf-work .row[data-task]{height:54px;min-height:54px;padding-block:1px;grid-template-columns:minmax(0,1fr) 144px}
@@ -237,7 +284,6 @@ body.shelf-work .row[data-task] button.undo::after{font-size:11px;word-break:nor
   .note{position:sticky;top:0;z-index:1}
   .overdue{grid-template-columns:minmax(0,1fr)}
   .weekly .row{flex-wrap:wrap;gap:4px}
-  .owners,.store-summary .owners{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(min-width:601px) and (max-width:640px){
   .drawing{min-height:515px}
@@ -398,7 +444,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     </div>
   </figure>
   <section class="panel" aria-label="作業と管理状況">
-    <div class="note" role="status"><div class="notice-lines"><p id="notice"></p><small id="notice-tr"></small></div></div>
+    <div class="note" role="status"><div class="notice-lines"><div class="notice-text"><p id="notice"></p><small id="notice-tr"></small></div></div></div>
     <div id="task-notices" class="note" role="status" hidden></div>
     <div id="detail">読みこみ中</div>
   </section>
@@ -518,6 +564,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   }
   let actorUntil = Uriba.actorExpiry(choice);
   let cleaning = !shelfEnabled && cleanEnabled;
+  let cleaningFromWs = false;
   let cleaningSettings = false;
   let cleanChoice;
   let drawnCleanDay;
@@ -930,7 +977,12 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     }
   }
   function checkVisibility() {
-    if (document.hidden || (host?.uribaVisible && !host.uribaVisible(sid))) cancelTaskChecks();
+    const leftUriba = host?.uribaVisible && !host.uribaVisible(sid);
+    if (leftUriba) {
+      cleaningFromWs = false;
+      $('clean-return').hidden = true;
+    }
+    if (document.hidden || leftUriba) cancelTaskChecks();
   }
   document.addEventListener('visibilitychange', checkVisibility);
   if (host) parent.addEventListener('uriba-visibilitychange', checkVisibility);
@@ -1087,6 +1139,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       const card = make('div', '', 'owner-card');
       const name = make('span', by || '担当なし');
       if (!by) name.dataset.unassigned = '';
+      if (name.textContent.length > 7) card.classList.add('wide-name');
       card.append(name, make('b', String(count), count ? 'red' : ''));
       owners.append(card);
     }
@@ -1330,12 +1383,13 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     }
     const actions = make('div', '', 'notice-actions');
     if (hidden) {
-      const more = button('ほか ' + hidden + 'つ', () => {
+      const more = button('', () => {
         expandedAttempts = true;
         paintAttempts();
         taskNotices.querySelector('button')?.focus({preventScroll:cleaning || inShelfWork()});
       });
-      more.append(make('small', hidden + ' more／अरू ' + hidden + ' वटा'));
+      more.append(make('span', 'ほか ' + hidden + 'つ', 'notice-more-label'),
+        make('small', hidden + ' more／अरू ' + hidden + ' वटा'));
       actions.append(more);
     }
     const close = button('閉じる', () => {
@@ -1403,6 +1457,20 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     '名簿が読めません。作業を記録できません。': ['Could not load the staff list or record the work', 'कर्मचारी सूची लोड भएन। काम रेकर्ड गर्न सकिएन'],
     '日数は 1〜60 の整数を 入れてください。': ['Enter a whole number from 1 to 60', '१ देखि ६० सम्मको पूर्ण सङ्ख्या लेख्नुहोस्']
   };
+  const shelfNoticeWords = {
+    ...noticeWords,
+    [Uriba.syncNotice]: ['Sync failed. Reconnect, retry', 'सिङ्क भएन। जोडेर फेरि थिच्नुहोस्'],
+    '名簿が読めません。作業を記録できません。': ['Roster unreadable. Cannot log work', 'कर्मचारी सूची खुलेन। काम दर्ता भएन']
+  };
+  // 棚では、今の知らせにかかわらず、同じ幅で一番高い知らせの分を空けておく。
+  const noticeSize = make('div', '', 'notice-size');
+  noticeSize.setAttribute('aria-hidden', 'true');
+  for (const [text, translated] of Object.entries(shelfNoticeWords)) {
+    const sample = make('div');
+    sample.append(make('div', text), make('small', translated.join('／')));
+    noticeSize.append(sample);
+  }
+  liveNotice.querySelector('.notice-lines').append(noticeSize);
   const inShelfWork = () => !editing && !cleaning && !cleaningSettings;
   function failedCleaningQueue() {
     return (session.denied() || store.status().error.startsWith('保存できません')) &&
@@ -1431,7 +1499,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       ? '前の記録は 確かめていません' : '確かめています';
     else notice.textContent = '';
     const noticeKey = mapView.error ? '地図を 読めません' : notice.textContent;
-    $('notice-tr').textContent = noticeWords[noticeKey]?.join('／') || '';
+    $('notice-tr').textContent = (inShelfWork() ? shelfNoticeWords : noticeWords)[noticeKey]?.join('／') || '';
     notice.closest('.note').classList.toggle('failure', /できません|読めません|止まっています|読みこめません/.test(noticeKey));
     paintAttempts();
   }
@@ -1458,17 +1526,20 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   const cleanMain = cleanBoard.closest('main');
   cleanResize.observe(cleanMain);
   const cleanMobile = matchMedia('(max-width:640px)');
+  const shelfNoticeInMap = matchMedia('(min-width:641px) and (max-height:450px), (min-width:960px) and (max-width:1100px)');
   function placeLiveNotice() {
     const main = detail.closest('main');
     const reserved = cleaning || inShelfWork();
     liveNotice.classList.toggle('clean-live', reserved);
-    const target = reserved && cleanMobile.matches ? document.body : cleaning ? main : detail.parentElement;
+    const target = reserved && cleanMobile.matches ? document.body : cleaning ? main :
+      inShelfWork() && shelfNoticeInMap.matches ? main.querySelector('.map') : detail.parentElement;
     if (liveNotice.parentElement === target) return;
     if (target === document.body) main.before(liveNotice);
-    else if (target === main) main.append(liveNotice);
+    else if (target !== detail.parentElement) target.append(liveNotice);
     else target.prepend(liveNotice);
   }
   cleanMobile.addEventListener('change', placeLiveNotice);
+  shelfNoticeInMap.addEventListener('change', placeLiveNotice);
   function layoutCleanPins() {
     const mapViewport = cleanMobile.matches ? cleanMain : cleanBoard.parentElement;
     cleanBoard.closest('.map').toggleAttribute('data-scroll',
@@ -2316,14 +2387,14 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   $('clean-tab').hidden = !Uriba.tabAvailable(cleanEnabled, storeName);
   function openCleaning(fromWs) {
     if (!cleanEnabled || $('clean-tab').hidden) return;
-    const showReturn = fromWs || (!shelfEnabled && !$('clean-return').hidden);
+    if (fromWs) cleaningFromWs = true;
     setMode(!fromWs && editing && session.access.active());
     cleaning = true;
     $('work').classList.remove('current');
     $('work').setAttribute('aria-pressed', 'false');
     $('clean-tab').classList.add('current');
     $('clean-tab').setAttribute('aria-pressed', 'true');
-    $('clean-return').hidden = !showReturn;
+    $('clean-return').hidden = !cleaningFromWs;
     if (fromWs) {
       cleanChoice = { name: wsActor, day: Uriba.cleanDay(), until: performance.now() + 30 * 60000 };
       wsActor = '';
@@ -2336,6 +2407,8 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   }
   $('clean-tab').onclick = () => openCleaning(false);
   $('clean-return').onclick = () => {
+    cleaningFromWs = false;
+    $('clean-return').hidden = true;
     cleanChoice = null;
     host?.returnFromCleaning?.();
   };
