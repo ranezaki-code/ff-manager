@@ -3096,6 +3096,8 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 .nxa .nxa-it .sb{display:block;font-size:var(--f13);font-weight:700;line-height:1.25;margin-top:2px}
 .nxa .nxa-it .tm{flex:none;font-size:var(--f16);font-weight:800;white-space:nowrap}
 .nxa .nxa-clean{min-height:52px;width:100%;flex:none;text-align:left;padding:8px 12px}
+.nxa div.nxa-clean{cursor:default;flex-wrap:wrap}
+.nxa div.nxa-clean .clean-tr{white-space:normal}
 .nxa .nxa-clean .clean-tr,#complete-modal .clean-tr{display:block;font-size:13px;color:#7586a0;font-weight:400;white-space:nowrap}
 .nxa .nxa-it.late{background:var(--late);border-color:var(--late);color:#fff}
 .nxa .nxa-it.late .nxa-st{box-shadow:0 0 0 2px #fff}
@@ -15913,9 +15915,13 @@ function refreshCleaningCount(force=false){
   });
 }
 function amCleaningRow(count){
-  if(!count?.total)return '';
+  if(!count)return '';
+  if(!count.total)return `<div class="nxb nxa-it nxa-clean"><span class="tx"><b>今日の清掃 0件</b><small class="clean-tr">Cleaning today／आजको सरसफाइ</small></span>${isAdmin?'<button type="button" class="nx-sub" onclick="amOpenCleaningSettings()">清掃の設定</button>':''}</div>`;
   const done=count.done===count.total;
   return `<button type="button" class="nxb nxa-clean ${done?'nxa-done-row':'nxa-it'}" onclick="amOpenCleaning()"><span class="tx"><b>${done?'✓ ':''}今日の清掃</b><small class="clean-tr">Cleaning today／आजको सरसफाइ</small></span><span class="tm">${count.done}/${count.total}${done?' 済み':''}</span></button>`;
+}
+function amOpenCleaningSettings(){
+  if(isAdmin)amCleaningHost()?.openCleaningSettings?.();
 }
 function amOpenCleaning(){
   const app=amCleaningHost();

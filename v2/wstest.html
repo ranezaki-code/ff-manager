@@ -50,10 +50,21 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
     const addT=(d,t,key)=>d.ev(`(()=>{ const k=${J(key||K)}; if(!state.tasks[k])state.tasks[k]=[]; state.tasks[k].push(${J(t)}); saveState(); render(); })()`);
     const ids=(d,key)=>d.ev(`(state.tasks[${J(key||K)}]||[]).map(t=>t.id).sort().join(',')`);
     for(const d of [A,B]) d.ev('window.__ft0=amFireTop; amFireTop=function(){ return null; }');   // 5.8：🔥 の案内（カードの名前のボタンが灰色になる）は 試験71 で試す。名前のボタンを押す ほかの試験（35・58・64 など）は、案内を止めた形（5.7 と同じ）で流す
-    check('清掃1','清掃行は大町の集計がある日だけ・営業日3時境目',
+    check('清掃1','集計が0件の日も清掃行を表示し、管理者だけ設定を開ける・営業日3時境目',
       A.ev(`(()=>{const t=new Date(2026,11,3,3).getTime();
+        const admin=isAdmin, zero={total:0,done:0};
+        const buttons=()=>{const box=document.createElement('div');box.innerHTML=amCleaningRow(zero);return [...box.querySelectorAll('button')];};
+        let employee, manager;
+        try{
+          isAdmin=false;
+          employee=amCleaningRow(zero).includes('今日の清掃 0件') && buttons().length===0;
+          isAdmin=true;
+          const controls=buttons();
+          manager=controls.length===1 && controls[0].textContent==='清掃の設定' &&
+            controls[0].getAttribute('onclick')==='amOpenCleaningSettings()';
+        }finally{isAdmin=admin;}
         return typeof amCleaningRow==='function' && amLogDay(t-1)==='2026-12-02' && amLogDay(t)==='2026-12-03' &&
-          !amCleaningRow(null) && !amCleaningRow({total:0,done:0}) &&
+          !amCleaningRow(null) && employee && manager &&
           amCleaningRow({total:2,done:1}).includes('1/2') &&
           amCleaningRow({total:2,done:2}).includes('nxa-done');})()`));
     await sync();
@@ -3396,7 +3407,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         const txt=sh.replace(/\r\n/g,'\n'), m=txt.match(/<style>\n([\s\S]*?)\n<\/style>\n<script src="https:\/\/www\.gstatic/); const css=m?m[1]:'', at=css.indexOf('/* 5.11：ワークスケジュールを開いている時だけ');
         const L5271='@media (max-width:420px){ nav.tabs{gap:0;padding:0 2px} .tab{padding:11px 5px;font-size:12px;gap:3px;letter-spacing:-.02em} .tab .emoji{font-size:14px} }   /* 5.27.1：390 幅でも 4つの タブ（👤 名前 まで）が 横に 入る */', has5271=css.indexOf('\n'+L5271+'\n')>=0;   // 5.27.1：420px 以下の タブを 詰める 1行だけは 足した（テス △3）。それを 抜いて 5.10 と 1字も 同じかを 見る
         const base=(at>0?css.slice(0,at-1):css).replace('\n'+L5271,''), blk=at>0?css.slice(at):'', sels=blk.split('\n').filter(l=>/\{/.test(l)&&!/^\s*@media|^\s*\/\*/.test(l)).map(l=>l.trim()), allWs=sels.length>0&&sels.every(l=>/^body\.ws-compact/.test(l));
-        const tog=/function showSystem\(sys\)\{\n  activeSys=sys;\n  document\.body\.classList\.toggle\('ws-compact',true\);/.test(txt), cnt=(txt.match(/ws-compact/g)||[]).length;   // 5.29（店長 10/26）：どのタブでも 同じ 1行（前は sys==='ws' の 時だけ）
+        const tog=/function showSystem\(sys(?:, fromCleaning=false)?\)\{\n  activeSys=sys;\n  document\.body\.classList\.toggle\('ws-compact',true\);/.test(txt), cnt=(txt.match(/ws-compact/g)||[]).length;   // 5.29（店長 10/26）：どのタブでも 同じ 1行（前は sys==='ws' の 時だけ）
         oks=at>0&&has5271&&dj(base)===227124069&&allWs&&tog&&!/classList\.add\('ws-compact'\)/.test(txt);
         d96c=`たたむ部分を除いた <style> の並び ${dj(base)}（5.10 は 227124069）・たたむ規則 ${sels.length}本（ぜんぶ body.ws-compact から）・showSystem の切りかえ ${tog}・ws-compact の字 ${cnt}か所`;
       }

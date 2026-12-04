@@ -96,8 +96,9 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     for (const script of dom.querySelectorAll('script[src^="https:"], script[src^="../autoupdate.js"]')) script.remove();
     if (missing) dom.querySelector('#uriba-loader').content.querySelector('script').src = 'uribaspec-missing.js';
     const boot = [...dom.scripts].find(script => script.textContent.includes('function uribaAvailable'));
-    boot.textContent = boot.textContent.replace('  boot();', '').replace(
-      'const URIBA_ENABLED=false;', 'const URIBA_ENABLED=' + enabled + ';');
+    boot.textContent = boot.textContent.replace('  boot();', '')
+      .replace('const URIBA_CLEAN_ENABLED=false;', 'const URIBA_CLEAN_ENABLED=' + (options.clean ?? enabled) + ';')
+      .replace('const URIBA_SHELF_ENABLED=false;', 'const URIBA_SHELF_ENABLED=' + (options.shelf ?? enabled) + ';');
     const base = dom.createElement('base');
     base.href = location.href;
     dom.head.prepend(base);
@@ -107,7 +108,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     try {
       await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
       const entry = frame.contentWindow;
-      const cloud = new entry.V2.MemoryCloud();
+      const cloud = options.cloud || new entry.V2.MemoryCloud();
       const kv = new entry.V2.MemKV();
       const create = (device, cache) => new entry.V2.Store({ backend: cloud.device(), space: 'TEST',
         device, kv: cache, snapshot: false });
@@ -138,6 +139,183 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       frame.remove();
     }
   }
+
+  async function withShelfLayout(width, height, run) {
+    const shelf = document.createElement('iframe');
+    shelf.style.cssText = 'width:' + width + 'px;height:' + (height - 41) + 'px;border:0';
+    shelf.src = 'uriba/index.html?embedded=1&mem=1&today=' + date;
+    document.body.append(shelf);
+    try {
+      const win = shelf.contentWindow;
+      await until(() => win.uribaMock?.mapView().ready);
+      const doc = shelf.contentDocument;
+      doc.body.classList.add('embedded');
+      selectActor(doc, A);
+      const picker = doc.getElementById('zone-picker');
+      picker.value = 'sake';
+      picker.dispatchEvent(new win.Event('change'));
+      await run(doc, win);
+    } finally {
+      shelf.remove();
+    }
+  }
+
+  await test('棚の作業が最初から見える数 8・8・6', async () => {
+    const counts = [];
+    for (const [width, height] of [[1180, 820], [1024, 768], [1180, 660]]) {
+      await withShelfLayout(width, height, doc => {
+        const limit = doc.getElementById('detail').getBoundingClientRect();
+        const buttons = [...doc.querySelectorAll('#detail [data-task] button')];
+        counts.push(buttons.filter(button => {
+          const box = button.getBoundingClientRect();
+          return box.top >= limit.top && box.bottom <= limit.bottom && box.width > 0 &&
+            doc.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('button') === button;
+        }).length);
+      });
+    }
+    assert(same(counts, [8, 8, 6]), '最初から見える作業 ' + counts.join('・'));
+  });
+
+  await test('棚の期限こえのボタンは指やマウスが残っても読める', () =>
+    withShelfLayout(1180, 820, (doc, win) => {
+      const button = doc.querySelector('.zone-tasks .late button[data-tr]:not(:disabled)');
+      assert(button, '期限こえのボタンがありません');
+      // 合成イベントでは変わらない疑似クラスを、同じ詳細度の属性に置き換えて確かめる。
+      for (const rule of doc.querySelector('style').sheet.cssRules) {
+        if (rule.selectorText?.includes('.zone-tasks')) {
+          rule.selectorText = rule.selectorText.replaceAll(':hover', '[data-test-hover]').replaceAll(':active', '[data-test-active]');
+        }
+      }
+      button.dataset.testHover = '';
+      for (const pressed of [true, false]) {
+        button.toggleAttribute('data-test-active', pressed);
+        const style = win.getComputedStyle(button);
+        const translated = win.getComputedStyle(button, '::after');
+        assert(style.backgroundColor === 'rgb(16, 79, 135)' &&
+          style.color === 'rgb(255, 255, 255)' && translated.color === style.color,
+          '押す時・押した後の色 ' + [style.backgroundColor, style.color, translated.color].join(' ／ '));
+      }
+    }));
+
+  await test('Clean3 A 1180×745 の地図の丸', () => withCleaning(async (mock, doc, win) => {
+    const pins = [...doc.querySelectorAll('.clean-pin')];
+    const errors = [];
+    for (const width of [1180,1024]) {
+      win.frameElement.style.width = width + 'px';
+      for (let height = 650; height <= 760; height++) {
+        win.frameElement.style.height = height + 'px';
+        await new Promise(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+        const hidden = pins.filter(pin => win.getComputedStyle(pin).visibility !== 'visible');
+        if (hidden.length) errors.push(width + '×' + height + ' ' + hidden.map(pin => pin.textContent.trim()).join('、'));
+      }
+    }
+    assert(pins.length === 9 && !errors.length, '見えない丸 ' + errors.slice(0,8).join(' ／ '));
+  }, {width:1180, height:745, count:9}));
+  await test('Clean3 B 下へ送っても知らせが見える', () => withCleaning(async (mock, doc) => {
+    await settle(mock.store);
+    const panel = doc.querySelector('.panel');
+    panel.scrollTop = panel.scrollHeight;
+    assert(panel.scrollTop > 0, '行を下へ送れません');
+    const rows = [...doc.querySelectorAll('.clean-item button')];
+    const positions = rows.map(row => row.getBoundingClientRect().top);
+    mock.store.be.setOnline(false);
+    try {
+      mock.render();
+      const notice = doc.querySelector('#notice');
+      const box = notice.getBoundingClientRect();
+      assert(notice.textContent && doc.elementFromPoint(box.x + 5, box.y + box.height / 2)?.closest('.note') === notice.closest('.note'),
+        '知らせが画面の外です');
+      assert(same(positions, rows.map(row => row.getBoundingClientRect().top)), '行が動きました');
+    } finally {
+      mock.store.be.setOnline(true);
+    }
+  }, {width:1180, height:745, count:17}));
+  await test('Clean3 C 390幅で失敗一覧が60%以上', () => withCleaning(async (mock, doc) => {
+    await settle(mock.store);
+    const write = mock.session.writeCleaning;
+    mock.session.writeCleaning = () => 0;
+    try {
+      [...doc.querySelectorAll('.clean-item button')].slice(0,4).forEach(button => button.click());
+    } finally {
+      mock.session.writeCleaning = write;
+    }
+    const footer = doc.querySelector('#task-notices');
+    footer.querySelector('.notice-actions button').click();
+    const ratio = footer.querySelector('ul').getBoundingClientRect().width / footer.getBoundingClientRect().width;
+    assert(footer.querySelectorAll('li').length === 4 && ratio >= .6, '失敗一覧の幅 ' + Math.round(ratio * 100) + '%');
+  }, {width:390, height:844, count:9}));
+  await test('Clean3 G 清掃と売場管理を別々に開く', async () => {
+    const cloud = new V2.MemoryCloud();
+    const place = Uriba.cleanPlaces({})[0];
+    const day = Uriba.cleanDay();
+    const recordKey = Uriba.cleanRecordKey(day, place.id);
+    const fixture = {presses:{clean:{test:{by:A,d:day,at:Date.now()}}}};
+    for (const [clean, shelf] of [[true,true], [false,false], [true,false], [false,true]]) {
+      await withEntry(clean || shelf, false, async (entry, store) => {
+        const app = entry.V2APP;
+        const tab = entry.document.querySelector('[data-sys=uriba]');
+        const recordId = store.id('r', 'uriba~test-om', recordKey);
+        assert(tab.hidden === !shelf, '売場の入口 ' + [clean,shelf]);
+        if (!shelf) {
+          entry.showSystem('uriba');
+          assert(!entry.eval('frames.uriba'), 'アドレスから売場の画面に入れました');
+        }
+        entry.eval("activeSys='ws'");
+        assert(app.cleaningAvailable() === clean, 'WS の清掃の入口 ' + [clean,shelf]);
+        if (!clean && !shelf) {
+          assert(same(JSON.parse(cloud.docs[recordId].d), fixture) && !store.colls['uriba~test-om'],
+            '両方を閉じると記録が消えたか、保存先を開きました');
+          return;
+        }
+        const coll = await app.open('uriba');
+        if (clean && shelf) {
+          coll.setRecs({
+            ['p:' + place.id]:JSON.stringify({...place, weekday:Uriba.weekday(day)}),
+            [recordKey]:JSON.stringify(fixture)
+          });
+          await settle(store);
+        }
+        if (clean) app.openCleaning(A);
+        else entry.showSystem('uriba');
+        await until(() => entry.eval('frames.uriba')?.contentDocument?.querySelector('#clean-tab'));
+        const embedded = entry.eval('frames.uriba');
+        const doc = embedded.contentDocument;
+        await until(() => doc.querySelector('#clean-tab').onclick);
+        await until(() => !!coll.getState().cleaning?.[recordKey]);
+        assert(same(coll.getState().cleaning[recordKey], fixture), '開き直した時に前の清掃の記録がありません');
+        assert(doc.querySelector('#work').hidden === !shelf && doc.querySelector('#clean-tab').hidden === !clean,
+          '売場画面の切り替え ' + [clean,shelf]);
+        if (!shelf) {
+          await until(() => doc.getElementById('clean-place-' + place.id)?.dataset.done === 'true');
+          doc.querySelector('#work').click();
+          assert(doc.body.classList.contains('cleaning'), '清掃から棚の作業に入れました');
+          const win = embedded.contentWindow;
+          const enc = new TextEncoder();
+          const key = await crypto.subtle.importKey('raw', enc.encode('test-only'), 'PBKDF2', false, ['deriveBits']);
+          const bits = await crypto.subtle.deriveBits({
+            name:'PBKDF2', salt:enc.encode('ff-manager::admin-lock::v1'), iterations:200000, hash:'SHA-256'
+          }, key, 256);
+          const hash = Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2,'0')).join('');
+          win.fetch = async () => new Response("const ADMIN_PW_HASH='" + hash + "';");
+          doc.querySelector('#settings').click();
+          doc.querySelector('#phrase').value = 'test-only';
+          doc.querySelector('#unlock form').requestSubmit();
+          await until(() => doc.querySelector('.clean-settings'));
+          assert(![...doc.querySelectorAll('.clean-settings button')].some(button => button.textContent === '棚の 設定'),
+            '棚の設定の入口があります');
+          doc.querySelector('#work').click();
+          assert(doc.querySelector('.clean-settings'), '清掃の設定から棚の作業に入れました');
+          [...doc.querySelectorAll('.clean-settings button')].find(button => button.textContent === '清掃に 戻る').click();
+          assert(!doc.querySelector('#clean-return').hidden && !doc.querySelector('.clean-settings'), '清掃からWSに戻れません');
+        }
+        if (!clean) {
+          doc.querySelector('#clean-tab').click();
+          assert(!doc.body.classList.contains('cleaning') && !embedded.contentWindow.openCleaningFromWs,
+            '棚から清掃に入れました');
+        }
+      }, {clean, shelf, cloud, empty:true});
+    }
+  });
 
   await test('清掃の営業日・初期9か所・曜日未定', () => {
     const before = new Date(2026, 11, 3, 2, 59, 59).getTime();
@@ -170,8 +348,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     }));
     return [mem.stores, sessions];
   }
-  async function withCleaning(run) {
+  async function withCleaning(run, { width = 1180, height = 820, count = 3 } = {}) {
     const clean = document.createElement('iframe');
+    clean.style.width = width + 'px';
+    clean.style.height = height + 'px';
     clean.src = frame.src;
     document.body.append(clean);
     try {
@@ -179,7 +359,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       await until(() => win.uribaMock?.mapView().ready);
       const mock = win.uribaMock, doc = clean.contentDocument;
       const weekday = Uriba.weekday(Uriba.cleanDay());
-      const places = Uriba.cleanPlaces({}).slice(0, 3).map(place => ({ ...place, weekday }));
+      const initial = Uriba.cleanPlaces({});
+      const places = Array.from({length:count}, (_, i) => ({
+        ...(initial[i] || { ...initial[0], id:'test-' + i, number:i + 1, name:'試験 ' + (i + 1) }), weekday
+      }));
       mock.session.coll.setRecs(Object.fromEntries(places.map(place => ['p:' + place.id, JSON.stringify(place)])));
       doc.getElementById('clean-tab').click();
       selectActor(doc, A);
@@ -371,6 +554,289 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       await settle(mock.store);
     }
   }));
+  for (const [width, height] of [[1180, 820], [390, 844]]) {
+    await test('頼み6 清掃の保存が戻った後も同じ場所を押す ' + width, async () => {
+      const errors = [];
+      for (const offset of [4, 24, 44]) for (const delay of [50, 300, 900]) {
+        await withCleaning(async (mock, doc) => {
+          await settle(mock.store);
+          const first = doc.getElementById('clean-place-initial-ice2');
+          const target = doc.getElementById('clean-place-initial-reion');
+          const list = doc.getElementById('task-notices');
+          const positions = () => [...doc.querySelectorAll('.clean-item')].map(row => {
+            const rect = row.getBoundingClientRect();
+            return [rect.top, rect.height];
+          });
+          target.scrollIntoView({block:'nearest'});
+          const before = positions();
+          const backend = mock.store.be;
+          const txn = backend.txn;
+          backend.txn = () => Promise.reject(Object.assign(Error('denied'), {code:'permission-denied'}));
+          try {
+            first.click();
+            await mock.store.flush();
+            await until(() => !list.hidden && list.querySelector('li'));
+          } finally {
+            backend.txn = txn;
+          }
+          const failed = positions();
+          const rect = target.getBoundingClientRect();
+          const x = rect.left + 20, y = rect.top + offset;
+          const recovered = mock.store.flush();
+          await wait(delay);
+          const hit = doc.elementFromPoint(x, y)?.closest('.clean-item button');
+          hit?.click();
+          await recovered;
+          await settle(mock.store);
+          await until(() => list.hidden);
+          const done = [...doc.querySelectorAll('.clean-item button[data-done="true"]')];
+          if (!same(before, failed) || !same(failed, positions()) || hit !== target ||
+              done.length !== 2 || !done.includes(first) || !done.includes(target)) {
+            errors.push(offset + 'px/' + delay + 'ms');
+          }
+        }, { width, height, count:9 });
+      }
+      assert(!errors.length, '行の位置または済みが違います ' + errors.join('、'));
+    });
+  }
+  for (const [width, height] of [[390, 844], [768, 1024], [820, 1180], [1180, 820]]) {
+    await test('1204-1 失敗の前後で同じ座標を押す ' + width, async () => {
+      const errors = [];
+      for (const y of width === 390 ? [500, 600] : [99999]) {
+        for (const delay of [50, 300, 900]) {
+          await withCleaning(async (mock, doc) => {
+            await settle(mock.store);
+            const list = doc.getElementById('task-notices');
+            const buttons = [...doc.querySelectorAll('.clean-item button')];
+            const position = b => b.getBoundingClientRect().top;
+            const point = b => {
+              const r = b.getBoundingClientRect();
+              return [r.left + 20, r.top + 24];
+            };
+            const hit = p => doc.elementFromPoint(...p)?.closest('.clean-item button');
+            const main = doc.querySelector('main');
+            const scroll = width === 390
+              ? (main.scrollHeight > main.clientHeight ? main : doc.scrollingElement)
+              : doc.querySelector('.panel');
+            scroll.scrollTop = y;
+            const visible = buttons.filter(b => hit(point(b)) === b);
+            assert(visible.length >= 2, '押せる行が足りません');
+            const [first, target] = visible.slice(-2);
+            const before = buttons.map(position);
+            const txn = mock.store.be.txn;
+            mock.store.be.txn = () => Promise.reject(Object.assign(Error('denied'), {code:'permission-denied'}));
+            try {
+              first.click();
+              await mock.store.flush();
+              await until(() => !list.hidden);
+            } finally {
+              mock.store.be.txn = txn;
+            }
+            const appeared = same(before, buttons.map(position)) && hit(point(target)) === target;
+            scroll.scrollTop = y;
+            const retryPosition = buttons.map(position);
+            const at = point(target);
+            const flush = mock.store.flush();
+            await wait(delay);
+            const actual = hit(at);
+            const recovered = same(retryPosition, buttons.map(position));
+            actual?.click();
+            await flush;
+            await settle(mock.store);
+            await until(() => list.hidden);
+            if (!appeared || !recovered || actual !== target ||
+                !same(buttons.filter(b => b.dataset.done === 'true').map(b => b.id), [first.id, target.id])) {
+              errors.push(y + '/' + delay + 'ms');
+            }
+          }, {width, height, count:width === 390 ? 9 : 30});
+        }
+      }
+      assert(!errors.length, '行・座標・記録が違います ' + errors.join('、'));
+    });
+  }
+  await test('1204-2 切断の知らせが消えても地図と行が動かない', async () => {
+    const errors = [];
+    for (const delay of [50, 300, 900]) {
+      await withCleaning(async (mock, doc) => {
+        await settle(mock.store);
+        const control = doc.querySelector('.clean-item button');
+        const map = doc.getElementById('clean-board');
+        const positions = () => [control, map].map(e => e.getBoundingClientRect().top);
+        mock.store.be.setOnline(false);
+        mock.render();
+        assert(doc.getElementById('notice').textContent === 'つながっていません', '切断の知らせが出ません');
+        const before = positions();
+        const rect = control.getBoundingClientRect();
+        const point = [rect.left + 20, rect.top + 24];
+        mock.store.be.setOnline(true);
+        assert(!control.disabled && !doc.getElementById('notice').textContent, '復帰の通知で行が押せるようになりません');
+        await wait(delay);
+        const after = positions();
+        const hit = doc.elementFromPoint(...point)?.closest('.clean-item button');
+        hit?.click();
+        await settle(mock.store);
+        const done = [...doc.querySelectorAll('.clean-item button[data-done="true"]')];
+        if (!same(before, after) || hit !== control || !same(done.map(b => b.id), [control.id])) {
+          errors.push(delay + 'ms ' + before + ' → ' + after);
+        }
+      }, {width:390, height:844, count:9});
+    }
+    assert(!errors.length, '回復時に位置が変わりました ' + errors.join('、'));
+  });
+  async function failedCleaningUndo(run) {
+    await withCleaning(async (mock, doc, win) => {
+      await settle(mock.store);
+      const [row] = Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay());
+      const button = doc.getElementById('clean-place-' + row.place.id);
+      button.click();
+      await settle(mock.store);
+      await wait(710);
+      const write = mock.session.writeCleaning;
+      mock.session.writeCleaning = () => 0;
+      try { button.click(); } finally { mock.session.writeCleaning = write; }
+      assert(doc.querySelector('#task-notices li')?.textContent.includes('取り消していません'), '取り消しの失敗が出ません');
+      await run(mock, doc, win, row, button);
+    });
+  }
+  await test('1204-3 行の取り消し失敗を3言語で表示する', () => failedCleaningUndo((mock, doc) => {
+    const text = doc.querySelector('.clean-item[data-unsaved] .clean-item-unsaved')?.textContent || '';
+    assert(/取り消していません/.test(text) && /Not undone/.test(text) && /रद्द भएको छैन/.test(text), '行の文言が違います');
+  }));
+  for (const mode of ['retry', 'already', 'other']) {
+    await test('1204-4 取り消しだけをやり直す ' + mode, () => failedCleaningUndo(async (mock, doc, win, row, button) => {
+      await wait(710);
+      const read = () => mock.session.coll.getState().cleaning[row.key];
+      const record = read();
+      const [stamp] = Object.keys(record.presses.clean);
+      const pointer = { bubbles:true, pointerId:12, isPrimary:true };
+      button.dispatchEvent(new win.PointerEvent('pointerdown', pointer));
+      if (mode !== 'retry') {
+        record.undone = { [stamp]:true };
+        if (mode === 'other') record.presses.clean.remote = { d:Uriba.cleanDay(), by:B, at:Date.now(), device:'mock-B' };
+        mock.session.coll.setRecs({ [row.key]:JSON.stringify(record) });
+        await settle(mock.store);
+        mock.render();
+        if (mode === 'other') await wait(1100);
+      }
+      button.click();
+      button.dispatchEvent(new win.PointerEvent('pointerup', pointer));
+      await settle(mock.store);
+      assert(same(Object.keys(read().presses.clean), Object.keys(record.presses.clean)) &&
+        read().undone?.[stamp] && !read().undone?.remote, '済みを追加したか、取り消しの対象が違います');
+    }));
+  }
+  for (const [width, height] of [[390,844], [768,1024], [820,1180], [1180,820]]) {
+    await test('清掃2-1 棚に対応する地図の丸 ' + width, () => withCleaning(async (mock, doc) => {
+      await wait(100);
+      const nodes = [...doc.querySelectorAll('.clean-cell')];
+      const cells = mock.mapView().map.cells;
+      const shelves = nodes.filter(node => ['cell', 'door', 'pin'].includes(node.dataset.kind));
+      const places = Uriba.cleanPlaces(mock.session.coll.getState());
+      const pins = [...doc.querySelectorAll('.clean-pin')];
+      const labels = [...doc.querySelectorAll('#clean-board .map-label,#clean-board .map-callout')]
+        .map(node => node.getBoundingClientRect());
+      const overlaps = (a,b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const distances = pins.map(pin => {
+        const place = places.find(place => place.id === pin.dataset.place);
+        const own = nodes[cells.findIndex(cell => String(cell.id) === place.cell)];
+        const circle = pin.firstElementChild.getBoundingClientRect();
+        const x = circle.x + circle.width / 2, y = circle.y + circle.height / 2;
+        const distance = node => {
+          const r = node.getBoundingClientRect();
+          return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+        };
+        const r = own.getBoundingClientRect();
+        const others = shelves.filter(node => {
+          const s = node.getBoundingClientRect();
+          return node !== own && !(s.left <= r.left && s.right >= r.right && s.top <= r.top && s.bottom >= r.bottom);
+        });
+        return [place.number, distance(own), Math.min(...others.map(distance)),
+          doc.defaultView.getComputedStyle(pin).visibility === 'visible',
+          !labels.some(label => overlaps(circle, label)) &&
+            !others.some(node => overlaps(circle, node.getBoundingClientRect()))];
+      });
+      const correct = distances.filter(([,own, other, visible]) => visible && own < other).length;
+      assert(correct === 9, correct + '/9 ' + JSON.stringify(distances));
+      assert(distances.every(([, , , , clear]) => clear), '丸に棚の名前か別の枠が重なります');
+      const targets = pins.map(pin => pin.getBoundingClientRect());
+      assert(targets.every((a, i) => a.width === 48 && a.height === 48 && targets.slice(i + 1).every(b =>
+        a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)), '48px の押す所が重なります');
+    }, {width, height, count:9}));
+  }
+  for (const source of ['remote', 'heal']) {
+    for (const delay of [50, 300, 1400]) {
+      await test('清掃2-2 取り消しが済んだ直後 ' + source + ' ' + delay, () =>
+        failedCleaningUndo(async (mock, doc, win, row, button) => {
+          const read = () => mock.session.coll.getState().cleaning[row.key];
+          const record = read();
+          const [stamp] = Object.keys(record.presses.clean);
+          if (source === 'heal') {
+            mock.session.writeCleaning(row.key, A, stamp, [stamp]);
+          } else {
+            mock.session.coll.setRecs({ [row.key]:JSON.stringify({...record, undone:{[stamp]:true}}) });
+          }
+          await settle(mock.store);
+          mock.render();
+          const start = win.performance.now();
+          win.performance.now = () => start + delay;
+          const write = mock.session.writeCleaning;
+          let writes = 0;
+          mock.session.writeCleaning = (...args) => { writes++; return write(...args); };
+          button.click();
+          const notice = doc.getElementById('notice').textContent;
+          const translated = doc.getElementById('notice-tr').textContent.split('／').length === 2;
+          assert(writes === 0 && notice === '取り消しは 済みました' && translated,
+            '書き込み ' + writes + ' 件、知らせ ' + notice);
+          win.performance.now = () => start + 2000;
+          button.click();
+          assert(writes === 1 && Object.keys(read().presses.clean).length === 2, '2000ms 後の済みが書けません');
+          await settle(mock.store);
+        }));
+    }
+  }
+  for (const held of [false, true]) {
+    await test('清掃2-3 取り消し失敗中に別の済み ' + (held ? '押している間' : '押す前'), () =>
+      failedCleaningUndo(async (mock, doc, win, row, button) => {
+        const pointer = { bubbles:true, pointerId:12, isPrimary:true };
+        if (held) button.dispatchEvent(new win.PointerEvent('pointerdown', pointer));
+        const record = mock.session.coll.getState().cleaning[row.key];
+        record.presses.clean.remote = { d:Uriba.cleanDay(), by:B, at:Date.now() + 1, device:'mock-B' };
+        mock.session.coll.setRecs({ [row.key]:JSON.stringify(record) });
+        await settle(mock.store);
+        mock.render();
+        await wait(750);
+        const write = mock.session.writeCleaning;
+        let writes = 0;
+        mock.session.writeCleaning = (...args) => { writes++; return write(...args); };
+        button.click();
+        if (held) button.dispatchEvent(new win.PointerEvent('pointerup', pointer));
+        assert(writes === 0 && doc.getElementById('notice').textContent.replaceAll(' ', '') === 'ほかの人が先に記録しました' &&
+          !button.closest('.clean-item').hasAttribute('data-unsaved'), '書き込み ' + writes + ' 件、知らせまたは失敗行が違います');
+      }));
+  }
+  await test('清掃2-5 上に付く知らせがボタンに重ならない', () => withCleaning(async (mock, doc) => {
+    await settle(mock.store);
+    const main = doc.querySelector('main');
+    const buttons = [...doc.querySelectorAll('.clean-item button')];
+    const target = buttons[4];
+    main.scrollTop += target.getBoundingClientRect().top - main.getBoundingClientRect().top - 2;
+    const before = buttons.map(b => b.getBoundingClientRect().top);
+    mock.store.be.setOnline(false);
+    mock.render();
+    try {
+      const notice = doc.getElementById('notice');
+      assert(notice.textContent.includes('つながっていません'), '切断の知らせが出ません');
+      const r = target.getBoundingClientRect(), n = notice.closest('.note').getBoundingClientRect();
+      assert(n.top >= 0 && n.bottom <= main.getBoundingClientRect().top && n.bottom <= r.top,
+        '上の知らせが読み取れないか、行に重なります');
+      assert([4,24,44].every(y => doc.elementFromPoint(r.x + 20, r.top + y)?.closest('button') === target),
+        '上の行のボタンに重なります');
+      assert(same(before, buttons.map(b => b.getBoundingClientRect().top)), '行が動きました');
+    } finally {
+      mock.store.be.setOnline(true);
+      mock.render();
+    }
+  }, {width:390, height:844, count:9}));
   await test('点検3 同時追加の番号は10・11', async () => {
     const [stores, sessions] = await cleanPair();
     const blank = { id:'', name:'', type:'フィルター', cell:null, weekday:null, active:true };
@@ -1307,7 +1773,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   await test('第2段 タブは既定で閉じ、大町だけで開く', async () => {
     const oldStore = localStorage.getItem('v2_store');
     const source = await (await fetch('index.html')).text();
-    assert(source.includes('const URIBA_ENABLED=false;') &&
+    assert(source.includes('const URIBA_CLEAN_ENABLED=false;') && source.includes('const URIBA_SHELF_ENABLED=false;') &&
       source.includes("if(sys==='uriba'&&!uribaAvailable()) sys=activeSys='home';") &&
       source.includes("id!==curStore||!uribaAvailable()") &&
       !Uriba.tabAvailable(false, '信濃大町駅前店') && Uriba.tabAvailable(true, '大町') &&
