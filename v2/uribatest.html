@@ -415,6 +415,12 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           assert(count === listed && listed === (yesterday ? 26 : 31), '全部 ' + count + '、一覧 ' + listed + '件');
         }));
     }
+  }
+
+  for (const [width, height, expectedRows] of [
+    [820,1180,2], [768,1024,2], [1180,820,1], [1024,768,2], [1180,660,1], [390,844,2], [375,667,2],
+    [960,820,2], [994,820,2], [1081,820,2], [1100,820,2], [1143,820,1], [1194,820,1], [1239,820,1]
+  ]) {
     await test('頼み3 種類の7つが見える ' + width + '×' + height, () =>
       withShelfLayout(width, height, (doc, win) => {
         const detail = doc.querySelector('#detail');
@@ -426,12 +432,13 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         const rects = buttons.map(button => button.getBoundingClientRect());
         const visible = rects.filter(rect => rect.left >= box.left && rect.right <= box.right + 0.5).length;
         const rows = new Set(rects.map(rect => rect.top)).size;
-        assert(visible === 7 && filters.scrollWidth === filters.clientWidth && rows === (width === 1180 ? 1 : 2) &&
+        assert(visible === 7 && filters.scrollWidth === filters.clientWidth && rows === expectedRows &&
           rects.every(rect => rect.width >= 48 && rect.height >= 48), '見える種類 ' + visible + '/7、' +
           filters.scrollWidth + '/' + filters.clientWidth + 'px、' + rows + '行');
         assert(buttons.every(button => /^\d+$/.test(button.querySelector('.filter-count')?.textContent) &&
           /[a-z].*[\u0900-\u097f]/i.test(button.querySelector('.tr')?.textContent)), '数か訳がありません');
         const range = doc.createRange();
+        const ink = doc.createElement('canvas').getContext('2d');
         const gaps = [];
         for (const [i, button] of buttons.entries()) {
           const translation = button.querySelector('.tr');
@@ -445,26 +452,49 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           const radius = parseFloat(style.borderTopLeftRadius);
           const centerX = (bounds.left + bounds.right) / 2;
           const centerY = (bounds.top + bounds.bottom) / 2;
-          // 各行の四隅から丸い枠の内側までの最短距離
+          // 字の絵の四隅から丸い枠の内側までの最短距離
           const clearance = (x, y) => {
             const dx = Math.abs(x - centerX) - bounds.width / 2 + radius;
             const dy = Math.abs(y - centerY) - bounds.height / 2 + radius;
             return radius - border - Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - Math.min(Math.max(dx, dy), 0);
           };
-          const textRects = [...range.getClientRects()].filter(rect => rect.width && rect.height);
-          gaps.push(Math.min(...textRects.flatMap(rect => [
-            clearance(rect.left, rect.top), clearance(rect.left, rect.bottom),
-            clearance(rect.right, rect.top), clearance(rect.right, rect.bottom)
-          ])));
           assert([...range.getClientRects()].every(rect => rect.left >= bounds.left - 0.5 &&
             rect.right <= bounds.right + 0.5 && rect.top >= bounds.top - 0.5 &&
             rect.bottom <= bounds.bottom + 0.5), button.textContent + ' の字か数が枠の外です');
+          const walker = doc.createTreeWalker(button, win.NodeFilter.SHOW_TEXT);
+          const sides = [];
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const value = node.textContent.trim().replace(/\s+/g, ' ');
+            if (!value) continue;
+            range.selectNodeContents(node);
+            const rect = range.getBoundingClientRect();
+            const font = win.getComputedStyle(node.parentElement);
+            ink.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+            ink.fontKerning = font.fontKerning;
+            ink.letterSpacing = font.letterSpacing === 'normal' ? '0px' : font.letterSpacing;
+            const metrics = ink.measureText(value);
+            // Range の座標には横の縮尺がかかるので、字の幅にも同じ縮尺をかける。
+            let scaleX = 1;
+            for (let element = node.parentElement; element !== button; element = element.parentElement) {
+              scaleX *= new win.DOMMatrixReadOnly(win.getComputedStyle(element).transform).a;
+            }
+            const baseline = rect.top + metrics.fontBoundingBoxAscent;
+            const top = baseline - metrics.actualBoundingBoxAscent;
+            const bottom = baseline + metrics.actualBoundingBoxDescent;
+            const left = rect.left - metrics.actualBoundingBoxLeft * scaleX;
+            const right = rect.left + metrics.actualBoundingBoxRight * scaleX;
+            sides.push([Math.min(clearance(left, top), clearance(left, bottom)),
+              Math.min(clearance(right, top), clearance(right, bottom))]);
+          }
+          gaps.push([0, 1].map(side => Math.min(...sides.map(pair => pair[side]))));
         }
         const visibleKinds = document.createElement('span');
         visibleKinds.hidden = true;
-        visibleKinds.dataset.kindLayout = JSON.stringify({width, height, visible, rows, gaps});
+        const sizes = rects.map(rect => [rect.width, rect.height]);
+        visibleKinds.dataset.kindLayout = JSON.stringify({width, height, visible, rows, gaps, sizes});
         document.getElementById('results').append(visibleKinds);
-        assert(gaps.every(gap => gap > 0), '字が枠の線に届いています');
+        assert(gaps.every(pair => pair.every(gap => gap >= 3)), '字と枠の線のすき間が 3px 未満です ' +
+          gaps.map(pair => pair.map(gap => gap.toFixed(2)).join('/')).join('、'));
         for (const button of buttons) {
           button.click();
           assert(Number(button.querySelector('.filter-count').textContent) ===
