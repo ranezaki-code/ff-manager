@@ -83,7 +83,13 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   const all = selector => [...frame.contentDocument.querySelectorAll(selector)];
   const pick = k => q('.zone[data-key="' + k + '"]').dispatchEvent(new page.Event('click'));
   const press = id => q('[data-task="' + id + '"] button').click();
-  async function ready() { await until(() => page.uribaMock?.mapView().ready); return page.uribaMock; }
+  const checked = control => control?.getAttribute('aria-checked') === 'true';
+  const sending = control => control.closest('.row').querySelector('.reason')?.textContent.includes('送信待ち');
+  async function ready() {
+    await until(() => page.uribaMock?.mapView().ready);
+    page.confirm = () => true;
+    return page.uribaMock;
+  }
   function selectActor(doc, name) {
     const input = doc.querySelector('#actor');
     input.value = name;
@@ -125,6 +131,16 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       }
       (await seed.open('meta', 'meta')).setState({ stores });
       if (options.staff) (await seed.open('ws~test-om', 'ws')).setState({ staff: options.staff });
+      if (options.owners?.length) {
+        entry.V2.SPECS.uriba ||= V2.SPECS.uriba;
+        const map = Uriba.initialMap('大町');
+        const conf = Uriba.session(await seed.open('uriba~test-om', 'uriba'), date).conf();
+        const targets = map.cells.filter(cell => Uriba.isTarget(cell, conf));
+        (await seed.open('uriba~test-om', 'uriba')).setRecs({
+          'c:conf': JSON.stringify({ shelves:Object.fromEntries(options.owners.map((owner, i) =>
+            [targets[i].id, { owner }])) })
+        });
+      }
       await seed.settle();
       if ((enabled && !missing && !options.empty) || options.queued) {
         const previous = create('previous', kv);
@@ -259,7 +275,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           const before = measure();
           before.rows[0].querySelector('button').click();
           await until(() => weekly.querySelector('.history span')?.textContent.endsWith(actor) &&
-            weekly.querySelector('button.undo'));
+            checked(weekly.querySelector('button')));
           const after = measure();
           const history = weekly.querySelector('.history span').firstChild;
           const button = weekly.querySelector('button').getBoundingClientRect();
@@ -281,12 +297,18 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         }, {empty:true, staff:weeklyStaff, size:[width, height]}));
     }
   }
-  // 1722d60 の最初の赤ボタンの位置（右の欄または画面の上からの px）。
-  const firstRedBaseline = {
-    '短い名前': [350, 364, 350, 476, 476, 408, 1181],
-    '16人': [510, 580, 510, 692, 692, 624, 1461],
-    '全角8字': [418, 446, 418, 558, 670, 490, 1261],
-    '長い名前': [418, 446, 418, 586, 600, 518, 1275]
+  // 店長が頼んだ種類のボタンの段（S-1205-15）を足したため
+  const firstRedLimit = {
+    '短い名前': [410, 429, 339, 575, 575, 507, 1219],
+    '16人': [537, 555, 434, 796, 796, 728, 1440],
+    '全角8字': [487, 523, 404, 638, 638, 570, 1282],
+    '長い名前': [468, 492, 385, 669, 669, 586, 1282]
+  };
+  const firstRedFits = {
+    '短い名前': [0, 1, 2, 3, 4],
+    '16人': [0, 3],
+    '全角8字': [0, 1, 3, 4],
+    '長い名前': [0, 1, 3, 4]
   };
   for (const [label, staff] of [
     ['短い名前', ['クルーP', '試験A', '試験B']],
@@ -326,8 +348,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           document.getElementById('results').append(row);
           if (staff.length) {
             assert(columns === (width >= 960 ? 4 : 2), '担当欄が ' + columns + ' 列です');
-            assert(offset <= firstRedBaseline[label][sizeIndex], '赤い区画が ' + offset + 'px まで下がりました');
-            if (width > 844 || height > 844) {
+            assert(offset <= firstRedLimit[label][sizeIndex], '赤い区画が ' + offset + 'px まで下がりました');
+            if (firstRedFits[label].includes(sizeIndex)) {
               assert(red.top >= top && red.bottom <= bottom + 0.5, '赤い区画が最初に見えません');
             }
           }
@@ -338,6 +360,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           const ownerCards = cards();
           assert(same(ownerCards.map(card => card.firstElementChild.textContent), [...staff, '担当なし']),
             '試験の名簿と表示が違います');
+          assert((grid.querySelector('.owner-zero')?.textContent || '') ===
+            (staff.length ? 'ほか 1人は 0' : ''), '赤が0の担当の数が違います');
           for (const [i, card] of ownerCards.entries()) {
             const [name, count] = card.children;
             const box = card.getBoundingClientRect();
@@ -348,7 +372,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
             const number = range.getBoundingClientRect();
             assert(lines.length <= (name.textContent.length > 8 ? 2 : 1) && inside(nameBox, box),
               '担当欄 ' + (i + 1) + ' の名前が ' + lines.length + ' 行か、枠の外です');
-            assert(count.textContent === (name.hasAttribute('data-unassigned') ? '37' : '0') && inside(number, box),
+            assert(count.textContent === (name.hasAttribute('data-unassigned') ? String(37 - staff.length) : '1') && inside(number, box),
               '担当欄 ' + (i + 1) + ' の数が違うか、切れています');
             assert(!overlaps(nameBox, number) && ownerCards.slice(0, i)
               .every(other => !overlaps(box, other.getBoundingClientRect())), '担当欄に重なりがあります');
@@ -363,9 +387,239 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
             .map(element => element.scrollWidth - element.clientWidth);
           assert(overflow.every(pixels => pixels === 0), '横のはみ出し ' + overflow.join('・') + 'px');
           assert(font >= 13, '担当の字が ' + font + 'px です');
-        }, {empty:true, staff, size:[width, height]}));
+        }, {empty:true, staff:staff.length ? [...staff, '予備の試験担当'] : staff, owners:staff, size:[width, height]}));
     }
   }
+
+  for (const [width, height] of [[820,1180], [768,1024], [1180,820], [1024,768], [1180,660], [390,844], [375,667]]) {
+    for (const yesterday of [false, true]) {
+      await test('頼み5 全部と一覧 ' + width + '×' + height + (yesterday ? ' 前の日の記録あり' : ' 前の日の記録なし'), () =>
+        withShelfLayout(width, height, (doc, win) => {
+          const { session, render } = win.uribaMock;
+          const keys = [...doc.querySelectorAll('.zone')].map(zone => zone.dataset.key);
+          assert(keys.length === 37, '試験の棚が37ありません');
+          const tasks = day => Object.fromEntries(Object.keys(Uriba.tasks).map(id => [id, { d: day, by: A }]));
+          session.coll.setRecs(Object.fromEntries(keys.map((key, i) => [
+            'z:' + key, JSON.stringify({ t: i < 6 ? tasks(date) : yesterday && i < 11 ? tasks('2026-11-30') : {} })
+          ])));
+          session.select('');
+          render();
+          const button = doc.querySelector('.task-filters [data-filter=""]');
+          button.click();
+          const count = Number(button.querySelector('.filter-count').textContent);
+          const listed = doc.querySelectorAll('#detail .overdue button').length;
+          const row = document.createElement('span');
+          row.hidden = true;
+          row.dataset.allCount = JSON.stringify({ width, height, yesterday, count, listed });
+          document.getElementById('results').append(row);
+          assert(count === listed && listed === (yesterday ? 26 : 31), '全部 ' + count + '、一覧 ' + listed + '件');
+        }));
+    }
+    await test('頼み3 種類の7つが見える ' + width + '×' + height, () =>
+      withShelfLayout(width, height, (doc, win) => {
+        const detail = doc.querySelector('#detail');
+        win.uribaMock.session.select('');
+        win.uribaMock.render();
+        const filters = detail.querySelector('.task-filters');
+        const buttons = [...filters.querySelectorAll('button')];
+        const box = filters.getBoundingClientRect();
+        const rects = buttons.map(button => button.getBoundingClientRect());
+        const visible = rects.filter(rect => rect.left >= box.left && rect.right <= box.right + 0.5).length;
+        const rows = new Set(rects.map(rect => rect.top)).size;
+        assert(visible === 7 && filters.scrollWidth === filters.clientWidth && rows === (width === 1180 ? 1 : 2) &&
+          rects.every(rect => rect.width >= 48 && rect.height >= 48), '見える種類 ' + visible + '/7、' +
+          filters.scrollWidth + '/' + filters.clientWidth + 'px、' + rows + '行');
+        assert(buttons.every(button => /^\d+$/.test(button.querySelector('.filter-count')?.textContent) &&
+          /[a-z].*[\u0900-\u097f]/i.test(button.querySelector('.tr')?.textContent)), '数か訳がありません');
+        const range = doc.createRange();
+        const gaps = [];
+        for (const [i, button] of buttons.entries()) {
+          const translation = button.querySelector('.tr');
+          range.selectNodeContents(translation);
+          assert(new Set([...range.getClientRects()].filter(rect => rect.width).map(rect => rect.top)).size === 1,
+            '訳が1行に収まりません');
+          range.selectNodeContents(button);
+          const bounds = rects[i];
+          const style = win.getComputedStyle(button);
+          const border = parseFloat(style.borderLeftWidth);
+          const radius = parseFloat(style.borderTopLeftRadius);
+          const centerX = (bounds.left + bounds.right) / 2;
+          const centerY = (bounds.top + bounds.bottom) / 2;
+          // 各行の四隅から丸い枠の内側までの最短距離
+          const clearance = (x, y) => {
+            const dx = Math.abs(x - centerX) - bounds.width / 2 + radius;
+            const dy = Math.abs(y - centerY) - bounds.height / 2 + radius;
+            return radius - border - Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - Math.min(Math.max(dx, dy), 0);
+          };
+          const textRects = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+          gaps.push(Math.min(...textRects.flatMap(rect => [
+            clearance(rect.left, rect.top), clearance(rect.left, rect.bottom),
+            clearance(rect.right, rect.top), clearance(rect.right, rect.bottom)
+          ])));
+          assert([...range.getClientRects()].every(rect => rect.left >= bounds.left - 0.5 &&
+            rect.right <= bounds.right + 0.5 && rect.top >= bounds.top - 0.5 &&
+            rect.bottom <= bounds.bottom + 0.5), button.textContent + ' の字か数が枠の外です');
+        }
+        const visibleKinds = document.createElement('span');
+        visibleKinds.hidden = true;
+        visibleKinds.dataset.kindLayout = JSON.stringify({width, height, visible, rows, gaps});
+        document.getElementById('results').append(visibleKinds);
+        assert(gaps.every(gap => gap > 0), '字が枠の線に届いています');
+        for (const button of buttons) {
+          button.click();
+          assert(Number(button.querySelector('.filter-count').textContent) ===
+            detail.querySelectorAll('.overdue button').length, 'まだの数と一覧が違います');
+        }
+        assert(detail.querySelector('.owners').compareDocumentPosition(detail.querySelector('.overdue')) &
+          win.Node.DOCUMENT_POSITION_FOLLOWING, '担当の欄が一覧より下です');
+      }));
+  }
+
+  await test('頼み3 数字の箱と行の字を元に戻す', () => withShelfLayout(820, 1180, async (doc, win) => {
+    const row = doc.querySelector('.zone-tasks .row');
+    row.querySelector('button').click();
+    await settle(win.uribaMock.store);
+    await until(() => row.querySelector('.task-due'));
+    assert(win.getComputedStyle(row.querySelector('.task-due')).fontSize === '14px' &&
+      win.getComputedStyle(row.querySelector('.task-actor')).fontSize === '14px', '行の字が14pxではありません');
+    win.uribaMock.session.select('');
+    win.uribaMock.render();
+    const metric = doc.querySelector('#detail .metric');
+    assert(win.getComputedStyle(metric).paddingTop === '8px', '数字の箱の余白が違います');
+  }));
+
+  await test('頼み3 前の日と前の週を外せない理由', async () => {
+    const mem = await pair();
+    const coll = mem.sessions[0].coll;
+    let now = date;
+    const notices = [];
+    const session = Uriba.session(coll, () => now, text => notices.push(text));
+    for (const [key, id, next, notice] of [
+      ['z:sake', 'price', '2026-12-02', '前の日の記録は 外せません'],
+      ['w:tue', 'miroku', '2026-12-08', '前の週の記録は 外せません']
+    ]) {
+      now = date;
+      const held = session.checkboxState(key, id);
+      assert(held.stamp, '前の回の記録がありません');
+      const before = record(mem, key);
+      now = next;
+      assert(!await session.toggleTask(key, id, held.version, A, null, held.stamp, true) &&
+        same(record(mem, key), before), '前の回の記録が変わりました');
+      assert(notices.at(-1) === notice, '知らせが違います（' + notices.at(-1) + '）');
+    }
+  });
+
+  await test('1205 細い棚の中央はすぐ開く', () => withShelfLayout(820, 1180, (doc, win) => {
+    const node = doc.querySelector('.zone[data-key=sake]');
+    const box = node.getBoundingClientRect();
+    const y = box.y + box.height / 2;
+    assert(Math.min(box.width, box.height) < 44 && doc.elementFromPoint(box.x + box.width / 2, y) === node,
+      '試験用の細い棚がありません');
+    const click = x => node.dispatchEvent(new win.MouseEvent('click', {detail:1, clientX:x, clientY:y}));
+    click(box.x + box.width / 2);
+    const nearby = doc.querySelector('#nearby');
+    const picker = doc.querySelector('#zone-picker');
+    assert(nearby.hidden && picker.value === node.dataset.key, '棚の中央で窓が出ました');
+    const next = doc.querySelector('.zone[data-key=soft]').getBoundingClientRect();
+    click((box.right + next.left) / 2);
+    assert(!nearby.hidden && nearby.querySelectorAll('button').length === 2, '棚の境目で2つの候補が出ません');
+    [...nearby.querySelectorAll('button')].find(button => button.textContent === 'ソフトドリンク').click();
+    assert(nearby.hidden && picker.value === 'soft', '境目で選んだ棚が開きません');
+  }));
+  await test('1205 頼み2 白いチェックボックス', async () => {
+    await ready();
+    pick('sake');
+    const row = q('.zone-tasks .row');
+    const control = row.querySelector('[role=checkbox]');
+    assert(control && row.querySelectorAll('button').length === 1 && !row.querySelector('.task-state'),
+      '作業の行にチェックボックスが1つ必要です');
+    const box = control.getBoundingClientRect();
+    assert(box.width >= 48 && box.height >= 48 && control.getAttribute('aria-checked') === 'false',
+      '押す所の大きさか初めの状態が違います');
+  });
+  await test('1205 頼み2 押す人・付ける・確認して外す・前の回を残す', () =>
+    withShelfLayout(1180, 820, async (doc, win) => {
+      const mock = win.uribaMock;
+      const row = doc.querySelector('.zone-tasks .row');
+      const control = row.querySelector('button');
+      const id = row.dataset.task;
+      const read = () => record(mock, 'z:sake');
+      const before = read();
+      let confirms = 0;
+      let accept = false;
+      win.confirm = message => {
+        assert(message.split('\n')[0] === '外しますか？', '確認の文が違います');
+        confirms++;
+        return accept;
+      };
+      selectActor(doc, '');
+      control.click();
+      const notice = doc.querySelector('#notice').parentElement.textContent;
+      assert(!checked(control) && control.hasAttribute('data-actor-needed') && same(read(), before) &&
+        notice.includes('押す人を 選んでください') && notice.includes('Select the person') &&
+        notice.includes('काम रेकर्ड गर्ने व्यक्ति छान्नुहोस्'), '押す人を選ぶ知らせか記録が違います');
+      selectActor(doc, A);
+      control.click();
+      await settle(mock.store);
+      await until(() => checked(control) && !control.disabled);
+      const after = read();
+      const stamp = Object.keys(after.presses[id])[0];
+      const history = row.querySelector('.history');
+      assert(confirms === 0 && history.textContent.includes(A) && /12\/1 \d{1,2}:\d{2}/.test(history.textContent) &&
+        history.querySelector('.task-due')?.textContent === '次は 12/8（火） まで（7日ごと）',
+        '確認回数か済みの人・日時・期限が違います');
+      const picker = doc.querySelector('#zone-picker');
+      for (const key of ['soup', 'sake']) {
+        picker.value = key;
+        picker.dispatchEvent(new win.Event('change'));
+      }
+      const current = () => doc.querySelector('.zone-tasks [data-task="' + id + '"] button');
+      assert(checked(current()), '区画を替えると今の回のチェックを失いました');
+      current().click();
+      assert(confirms === 1 && checked(current()) && same(read(), after), '確認で断っても変わりました');
+      await wait(1050);
+      selectActor(doc, B);
+      accept = true;
+      current().click();
+      await settle(mock.store);
+      const undone = read();
+      assert(confirms === 2 && !checked(current()) && same(undone.t[id], before.t[id]) &&
+        undone.undone[stamp] === true && undone.undoDetails[stamp].by === B && Number.isFinite(undone.undoDetails[stamp].at) &&
+        same(undone.presses[id][stamp], after.presses[id][stamp]), '取り消しの記録か前の回の値が違います');
+  }));
+  await test('1205 赤が0の担当はまとめる', async () => {
+    await ready();
+    const mock = page.uribaMock;
+    mock.session.select('');
+    mock.render();
+    assert(all('.owner-card b').every(count => Number(count.textContent) > 0) &&
+      q('.owners .owner-zero')?.textContent.match(/ほか \d+人は 0/), '赤が0の担当がまとまりません');
+  });
+  await test('1205 期限までの日付は赤の境目と同じ', () => {
+    const entry = { d:'2026-12-05' };
+    const last = Uriba.taskStatus('2026-12-12', entry, 7);
+    assert(last.due === '2026-12-12' && !last.red && Uriba.taskStatus('2026-12-13', entry, 7).red,
+      '期限と赤の境目が違います');
+  });
+  await test('1205 種類を選ぶと、その種類の作業が出る', async () => {
+    await ready();
+    const filters = all('.task-filters button');
+    assert(filters.length === 7 && filters.every(button => {
+      const box = button.getBoundingClientRect();
+      return box.width >= 48 && box.height >= 48;
+    }), '48px以上の種類ボタンが7個ありません');
+    filters[6].click();
+    const items = all('.overdue button');
+    assert(items.length && items.every(item => item.textContent.includes(Uriba.tasks.kigu)), '選んだ作業が出ません');
+    q('.task-filters button').click();
+  });
+  await test('1205 古い並び順の記録があっても番号順', () => {
+    const places = Uriba.cleanPlaces({});
+    const placeFields = { ['pf:' + places[0].id + ':order']:99 };
+    const next = Uriba.cleanPlaces({ placeFields });
+    assert(same(next.map(place => place.id), places.map(place => place.id)) && next[0].order === 99,
+      '番号で並ばないか、古い並び順の記録を読めません');
+  });
 
   await test('棚の作業が最初から見える数は 8・8・6・8・7・2', async () => {
     const counts = [];
@@ -383,7 +637,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     assert(same(counts, [8, 8, 6, 8, 7, 2]), '最初から見える作業 ' + counts.join('・'));
   });
 
-  await test('棚の知らせ19つと地図の重複、行の移動は7画面で 0px', async () => {
+  await test('棚の知らせ21つと地図の重複、行の移動は7画面で 0px', async () => {
     const hidden = [];
     for (const [width, height] of [[1180, 820], [1024, 768], [1180, 660], [820, 1180], [768, 1024], [844, 390], [390, 844]]) {
       await withShelfLayout(width, height, (doc, win) => {
@@ -393,7 +647,9 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         const messages = [...box.querySelectorAll('.notice-size > div')].map(sample =>
           [sample.firstElementChild.textContent, sample.lastElementChild.textContent]);
         const mapMessage = messages.find(([ja]) => ja === '地図を 読めません');
-        assert(messages.length === 19 && mapMessage, '知らせの試験に使う文が足りません');
+        assert(messages.length === 21 && mapMessage &&
+          messages.some(([ja]) => ja === '前の日の記録は 外せません') &&
+          messages.some(([ja]) => ja === '前の週の記録は 外せません'), '知らせの試験に使う文が足りません');
         messages.push(['地図を 読めません（同じ番号：1、2、3）', mapMessage[1]]);
         const rows = [...doc.querySelectorAll('#detail [data-task]')];
         const positions = () => rows.map(row => row.getBoundingClientRect().top);
@@ -426,26 +682,110 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     assert(hidden.slice(0, 6).every(count => count === 0), '箱に収まらない知らせ ' + hidden.join('・'));
   });
 
-  await test('棚の期限こえのボタンは指やマウスが残っても読める', () =>
+  await test('棚の期限こえのチェックは指やマウスが残っても読める', () =>
     withShelfLayout(1180, 820, (doc, win) => {
-      const button = doc.querySelector('.zone-tasks .late button[data-tr]:not(:disabled)');
-      assert(button, '期限こえのボタンがありません');
-      // 合成イベントでは変わらない疑似クラスを、同じ詳細度の属性に置き換えて確かめる。
+      const control = doc.querySelector('.zone-tasks .late .task-checkbox:not(:disabled)');
+      assert(control, '期限こえのチェックボックスがありません');
       for (const rule of doc.querySelector('style').sheet.cssRules) {
-        if (rule.selectorText?.includes('.zone-tasks')) {
+        if (rule.selectorText?.includes('button')) {
           rule.selectorText = rule.selectorText.replaceAll(':hover', '[data-test-hover]').replaceAll(':active', '[data-test-active]');
         }
       }
-      button.dataset.testHover = '';
+      control.dataset.testHover = '';
       for (const pressed of [true, false]) {
-        button.toggleAttribute('data-test-active', pressed);
-        const style = win.getComputedStyle(button);
-        const translated = win.getComputedStyle(button, '::after');
-        assert(style.backgroundColor === 'rgb(16, 79, 135)' &&
-          style.color === 'rgb(255, 255, 255)' && translated.color === style.color,
-          '押す時・押した後の色 ' + [style.backgroundColor, style.color, translated.color].join(' ／ '));
+        control.toggleAttribute('data-test-active', pressed);
+        const style = win.getComputedStyle(control, '::before');
+        assert(style.backgroundColor === 'rgb(255, 255, 255)' && style.borderColor === 'rgb(30, 64, 175)' &&
+          style.width === '26px' && style.height === '26px', '押す時・押した後の四角が違います');
       }
     }));
+
+  for (const gap of [80, 200, 400, 600]) {
+    await test('1205 頼み2 2度押しと乱れ打ち ' + gap + 'ms', () =>
+      withShelfLayout(1180, 820, async (doc, win) => {
+        const mock = win.uribaMock;
+        const key = 'z:sake';
+        const row = doc.querySelector('.zone-tasks .row');
+        const id = row.dataset.task;
+        const control = row.querySelector('button');
+        const before = record(mock, key);
+        let prompts = 0;
+        win.confirm = () => { prompts++; return true; };
+        const tap = () => {
+          control.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles:true }));
+          control.click();
+        };
+        const original = win.performance.now.bind(win.performance);
+        const start = original();
+        let elapsed = 0;
+        win.performance.now = () => start + elapsed;
+        tap();
+        elapsed = gap;
+        tap();
+        await settle(mock.store);
+        elapsed = 700;
+        mock.render();
+        for (let i = 0; i < 8; i++) tap();
+        const marked = record(mock, key);
+        assert(checked(control) && prompts === 0 && Object.keys(marked.presses[id]).length === 1 &&
+          same(marked.presses, { ...before.presses, [id]:marked.presses[id] }), '付ける押下が1件ではありません');
+        elapsed = 1100;
+        mock.render();
+        tap();
+        elapsed += gap;
+        tap();
+        for (let i = 0; i < 8; i++) tap();
+        await settle(mock.store);
+        const undone = record(mock, key);
+        assert(!checked(control) && prompts === 1 && same(undone.t, before.t) &&
+          same(undone.presses, marked.presses) && Object.keys(undone.undone).length === 1,
+          '外す押下が1件ではないか、別の作業に入りました');
+        win.performance.now = original;
+      }));
+  }
+  await test('1205 頼み2 2台で外すのと付けるのが同時', async () => {
+    const mem = await pair();
+    const [a, b] = mem.sessions;
+    a.done('price', A);
+    await settle(...mem.stores);
+    await until(() => b.get(key).t.price?.d === date);
+    const observed = a.checkboxState(key, 'price');
+    a.toggleTask(key, 'price', observed.version, A, null, observed.stamp, true);
+    b.done('price', B);
+    b.done('seiso', B);
+    await settle(...mem.stores);
+    await until(() => mem.sessions.every(session => same(session.get(key), saved(mem, key))));
+    const after = record(mem, key);
+    const { t } = Uriba.taskRecord(after);
+    assert(after.undone?.[observed.stamp] === true && after.undoDetails[observed.stamp].by === A && same(t.price, value(B)) &&
+      same(t.seiso, value(B)) && Object.keys(after.undone).length === 1,
+      '見ていない済みか別の作業が取り消されました');
+    const held = a.checkboxState(key, 'price');
+    b.done('price', A, null, '0000000000000000-test');
+    await settle(...mem.stores);
+    await until(() => a.checkboxState(key, 'price').version !== held.version);
+    assert(a.checkboxState(key, 'price').stamp === held.stamp &&
+      !a.toggleTask(key, 'price', held.version, A, null, held.stamp, true) &&
+      same(a.get(key).t.price, value(B)), '押している間に同じ回の別の記録が届いて外れました');
+  });
+
+  await test('1205 頼み2 旧形式の今週分を外し、前週分は残す', async () => {
+    const mem = await pair();
+    const key = 'w:tue';
+    const id = 'miroku';
+    const coll = mem.sessions[0].coll;
+    const old = Uriba.session(coll, '2026-12-08');
+    const past = old.checkboxState(key, id);
+    assert(!old.toggleTask(key, id, past.version, A, null, past.stamp, true) &&
+      same(old.get(key).t[id], value(B)), '前週分を外せました');
+    const reopened = Uriba.session(coll, '2026-12-07');
+    const current = reopened.checkboxState(key, id);
+    assert(reopened.toggleTask(key, id, current.version, A, null, current.stamp, true), '今週分を外せません');
+    await settle(...mem.stores);
+    const after = record(mem, key);
+    assert(!reopened.get(key).t[id] && same(after.prior[id], value(B)) && after.undone[current.stamp] === true && after.undoDetails[current.stamp].by === A,
+      '旧形式の元の記録か取り消した人が残りません');
+  });
 
   await test('Clean3 A 1180×745 の地図の丸', () => withCleaning(async (mock, doc, win) => {
     const pins = [...doc.querySelectorAll('.clean-pin')];
@@ -801,7 +1141,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     assert(cell.value === previous[1] && cell.selectedOptions[0]?.textContent.includes('（今は無い）'),
       '無くなった場所が残りません');
   }));
-  await test('頼み5-3 受信した順を押下と入力が終わってから反映する', () => withCleaning(async (mock, doc, win) => {
+  await test('頼み5-3 古い版の順を受信しても押下・入力中とその後は番号順', () => withCleaning(async (mock, doc, win) => {
     await openPlaceSettings(mock, doc);
     const order = () => [...doc.querySelectorAll('.clean-place-order')].map(row => row.dataset.place);
     const before = order();
@@ -810,7 +1150,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     const pressed = doc.querySelector('.clean-place-order button');
     const pointer = { bubbles:true, pointerId:7, isPrimary:true };
     pressed.dispatchEvent(new win.PointerEvent('pointerdown', pointer));
-    assert(mock.session.moveCleanPlace(before[0], 1), '試験の並べ替えができません');
+    assert(mock.session.coll.setRecs({
+      ['pf:' + before[0] + ':order']:JSON.stringify(2),
+      ['pf:' + before[1] + ':order']:JSON.stringify(1)
+    }), '古い版の並びを試験用に書けません');
     mock.render(true);
     assert(same(order(), before) && pressed.isConnected, '押している行が動きました');
     pressed.dispatchEvent(new win.PointerEvent('pointerup', pointer));
@@ -821,7 +1164,11 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     input.blur();
     await new Promise(resolve => setTimeout(resolve, 50));
     const expected = Uriba.cleanPlaces(mock.session.coll.getState()).map(place => place.id);
-    assert(!same(expected, before) && same(order(), expected), '受信した順になりません');
+    const places = Uriba.cleanPlaces(mock.session.coll.getState());
+    assert(same(expected, before) && same(order(), expected) && places[0].order != null &&
+      !doc.querySelector('.clean-move'), '番号順の表示か古い版の記録が変わりました');
+    assert(same(Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay()).map(row => row.place.id),
+      before.filter(id => places.find(place => place.id === id).weekday != null)), '今日の清掃が番号順になりません');
   }));
   await test('頼み5-4 清掃の知らせは8秒と次の押下と作業への移動で消える', () => withCleaning(async (mock, doc, win) => {
     await settle(mock.store);
@@ -1412,7 +1759,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       page.history.replaceState(null, '', '?today=2026-12-02');
       frame.contentDocument.dispatchEvent(new Event('visibilitychange'));
       assert(!q('#actor').value && q('.store-summary h2').textContent.includes('12/2（水）') &&
-        q('[data-task="torikeshi"] .red'), '翌日の日付・曜日・赤・押す人が更新されません');
+        q('[data-task="torikeshi"]').classList.contains('late') &&
+        !checked(q('[data-task="torikeshi"] button')), '翌日の日付・曜日・赤・押す人が更新されません');
     } finally {
       reopened.remove();
       page.Date.now = originalNow;
@@ -1426,7 +1774,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     selectActor(frame.contentDocument, B);
     press('price');
     await settle(mock.store);
-    await until(() => q('[data-task="price"] button').textContent === '取り消し');
+    await until(() => checked(q('[data-task="price"] button')) && !q('[data-task="price"] button').disabled);
     assert(same(mock.session.get(key).t.price, value(B)) && same(saved(mock, key).t.price, value(B)), '画面と保存先の値が違います');
     press('price');
     await settle(mock.store);
@@ -1505,14 +1853,15 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     pick('sokuseki');
     press('seiso');
     await settle(mock.store);
-    await until(() => q('[data-task="seiso"] button').textContent === '取り消し');
+    await until(() => checked(q('[data-task="seiso"] button')) && !q('[data-task="seiso"] button').disabled);
     press('seiso');
     await settle(mock.store);
+    await wait(1050);
     press('seiso');
     await settle(mock.store);
     pick('soup');
     pick('sokuseki');
-    assert(!q('.undo'), '区画を切り替えたあとも取り消しが出ます');
+    assert(checked(q('[data-task="seiso"] button')), '区画を切り替えるとチェックが消えました');
   });
   await test('火曜・水曜・月曜・次の火曜', async () => {
     for (const id of Object.keys(Uriba.weekly)) {
@@ -1581,7 +1930,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     assert(root.scrollWidth <= page.innerWidth && root.scrollHeight <= page.innerHeight, 'ページがはみ出しています');
     const panel = q('.panel').getBoundingClientRect();
     assert(rows.length === 6 && rows.every(row => row.getBoundingClientRect().bottom <= panel.bottom &&
-      row.querySelector('button').textContent === '済み'), '6行すべての済みボタンが見えていません');
+      row.querySelector('button').matches('[role=checkbox]')), '6行すべての済みボタンが見えていません');
     assert(all('button,select,.current,nav span').filter(el => el.getClientRects().length).every(el => el.getBoundingClientRect().height >= 44), 'ボタンか選択欄が44px未満です');
     const cells = all('.map-cell');
     const picker = q('#zone-picker');
@@ -1593,14 +1942,17 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     await ready();
     q('.heading button').click();
     const count = q('.metrics .metric').textContent;
+    const redCount = Number(q('.metrics .metric b').textContent);
     pick('sokuseki');
     const summary = q('.panel .store-summary');
     assert(summary?.querySelector('.red-count')?.textContent.replace(/ /g, '') === count,
       '店全体の赤の数が選択前と同じ値で表示されていません');
     assert(all('.store-summary .weekly button').length === 2 &&
-      all('.store-summary .weekly button').every(button => button.textContent === '済み'),
+      all('.store-summary .weekly button').every(button => button.matches('[role=checkbox]')),
       '火曜の2つの済みボタンがありません');
-    assert(all('.store-summary .owner-card').length === 4, '担当4人分の赤の数がありません');
+    assert(all('.store-summary .owner-card b').every(count => Number(count.textContent) > 0) &&
+      all('.store-summary .owner-card b').reduce((sum, count) => sum + Number(count.textContent), 0) === redCount,
+      '担当ごとの赤の数の合計が違います');
   });
   await test('赤の作業の行に赤の印が付く', async () => {
     await new Promise(resolve => {
@@ -1668,18 +2020,21 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       all('.map-cell[data-kind=pin]').length === 2 && q('.map-cell[data-kind=door]') &&
       q('.map-cell[data-kind=zone]') && q('.map-cell[data-kind=text]'), 'マスの形が違います');
   });
-  let undoConflictRetry;
-  await test('P8 火曜の取り消しは区画を替えると消える', async () => {
+  await test('P8 火曜のチェックを区画を替えても外せる・受信前の指では外さない', async () => {
     const mock = await ready();
     const weeklyKey = 'w:tue';
     const before = saved(mock, weeklyKey);
     press('torikeshi');
     await settle(mock.store);
     pick('sokuseki');
-    assert(q('[data-task="torikeshi"] button').textContent === '済み' &&
-      !same(saved(mock, weeklyKey), before), '区画を替えても火曜の取り消しが残っています');
-    press('miroku');
+    const torikeshi = q('[data-task="torikeshi"] button');
+    assert(checked(torikeshi) && !same(saved(mock, weeklyKey), before), '区画を替えると火曜のチェックが消えました');
+    await wait(1050);
+    torikeshi.click();
     await settle(mock.store);
+    assert(!checked(torikeshi) && same(saved(mock, weeklyKey), before), '区画を替えると火曜のチェックを外せません');
+    const miroku = q('[data-task="miroku"] button');
+    miroku.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles:true }));
     const other = new V2.Store({ backend: mock.cloud.device(), space: 'URIBA', device: 'mock-B',
       kv: new V2.MemKV(), snapshot: false });
     const s = Uriba.session(await other.open('uriba', 'uriba'), date);
@@ -1687,15 +2042,51 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     s.doneWeekly('miroku', by);
     await settle(other);
     await until(() => same(mock.session.get(weeklyKey).t.miroku, value(by)) &&
-      q('[data-task="miroku"] button').textContent === '取り消し');
+      checked(miroku));
+    const received = record(mock, weeklyKey);
     press('miroku');
     await settle(mock.store);
-    await until(() => q('#notice').textContent === 'ほかの人が先に記録しました');
-    undoConflictRetry = /取り消していません/.test(q('#task-notices').textContent);
-    assert(same(saved(mock, weeklyKey).t.miroku, value(by)), '別端末の火曜の記録が失われました');
+    assert(same(record(mock, weeklyKey), received), '受信前に置いた指で別端末の記録を外しました');
+    const priorVersion = s.checkboxState(weeklyKey, 'miroku');
+    mock.session.doneWeekly('miroku', A);
+    await settle(mock.store);
+    assert(!s.toggleTask(weeklyKey, 'miroku', priorVersion.version, B, null, priorVersion.stamp, true) &&
+      same(saved(mock, weeklyKey).t.miroku, value(A)), '受信後の記録を古い画面から外しました');
   });
   await test('頼み6 取り消しの競合で元の記録が残ると知らせる', async () => {
-    assert(undoConflictRetry === true, '取り消していない知らせが出ません');
+    const mock = await ready();
+    pick('sake');
+    const key = 'z:sake';
+    const id = 'price';
+    const { store, cloud } = mock;
+    const other = new V2.Store({ backend: cloud.device(), space:'URIBA', device:'mock-conflict',
+      kv:new V2.MemKV(), snapshot:false });
+    const session = Uriba.session(await other.open('uriba', 'uriba'), date);
+    session.select('sake');
+    if (!checked(q('.zone-tasks [data-task="price"] button'))) {
+      session.done(id, A);
+      await settle(other, store);
+    }
+    const control = q('.zone-tasks [data-task="price"] button');
+    await until(() => checked(control) && !control.disabled);
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const map = mock.mapView();
+    const confirmShelf = map.confirmShelf;
+    map.confirmShelf = () => gate;
+    try {
+      control.click();
+      session.done(id, B);
+      await settle(other, store);
+      await until(() => mock.session.get(key).t[id]?.by === B);
+      release(true);
+      await until(() => q('#notice').textContent === 'ほかの人が先に記録しました' &&
+        q('#task-notices').textContent.includes('取り消していません'));
+      assert(same(saved(mock, key).t[id], value(B)), '別端末の記録が失われました');
+    } finally {
+      release(false);
+      map.confirmShelf = confirmShelf;
+    }
   });
   await test('第2段 3台で同じ名前・同じ日、取り消しの到着が先でも別の押下を残す', async () => {
     const mem = await pair();
@@ -1769,14 +2160,14 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     try {
       press('sku');
       mock.store.be.setOnline(false);
-      assert(task().disabled && task().textContent === '送信待ち', '保存前に押し直せます');
+      assert(task().disabled && sending(task()), '保存前に押し直せます');
       press('sku');
       await until(() => q('#notice').textContent === '送っています。つながると 保存されます');
     } finally {
       mock.store.be.setOnline(true);
       await settle(mock.store);
     }
-    await until(() => task().textContent === '取り消し');
+    await until(() => checked(task()) && !task().disabled);
     assert(Object.keys(record(mock, 'z:sake').presses.sku).length === Object.keys(prior).length + 1,
       '押下が重なりました');
   });
@@ -1916,11 +2307,11 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     const down = () => task().dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
     const started = performance.now();
     press('kigu');
-    assert(task().textContent === '送信待ち', '送信待ちになりません');
+    assert(sending(task()), '送信待ちになりません');
     down();
     await settle(mock.store);
-    assert(!q('.zone-tasks [data-task="kigu"] .undo'), '1秒を待たずに取り消しが出ました');
-    await until(() => task().textContent === '取り消し');
+    assert(task().disabled, '1秒を待たずに取り消しが出ました');
+    await until(() => checked(task()) && !task().disabled);
     assert(performance.now() - started >= 1000, '1秒を待たずに取り消しが出ました');
     const before = saved(mock, 'z:sake');
     task().click();
@@ -1991,43 +2382,45 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       assert(find('.metric b').textContent === '37', '保存先で確かめた後に 37／37 が出ません');
     });
   });
-  await test('第4回 4 0.4秒おき25回、押している間に別端末から届いても押せる', async () => {
-    const mock = await ready();
-    const other = new page.V2.Store({ backend: mock.cloud.device(), space: mock.store.space,
-      kv: new page.V2.MemKV(), snapshot: false });
-    const remote = await other.open('uriba', 'uriba');
-    selectActor(frame.contentDocument, A);
-    pick('soup');
-    const task = () => q('.zone-tasks [data-task="kigu"] button');
-    const otherTasks = () => ({
-      sake: mock.session.get('z:sake'),
-      soup: Object.fromEntries(Object.entries(mock.session.get('z:soup')?.t || {}).filter(([id]) => id !== 'kigu'))
-    });
-    const before = JSON.stringify(otherTasks(), ordered);
-    let wrong = 0;
-    let accepted = 0;
-    for (let i = 0; i < 25; i++) {
-      const started = performance.now();
-      const button = task();
-      button.dispatchEvent(new page.PointerEvent('pointerdown', { bubbles: true }));
-      remote.setRecs({ 'c:touch-test': JSON.stringify({ i }) }, { now: true });
-      await other.settle();
-      await until(() => mock.session.coll.view()['c:touch-test'] === JSON.stringify({ i }));
-      if (task() === button && !button.disabled) {
-        button.click();
-        if (button.disabled) accepted++;
+  await test('第4回 4 0.4秒おき25回、押している間に別端末から届いても押せる', () =>
+    withShelfLayout(1180, 820, async (doc, win) => {
+      const mock = win.uribaMock;
+      const other = new win.V2.Store({ backend: mock.cloud.device(), space: mock.store.space,
+        kv: new win.V2.MemKV(), snapshot: false });
+      const remote = await other.open('uriba', 'uriba');
+      const tasks = ['soup', 'kako', 'snack', 'beihan', 'wayo'].flatMap(shelf =>
+        Object.keys(Uriba.tasks).map(id => ({ shelf, id }))).slice(0, 25);
+      const allTasks = () => mock.session.coll.getState().zones;
+      const snapshot = () => Object.fromEntries(Object.entries(allTasks()).map(([shelf, record]) => [shelf, record.t]));
+      let wrong = 0;
+      let accepted = 0;
+      for (const [i, { shelf, id }] of tasks.entries()) {
+        const started = performance.now();
+        const picker = doc.getElementById('zone-picker');
+        picker.value = shelf;
+        picker.dispatchEvent(new win.Event('change'));
+        const task = () => doc.querySelector('.zone-tasks [data-task="' + id + '"] button');
+        const before = snapshot();
+        const button = task();
+        assert(!checked(button), '試験前からチェックされています');
+        button.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+        remote.setRecs({ 'c:touch-test': JSON.stringify({ i }) }, { now: true });
+        await other.settle();
+        await until(() => mock.session.coll.view()['c:touch-test'] === JSON.stringify({ i }));
+        if (task() === button && !button.disabled) {
+          button.click();
+          if (button.disabled) accepted++;
+        }
+        await settle(mock.store);
+        before[shelf][id] = value(A);
+        if (!same(snapshot(), before)) wrong++;
+        await wait(Math.max(0, 400 - (performance.now() - started)));
       }
-      await settle(mock.store);
-      if (JSON.stringify(otherTasks(), ordered) !== before) wrong++;
-      pick('sake');
-      pick('soup');
-      await wait(Math.max(0, 400 - (performance.now() - started)));
-    }
-    remote.setRecs({ 'c:touch-test': null });
-    await settle(other);
-    assert(wrong === 0, '別の作業に記録が入った回数 ' + wrong);
-    assert(accepted === 25, accepted + '／25 回しか押せません');
-  });
+      remote.setRecs({ 'c:touch-test': null });
+      await settle(other);
+      assert(wrong === 0, '別の作業に記録が入った回数 ' + wrong);
+      assert(accepted === 25, accepted + '／25 回しか押せません');
+  }));
   await test('第4回 5 容量・詰まりの知らせと回線切れを分ける', async () => {
     const mock = await ready();
     pick('sake');
@@ -2420,7 +2813,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       await settle(ws.store);
       await until(() => same(mock.mapView().map, map) && mock.mapView().ready);
       assert(mock.session.selected === 'sokuseki' && mock.session.pending(key, 'sku') &&
-        q('.zone-tasks [data-task=sku] button').textContent === '送信待ち', '選択か送信待ちが失われました');
+        sending(q('.zone-tasks [data-task=sku] button')), '選択か送信待ちが失われました');
     } finally {
       backend.txn = txn;
       gate.release();
@@ -2627,7 +3020,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         const picker = find('#zone-picker');
         picker.value = 'sokuseki';
         picker.dispatchEvent(new Event('change'));
-        assert(find('[data-task="price"] button')?.textContent === '済み', '済みの欄が出ません');
+        assert(find('[data-task="price"] [role=checkbox]'), '済みの欄が出ません');
       }, () => sessionStorage.setItem(attemptStorage, data));
     }
     setAttempts([]);

@@ -512,7 +512,7 @@
       place.number = Math.max(place.number, last + 1);
       last = place.number;
     }
-    return places.sort((a, b) => (a.order ?? a.number) - (b.order ?? b.number) || a.number - b.number);
+    return places;
   }
   function cleanToday(state, date) {
     const today = weekday(date);
@@ -560,7 +560,9 @@
   function taskStatus(today, entry, limit) {
     if (!entry) return { red: true, note: '記録なし' };
     const age = day(today) - day(entry.d);
-    return { red: age > limit, note: age > limit ? age + '日' : '' };
+    const due = Number.isFinite(day(entry.d)) ? offset(entry.d, Number(limit)) : '';
+    const red = age > limit;
+    return { done: entry.d === today, red, due, limit, note: red ? age + '日' : '' };
   }
 
   function weeklyStatus(today, entry) {
@@ -814,11 +816,13 @@
   }
 
   // 各押下は別のキー。取り消しの印も同じ記録の中で合わせる。
+  const legacyStamp = (id, entry) => 'legacy:' + id + ':' + entry.d;
   function currentTask(record, id) {
     const presses = record.presses?.[id];
-    if (!presses) return { entry: record.t?.[id] };
-    const stamp = Object.keys(presses).sort().reverse().find(key => !record.undone?.[key]);
-    return { stamp, entry: stamp ? presses[stamp] : record.prior?.[id] || undefined };
+    const stamp = Object.keys(presses || {}).sort().reverse().find(key => !record.undone?.[key]);
+    if (stamp) return { stamp, entry: presses[stamp] };
+    const entry = presses ? record.prior?.[id] : record.t?.[id];
+    return { entry: entry && !record.undone?.[legacyStamp(id, entry)] ? entry : undefined };
   }
 
   function taskRecord(record = { t: {} }) {
@@ -941,6 +945,63 @@
       const previous = currentTask(raw(key), id).stamp;
       const time = Math.max(Date.now(), previous ? Number(previous.slice(0, 16)) + 1 : 0);
       return String(time).padStart(16, '0') + '-' + crypto.randomUUID();
+    }
+
+    // 棚は当日、火曜の作業は直近の火曜から次の火曜の前日まで。
+    function inCurrentRound(key, entry) {
+      const now = currentDate();
+      return key === 'w:tue' ? weeklyStatus(now, entry).done : entry?.d === now;
+    }
+    function checkboxState(key, id, state) {
+      const record = raw(key, state);
+      const { stamp, entry } = currentTask(record, id);
+      const active = Object.keys(record.presses?.[id] || {}).filter(token => !record.undone?.[token]).sort();
+      return {
+        stamp: stamp || (entry && legacyStamp(id, entry)),
+        version: stringify([stamp, entry, active])
+      };
+    }
+    function toggleTask(key, id, expected, by, signal, stamp, reverting) {
+      const save = () => {
+        if (checkboxState(key, id).version !== expected) {
+          notify('ほかの人が先に記録しました');
+          return 0;
+        }
+        if (!reverting) return done(key, id, by, stamp);
+        if (!by || !recordable(key) || pending(key, id) || !ready()) return 0;
+        const record = raw(key);
+        const { entry } = currentTask(record, id);
+        if (entry && !inCurrentRound(key, entry)) {
+          notify(key === 'w:tue' ? '前の週の記録は 外せません' : '前の日の記録は 外せません');
+          return 0;
+        }
+        if (!entry || checkboxState(key, id).stamp !== stamp) {
+          notify('ほかの人が先に記録しました');
+          return 0;
+        }
+        const cancellation = { by, at: Date.now() };
+        record.undone = { ...record.undone };
+        record.undoDetails = { ...record.undoDetails };
+        const cancel = token => {
+          if (record.undone[token]) return;
+          record.undone[token] = true;
+          record.undoDetails[token] = cancellation;
+        };
+        for (const [token, item] of Object.entries(record.presses?.[id] || {})) {
+          if (inCurrentRound(key, item)) cancel(token);
+        }
+        const prior = record.presses?.[id] ? record.prior?.[id] : entry;
+        if (inCurrentRound(key, prior)) {
+          cancel(legacyStamp(id, prior));
+          if (!record.presses?.[id]) {
+            (record.presses ||= {})[id] = {};
+            (record.prior ||= {})[id] = prior;
+          }
+        }
+        undo.delete(undoId(key, id));
+        return put(key, record, id);
+      };
+      return key === 'w:tue' ? save() : checkShelf(key, save, signal);
     }
 
     function done(key, id, by, stamp) {
@@ -1104,23 +1165,6 @@
       return id;
     }
 
-    function moveCleanPlace(id, step) {
-      if (!access.active() || !ready()) return 0;
-      const places = cleanPlaces(coll.getState()).filter(place => place.active || !place.additionUndone);
-      const index = places.findIndex(place => place.id === id);
-      const next = index + step;
-      if (index < 0 || Math.abs(step) !== 1 || !places[next]) return 0;
-      const rank = place => place.order ?? place.number;
-      const a = places[index], b = places[next];
-      if (rank(a) !== rank(b)) return coll.setRecs({
-        ['pf:' + a.id + ':order']: stringify(rank(b)),
-        ['pf:' + b.id + ':order']: stringify(rank(a))
-      });
-      [places[index], places[next]] = [b, a];
-      return coll.setRecs(Object.fromEntries(places.map((place, order) =>
-        ['pf:' + place.id + ':order', stringify(order)])));
-    }
-
     function addCleanType(value) {
       const type = value.trim();
       if (!access.active() || !ready() || !type || type === '棚' || Object.hasOwn(cleanKinds, type)) return 0;
@@ -1131,8 +1175,8 @@
     }
 
     return {
-      coll, taskStamp, get date() { return currentDate(); }, get, access, changeSetting, conf, pending, denied,
-      writeCleaning, savePlace, addCleanMapPlace, setCleanWeekday, moveCleanPlace, addCleanType,
+      coll, taskStamp, checkboxState, toggleTask, get date() { return currentDate(); }, get, access, changeSetting, conf, pending, denied,
+      writeCleaning, savePlace, addCleanMapPlace, setCleanWeekday, addCleanType,
       get selected() { return selected; },
       select(key) {
         if (key !== selected) undo.clear();

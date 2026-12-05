@@ -50,7 +50,6 @@ button:disabled,select:disabled,input:disabled,.zone-tasks button:disabled{backg
 .tr{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#7586a0;font-size:13px;font-weight:normal;line-height:1.2}
 .reason{display:block;font-size:13px;color:#4c5c70;margin-top:2px}
 button[data-tr]::after{content:attr(data-tr);display:block;color:#7586a0;font-size:13px;font-weight:normal;line-height:1.2}
-.zone-tasks .late button[data-tr]:not(:disabled){color:var(--blue);background:#fff}
 button[data-tr]:disabled::after{color:#4c5c70}
 .map-cell{fill:#fff;stroke:#aab7c4;stroke-width:1}
 .zone{fill:#d4e6f7}
@@ -90,14 +89,33 @@ h2{font-size:15px;color:var(--blue);margin:14px 0 6px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 8px;min-height:52px}
 .row>strong{min-width:0}
 .row .history{display:flex;align-items:center;gap:8px;margin-left:auto;white-space:nowrap;font-size:14px}
+.row .history{flex-wrap:wrap;gap:1px 6px}
+.row:has(.task-due) .history{line-height:1;row-gap:0}
+.task-due{flex-basis:100%;color:#48647f;white-space:normal}
+.task-due span{white-space:nowrap}
+.task-filters{display:flex;flex-wrap:wrap;gap:1px}
+.task-filters button{flex:1 0 auto;min-width:48px;min-height:48px;padding:0 1px;border-radius:8px;font-size:12px;font-weight:bold;line-height:1.15}
+.filter-label{white-space:nowrap}
+.filter-count{display:inline-block;margin-inline-start:3px;color:var(--red)}
+.task-filters .tr{display:block;font:9px/1.2 Arial,"Nirmala UI",sans-serif;white-space:nowrap;overflow:visible;color:#48647f}
+.task-filters button[aria-pressed=true]{background:var(--blue);color:white}
+.task-filters button[aria-pressed=true] :is(.tr,.filter-count){color:inherit}
+.owner-zero{grid-column:1/-1;margin:0;font-size:13px;color:#48647f}
 .row button{min-width:66px;font-weight:bold}
-.row .undo{min-width:96px}
+.row button.task-checkbox{
+  height:48px;width:48px;min-width:48px;padding:0;border:0;background:transparent;color:inherit;
+  display:grid;place-items:center;justify-self:end
+}
+.task-checkbox::before{
+  content:'';display:grid;place-items:center;width:26px;height:26px;box-sizing:content-box;
+  border:2.5px solid #1e40af;border-radius:6px;background:#fff;color:#fff;font-size:18px
+}
+.task-checkbox[aria-checked=true]::before{content:'✓';background:#1e40af}
+.task-checkbox:disabled::before{opacity:.6}
+.task-checkbox[data-actor-needed]::before{outline:2px solid var(--red);outline-offset:2px}
 .zone-tasks{border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .zone-tasks .row{min-height:52px;padding:4px 10px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:0 8px}
 .zone-tasks .row.late{background:#fdecec;border-color:#f2b5b5}
-.zone-tasks .late button:not(:disabled){background:var(--blue);color:#fff;border-color:var(--blue)}
-.zone-tasks .late button[data-tr]:not(:disabled):is(:hover,:active){background:#104f87;color:#fff}
-.zone-tasks .late button[data-tr]:not(:disabled):is(:hover,:active)::after{color:inherit}
 .zone-tasks .row>strong{align-self:end}
 .zone-tasks .history{margin:0;grid-row:2;align-self:start;padding-top:3px}
 .zone-tasks .row button{grid-column:2;grid-row:1 / 3}
@@ -141,6 +159,13 @@ h2{font-size:15px;color:var(--blue);margin:14px 0 6px}
   #detail[data-view=overview] .metrics{margin-top:4px}
   #detail[data-view=overview] .metric{padding-block:3px}
   #detail[data-view=overview] h2{margin-block:3px 2px}
+}
+@media(min-width:960px) and (max-width:1100px) and (orientation:landscape){
+  #detail[data-view=overview]{display:grid;grid-template-columns:96px minmax(0,1fr);align-content:start;column-gap:6px}
+  #detail[data-view=overview]>*{grid-column:1/-1}
+  #detail[data-view=overview]>.heading{grid-column:1;align-items:start;justify-content:center;flex-direction:column;gap:2px}
+  #detail[data-view=overview]>.task-filters{grid-column:2}
+  .task-filters button{font-size:11px}
 }
 @media(min-width:1101px) and (max-height:660px){
   #detail[data-view=overview] .owners{row-gap:4px}
@@ -238,13 +263,11 @@ body.shelf-work #task-notices .notice-more-label{white-space:nowrap}
 @media(max-width:375px){
   body.shelf-work:not(.cleaning){--clean-notices-height:134px}
 }
-body.shelf-work .row[data-task]{height:88px;min-height:88px;display:grid;grid-template-columns:minmax(0,1fr) 108px;grid-template-rows:minmax(0,1fr) auto;gap:0 6px}
+body.shelf-work .row[data-task]{height:88px;min-height:88px;display:grid;grid-template-columns:minmax(0,1fr) 48px;grid-template-rows:minmax(0,1fr) auto;gap:0 6px}
 body.shelf-work .row[data-task]>strong{align-self:center;overflow-wrap:anywhere}
 body.shelf-work .row[data-task] .history{grid-row:2;margin:0;padding:0}
 body.shelf-work .row[data-task] button{grid-column:2;grid-row:1 / 3;align-self:center;height:64px;min-width:0;padding-inline:3px;overflow-wrap:anywhere}
 body.shelf-work .row[data-task] .reason .tr{display:block}
-body.shelf-work .row[data-task] button.undo{font-size:14px;line-height:1.1;word-break:keep-all;overflow-wrap:normal}
-body.shelf-work .row[data-task] button.undo::after{font-size:11px;word-break:normal;overflow-wrap:anywhere}
 @media(min-width:960px), (min-width:641px) and (max-height:450px){
   body.shelf-work .panel:has(.zone-tasks){padding-block:6px}
   body.shelf-work #detail>.owner{margin-block:2px 3px}
@@ -364,9 +387,8 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
 .clean-settings .clean-options{display:flex;flex-wrap:wrap;gap:4px}
 .clean-weekdays button{border-radius:50%;width:48px;min-width:48px;height:48px;padding:0}
 .clean-place-list{display:grid;gap:4px;margin:6px 0;padding:3px}
-.clean-place-order{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;gap:2px;align-items:center;
+.clean-place-order{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;align-items:center;
   padding-bottom:3px;border-bottom:1px solid #c5ceda}
-.clean-place-order .clean-move{font-size:14px;text-align:center;padding:0}
 .clean-place-order .clean-weekdays{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px}
 .clean-place-order .clean-weekdays button{text-align:center;padding:0}
 .clean-weekday-unset{display:block;color:#b91c1c;font-size:12px}
@@ -480,7 +502,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   </form>
 </dialog>
 <script src="../core.js?v=ad468c1a"></script>
-<script src="../uribaspec.js?v=d78ada31"></script>
+<script src="../uribaspec.js?v=f3dea6c2"></script>
 <script>
 (async function () {
   const $ = id => document.getElementById(id);
@@ -513,7 +535,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   const liveNotice = notice.closest('.note');
   let date = Uriba.today();
   const md = d => d.slice(5).split('-').map(Number).join('/');
-  const displayDate = () => md(date) + '（' + '日月火水木金土'[Uriba.weekday(date)] + '）';
+  const displayDate = (day = date) => md(day) + '（' + '日月火水木金土'[Uriba.weekday(day)] + '）';
   const query = new URLSearchParams(location.search);
   const embedded = query.get('embedded') === '1';
   const demo = query.get('mem') === '1' || (!embedded && query.has('today'));
@@ -548,7 +570,6 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   const conflict = 'ほかの人が先に記録しました';
   const cleanConflict = 'ほかの人が 先に 記録しました';
   const cleanUndoComplete = '取り消しは 済みました';
-  const undoAgain = '取り消しを もう一度';
   const storeName = host ? host.stores?.().find(item => item.id === sid)?.name : '大町';
   const wsName = 'ws~' + (host ? sid : 'sample');
   let mapView = { map: null, ready: false, error: false, names: {}, duplicates: new Set() };
@@ -680,17 +701,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
         hit.onclick = event => {
           const x = event.clientX;
           const y = event.clientY;
-          let nearest = key;
-          let best = Infinity;
-          for (const [id, area] of hitNodes) {
-            if (!area.classList.contains('active')) continue;
-            const box = area.getBoundingClientRect();
-            if (x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
-            const cellBox = zoneNodes.get(id).getBoundingClientRect();
-            const distance = Math.hypot(Math.max(cellBox.left - x, 0, x - cellBox.right), Math.max(cellBox.top - y, 0, y - cellBox.bottom));
-            if (distance < best) { nearest = id; best = distance; }
-          }
-          chooseFromMap(nearest, zoneNodes.get(nearest), event);
+          chooseFromMap(key, zoneNodes.get(key), event, true);
         };
         hitNodes.set(key, hit);
       }
@@ -714,26 +725,32 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     drawLabels();
   }
 
-  function chooseFromMap(key, node, event) {
-    const rect = node.getBoundingClientRect();
-    const fromMap = event instanceof MouseEvent || event instanceof KeyboardEvent;
-    if (!fromMap || !node.classList.contains('zone') || Math.min(rect.width, rect.height) >= 44) {
+  function chooseFromMap(key, node, event, expanded = false) {
+    if (!(event instanceof MouseEvent) || !event.detail || !node.classList.contains('zone')) {
       choose(key);
       return;
     }
     const area = scroller.getBoundingClientRect();
-    const keyboard = event.type === 'keydown' || !event.detail;
-    const x = keyboard ? rect.left + rect.width / 2 : event.clientX;
-    const y = keyboard ? rect.top + rect.height / 2 : event.clientY;
+    const { clientX: x, clientY: y } = event;
     const candidates = [];
     for (const [id, other] of zoneNodes) {
-      if (id === key || !other.classList.contains('zone')) continue;
+      if (!other.classList.contains('zone')) continue;
       const box = other.getBoundingClientRect();
       if (box.right <= area.left || box.left >= area.right || box.bottom <= area.top || box.top >= area.bottom) continue;
-      const distance = Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
-      if (distance <= 44) candidates.push({ id, distance });
+      const dx = Math.max(box.left - x, x - box.right);
+      const dy = Math.max(box.top - y, y - box.bottom);
+      const distance = dx <= 0 && dy <= 0 ? Math.max(dx, dy) : Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
+      const hit = hitNodes.get(id)?.getBoundingClientRect();
+      const inHit = hit && x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom;
+      if (id === key || distance <= 1 || (expanded && inHit)) candidates.push({ id, distance });
     }
-    const ids = [key, ...candidates.sort((a, b) => a.distance - b.distance).slice(0, 4).map(item => item.id)];
+    candidates.sort((a, b) => a.distance - b.distance);
+    const best = candidates[0];
+    const ids = candidates.filter(item => item.distance - best.distance <= 1).map(item => item.id);
+    if (ids.length === 1) {
+      choose(best.id);
+      return;
+    }
     nearby.replaceChildren(...ids.map(id => button(Uriba.cellName(zones.get(id)), () => {
       choose(id);
       picker.focus({ preventScroll: true });
@@ -976,6 +993,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
 
   const words = {
     done: ['Done', 'सकियो'],
+    todo: ['To do', 'बाँकी'],
     undo: ['Undo', 'रद्द गर्ने'],
     pending: ['Sending', 'पठाउँदै'],
     syncing: ['Checking', 'जाँच हुँदैछ'],
@@ -1021,7 +1039,12 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   let offlineTimer;
   const online = () => store.status().online && navigator.onLine !== false;
   let undoTimer;
-  function taskRow(key, id, name, entry, status, action, reverting, pending, delay) {
+  const shelfPressedAt = new Map();
+  function taskRow(key, id, name, entry, status, state) {
+    const reverting = !!status.done;
+    const pending = session.pending(key, id);
+    const delay = session.undoDelay(key, id);
+    const { stamp: shownStamp, version } = session.checkboxState(key, id, state);
     if (delay && (!undoTimer || delay < undoTimer.delay)) {
       clearTimeout(undoTimer?.timer);
       undoTimer = { delay, timer: setTimeout(render, delay) };
@@ -1030,8 +1053,17 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     row.classList.toggle('late', status.red);
     row.dataset.task = id;
     const history = make('div', '', 'history');
-    if (entry) history.append(make('span', md(entry.d) + ' ' + entry.by));
-    if (status.note) history.append(make('strong', status.note, status.red ? 'red' : ''));
+    if (entry) {
+      const time = reverting && /^\d{16}-/.test(shownStamp) ?
+        ' ' + new Date(Number(shownStamp.slice(0, 16))).toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' }) : '';
+      history.append(make('span', md(entry.d) + time + ' ' + entry.by, 'task-actor'));
+    }
+    if (status.note && status.note !== 'まだ') history.append(make('strong', status.note, status.red ? 'red' : ''));
+    if (status.due && !status.red) {
+      const due = make('span', status.done ? '次は ' + displayDate(status.due) + ' まで' : md(status.due) + ' まで', 'task-due');
+      if (status.done) due.append(make('span', '（' + status.limit + '日ごと）'));
+      history.append(due);
+    }
     const label = make('strong', name);
     const operation = key + ':' + id;
     const reason = pending ? ['送信待ち', 'pending'] : delay || confirming.has(operation)
@@ -1043,7 +1075,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       label.append(statusText);
     }
     const retry = unsavedShelfUndo.get(operation);
-    row.append(label, history, button(retry ? undoAgain : pending ? '送信待ち' : reverting && !delay ? '取り消し' : '済み',
+    row.append(label, history, button('',
       event => {
         const control = event.currentTarget;
         const intent = pressIntent.get(control);
@@ -1054,7 +1086,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
           showCleanNotice(completed.text);
           return;
         }
-        if ((intent && (intent.disabled || intent.label !== control.textContent)) ||
+        if ((intent && (intent.disabled || intent.version !== version)) ||
             (event.isTrusted && event.detail > 0 && !intent)) {
           showCleanNotice(movedCleaning);
           return;
@@ -1073,8 +1105,15 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
         clearCleanNotice();
         message = '';
         if (actorName()) {
+          if (performance.now() - (shelfPressedAt.get(operation) ?? -Infinity) < 1000) return;
           const by = actorName();
-          const stamp = session.taskStamp(key, id, reverting);
+          shelfPressedAt.set(operation, performance.now());
+          if (reverting) {
+            const accepted = window.confirm('外しますか？\nUncheck?／चिन्ह हटाउने?');
+            shelfPressedAt.set(operation, performance.now());
+            if (!accepted) return;
+          }
+          const stamp = reverting ? (retry?.stamp ?? shownStamp) : session.taskStamp(key, id, false);
           const state = coll.getState();
           const record = key === 'w:tue' ? state.tue : state.zones[key.slice(2)];
           const seen = Object.keys(record?.presses?.[id] || {});
@@ -1090,13 +1129,14 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
             settled = true;
             taskChecks.delete(check);
             confirming.delete(operation);
+            if (!saved && !online()) shelfPressedAt.delete(operation);
             attempt.state = saved ? 'queued' : 'failed';
             updateAttempts([attempt]);
             render();
           };
           if (check) taskChecks.set(check, finish);
           try {
-            const result = action(check?.signal, stamp, by);
+            const result = session.toggleTask(key, id, version, by, check?.signal, stamp, reverting);
             if (typeof result?.then === 'function') {
               confirming.add(operation);
               result.then(finish, () => finish(0));
@@ -1107,13 +1147,15 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
           }
         } else message = staff.length ? '押す人を 選んでください。' : '名簿が読めません。作業を記録できません。';
         render();
+        if (!actorName()) control.dataset.actorNeeded = '';
         control.focus({preventScroll:true});
-      }, retry || reverting && !delay && !pending ? 'undo' : ''));
+      }, 'task-checkbox'));
     const control = row.lastElementChild;
     control.disabled = !!reason && !(retry && pending && online() && !confirming.has(operation));
-    control.dataset.tr = retry ? 'Retry undo／फेरि रद्द गर्नुहोस्' :
-      translation(pending ? 'pending' : reverting && !delay ? 'undo' : 'done');
-    control.setAttribute('aria-label', name + ' ' + control.textContent);
+    control.dataset.version = version;
+    control.setAttribute('role', 'checkbox');
+    control.setAttribute('aria-checked', String(reverting));
+    control.setAttribute('aria-label', name + '／' + translation(reverting ? 'done' : 'todo'));
     if (reason) control.setAttribute('aria-describedby', 'reason-' + id);
     return row;
   }
@@ -1124,10 +1166,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     const tasks = make('div', '', 'zone-tasks');
     const { t } = session.get('z:' + key, state);
     for (const [id, name] of Object.entries(Uriba.tasks)) {
-      const undo = session.canUndo(id);
-      tasks.append(taskRow('z:' + key, id, name, t[id], Uriba.taskStatus(date, t[id], shelf.days[id]),
-        (signal, stamp, by) => undo ? session.revert(id, signal, stamp) : session.done(id, by, signal, stamp), undo, session.pending('z:' + key, id),
-        session.undoDelay('z:' + key, id)));
+      tasks.append(taskRow('z:' + key, id, name, t[id], Uriba.taskStatus(date, t[id], shelf.days[id]), state));
     }
     const summary = make('section', '', 'store-summary');
     const heading = make('div', '', 'heading');
@@ -1146,28 +1185,39 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       const entry = t[id];
       const status = Uriba.weeklyStatus(date, entry);
       if (status.done) done++;
-      const undo = session.canUndoWeekly(id);
-      weekly.append(taskRow('w:tue', id, name, entry, status,
-        (_, stamp, by) => undo ? session.revertWeekly(id, stamp) : session.doneWeekly(id, by, stamp), undo, session.pending('w:tue', id),
-        session.undoDelay('w:tue', id)));
+      weekly.append(taskRow('w:tue', id, name, entry, status, state));
     }
     return { weekly, done };
   }
   function ownerCounts(red) {
     const owners = make('div', '', 'owners');
     owners.setAttribute('aria-label', '担当ごとの赤の区画');
-    for (const by of new Set([...staff, ...red.map(item => item.by)])) {
+    let zero = 0;
+    for (const by of new Set([...staff, '', ...red.map(item => item.by)])) {
       const count = red.filter(item => item.by === by).length;
+      if (!count) { zero++; continue; }
       const card = make('div', '', 'owner-card');
       const name = make('span', by || '担当なし');
       if (!by) name.dataset.unassigned = '';
       if (name.textContent.length > 7) card.classList.add('wide-name');
-      card.append(name, make('b', String(count), count ? 'red' : ''));
+      card.append(name, make('b', String(count), 'red'));
       owners.append(card);
     }
+    if (zero) owners.append(make('p', 'ほか ' + zero + '人は 0', 'owner-zero'));
     return owners;
   }
-  function showOverview(red, total, state, conf) {
+  const taskFilterLabels = {
+    '': ['全部', 'All', 'सबै'],
+    price: ['プライス', 'Price', 'मूल्य'],
+    kepin: ['欠品', 'Out', 'सकियो'],
+    kijun: ['基準在庫', 'Stock', 'मौज्दात'],
+    sku: ['SKU', 'SKU', 'एसकेयू'],
+    seiso: ['清掃', 'Clean', 'सफाइ'],
+    kigu: ['器具', 'Tools', 'उपकरण']
+  };
+  let taskFilter = '';
+  function showOverview(red, all, state, conf) {
+    const total = all.length;
     const heading = make('div', '', 'heading');
     heading.append(make('h1', '店全体の管理状況'), make('span', displayDate(), 'date'));
     const metrics = make('div', '', 'metrics');
@@ -1181,19 +1231,43 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       metric.append(make('small', label), make('b', count.toString(), style), make('span', suffix));
       metrics.append(metric);
     }
+    const filters = make('div', '', 'task-filters');
+    filters.setAttribute('role', 'group');
+    filters.setAttribute('aria-label', '作業の種類');
+    const tasksByShelf = all.map(({ key }) => ({ key, tasks: session.get('z:' + key, state).t }));
+    const stillToDo = (tasks, id) => tasks[id]?.d !== date;
+    for (const [id, [label, en, ne]] of Object.entries(taskFilterLabels)) {
+      const count = id ? tasksByShelf.filter(({ tasks }) => stillToDo(tasks, id)).length : red.length;
+      const filter = button('', () => {
+        taskFilter = id;
+        render();
+      });
+      const caption = make('span', label, 'filter-label');
+      caption.append(make('b', String(count), 'filter-count'));
+      const tr = make('span', en + ' ' + ne, 'tr');
+      filter.append(caption, tr);
+      filter.dataset.filter = id;
+      filter.setAttribute('aria-pressed', String(id === taskFilter));
+      filters.append(filter);
+    }
     const overdue = make('div', '', 'overdue');
-    for (const { key, first } of red) {
+    const items = taskFilter ? tasksByShelf.filter(({ tasks }) => stillToDo(tasks, taskFilter)).map(({ key, tasks }) => ({
+      key, first: taskFilter, entry: tasks[taskFilter]
+    }))
+      .sort((a, b) => (a.entry?.d || '').localeCompare(b.entry?.d || '')) : red;
+    for (const { key, first } of items) {
       const status = Uriba.taskStatus(date, session.get('z:' + key, state).t[first], conf.shelf(key).days[first]);
       const item = button('', () => choose(key));
       item.dataset.zone = key;
-      const extra = make('span', Uriba.tasks[first] + '　', 'red');
-      extra.append(make('em', status.note));
+      const extra = make('span', Uriba.tasks[first] + '　', status.red ? 'red' : '');
+      extra.append(make('em', status.note || (status.due ? md(status.due) + ' まで' : '')));
       item.append(make('b', Uriba.cellName(zones.get(key))), extra, make('i', '›'));
       overdue.append(item);
     }
-    if (!red.length) overdue.append(make('p', '赤い区画なし'));
-    updateWork('overview', heading, metrics, make('h2', '火曜の2つ（店全体で1回ずつ）'), weekly,
-      make('h2', '担当ごとの赤の区画'), ownerCounts(red), make('h2', '赤い区画（古い順）'), overdue);
+    if (!items.length) overdue.append(make('p', taskFilter ? 'まだの棚なし' : '赤い区画なし'));
+    updateWork('overview', heading, filters, metrics, make('h2', '火曜の2つ（店全体で1回ずつ）'), weekly,
+      make('h2', '担当ごとの赤の区画'), ownerCounts(red),
+      make('h2', taskFilter ? 'まだの棚（古い順）' : '赤い区画（古い順）'), overdue);
   }
   let shelfLayoutAt = -Infinity;
   const shelfRowMoved = new WeakMap();
@@ -1218,11 +1292,19 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
         if (control.textContent !== nextControl.textContent) control.textContent = nextControl.textContent;
         control.className = nextControl.className;
         control.disabled = nextControl.disabled;
-        control.dataset.tr = nextControl.dataset.tr;
+        control.dataset.version = nextControl.dataset.version;
+        control.setAttribute('aria-checked', nextControl.getAttribute('aria-checked'));
+        if (actorName()) delete control.dataset.actorNeeded;
         control.removeAttribute('aria-describedby');
         if (nextControl.hasAttribute('aria-describedby')) control.setAttribute('aria-describedby', nextControl.getAttribute('aria-describedby'));
         control.setAttribute('aria-label', nextControl.getAttribute('aria-label'));
         control.onclick = nextControl.onclick;
+      } else if (current.classList.contains('task-filters') && next.classList.contains('task-filters')) {
+        Array.from(current.children).forEach((control, i) => {
+          const updated = next.children[i];
+          control.setAttribute('aria-pressed', updated.getAttribute('aria-pressed'));
+          control.querySelector('.filter-count').textContent = updated.querySelector('.filter-count').textContent;
+        });
       } else if (next.querySelector('[data-task]') && current.children.length === next.children.length) {
         const children = Array.from(next.children);
         children.forEach((child, i) => update(current.children[i], child));
@@ -1245,7 +1327,10 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   }, true);
   detail.addEventListener('pointerdown', event => {
     const control = event.target.closest('[data-task] button');
-    if (control) pressIntent.set(control, { disabled: control.disabled, label: control.textContent, at:performance.now() });
+    if (control) pressIntent.set(control, { disabled: control.disabled, version: control.dataset.version, at:performance.now() });
+  }, true);
+  detail.addEventListener('keydown', event => {
+    if (event.repeat && event.target.matches('.task-checkbox') && ['Enter', ' '].includes(event.key)) event.preventDefault();
   }, true);
   for (const type of ['pointercancel', 'keydown']) {
     detail.addEventListener(type, event => pressIntent.delete(event.target), true);
@@ -1460,6 +1545,8 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   }
   const noticeWords = {
     [conflict]: words.conflict,
+    '前の日の記録は 外せません': ['You can’t uncheck a previous day’s record', 'अघिल्लो दिनको रेकर्डबाट चिन्ह हटाउन मिल्दैन'],
+    '前の週の記録は 外せません': ['You can’t uncheck a previous week’s record', 'अघिल्लो हप्ताको रेकर्डबाट चिन्ह हटाउन मिल्दैन'],
     [cleanConflict]: words.conflict,
     [cleanUndoComplete]: ['Undo completed', 'रद्द भइसकेको छ'],
     [movedCleaning]: ['The list moved. Press again', 'सूची सरेको छ। फेरि थिच्नुहोस्'],
@@ -2034,7 +2121,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     const placesPanel = make('div');
     const list = make('div', '', 'clean-place-list');
     list.setAttribute('aria-label', '清掃する 場所');
-    for (const [index, place] of places.entries()) {
+    for (const place of places) {
       const label = place.number + ' ' + place.name + ' ・ ' + place.type + ' ・ ' +
         (place.active ? '使う' : 'しまう');
       const days = Uriba.cleanWeekdays(place);
@@ -2045,12 +2132,6 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       const row = make('div', '', 'clean-place-order');
       row.dataset.place = place.id;
       row.append(select);
-      for (const [step, text] of [[-1, '↑'], [1, '↓']]) {
-        const move = button(text, () => { session.moveCleanPlace(place.id, step); render(true); }, 'clean-move');
-        move.setAttribute('aria-label', place.name + (step < 0 ? 'を 上へ' : 'を 下へ'));
-        move.disabled = !places[index + step] || !!blockedTask();
-        row.append(move);
-      }
       const weekdays = make('div', '', 'clean-weekdays');
       weekdays.setAttribute('role', 'group');
       weekdays.setAttribute('aria-label', place.name + 'の 曜日');
@@ -2323,7 +2404,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
         updateWork('off:' + key, heading, make('p', '売場直しの 対象外'));
       }
     } else if (!editing) {
-      if (map) showOverview(red, all.length, state, conf);
+      if (map) showOverview(red, all, state, conf);
       else updateWork('no-map', make('p', mapView.error ? '地図を 読めません' : mapView.loaded ? 'この店の 地図は ありません' : '地図を 読みこみ中'));
     }
     if (editing && !document.activeElement?.matches('.settings-fields input, .settings-fields select')) showSettings(conf, key, state);
