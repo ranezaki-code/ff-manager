@@ -13,6 +13,16 @@ function context(s=source,enabled=true){
  vm.runInContext(s.slice(start,end).replace('const AM_HO_LIST = true','const AM_HO_LIST = '+enabled),c);return c;
 }
 const run=(c,s)=>vm.runInContext(s,c);
+test('5454 overdue first, then tag and time',()=>{
+ const rows=[['A','fire',2,0],['B','fire',1,3],['C','soon',2,1],['D','todo',1,4],['E','soon',1,2]].map(([id,k,tr,s])=>({id,k,tr,w:{id},s}));
+ const c=vm.createContext({rows,amNxOrdered:()=>rows.map(x=>x.w),amNxSlot:x=>({s:x.s})});
+ assert.equal(run(c,fn('amNxListQueue')+';amNxListQueue(rows,0).map(x=>x.id).join(\'\')'),'BAEDC');
+});
+test('5454 departure, pair confirmation, and handover preview gate starting',()=>{
+ assert.match(fn('amPreCount'),/amPreReady/);
+ assert.match(fn('amPreGo'),/amPreReady/);
+ assert.match(fn('amPreSubmit'),/amPrePairReady/);
+});
 function tabClasses(){const values=new Set();return {contains:k=>values.has(k),toggle(k,on){if(on)values.add(k);else values.delete(k);}};}
 test('97ho1 all store configurations mount once, after request, without writes',()=>{
  for(const config of [{},{amNx:{}},{amNx:{on:1}},{amNx:{on:1,gv:{on:1}}}]){const c=context();c.state=config;const before=JSON.stringify([c.state,c.storage]);run(c,'amHoMount();amHoMount()');assert.ok(c.nodes['tab-handover']);assert.ok(c.nodes['handover-view']);assert.ok(c.nodes['ho-notes']);assert.match(c.nodes['tab-request'].html,/aria-label="引き継ぎ事項"/);assert.equal((c.nodes['tab-request'].html.match(/id="tab-handover"/g)||[]).length,1);assert.equal(JSON.stringify([c.state,c.storage]),before);}
@@ -43,7 +53,7 @@ test('97ho7 mutation checks reject state writes, badge recomputation and false m
  const c2=context(source.replace("if(!AM_HO_LIST||document.getElementById('tab-handover')) return;","if(document.getElementById('tab-handover')) return;"),false);run(c2,'amHoMount()');assert.throws(()=>assert.equal(c2.nodes['tab-handover'],undefined));
 });
 test('97ho8 syntax, LF, Unicode and generated body agree',()=>{
- let count=0;for(const f of ['ws/index.html','v2/ws/index.html','v2/wstest.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert.ok(!s.includes('\r')&&!s.includes('\uFFFD'));for(const m of s.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)){if(/src=/.test(m[1])||(/type=/.test(m[1])&&!/id="v2-main"/.test(m[1])))continue;new vm.Script(m[2]);count++;}}assert.equal(count,18);assert.match(source,/APP_VERSION = '5\.45\.3'/);assert.match(source,/aria-label="引き継ぎ事項"/);assert.match(source,/नयाँ स्क्रिनमा/);const gen=fs.readFileSync(path.join(root,'v2/ws/index.html'),'utf8');assert.equal(fn('amHoRender',gen),fn('amHoRender'));
+ let count=0;for(const f of ['ws/index.html','v2/ws/index.html','v2/wstest.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert.ok(!s.includes('\r')&&!s.includes('\uFFFD'));for(const m of s.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)){if(/src=/.test(m[1])||(/type=/.test(m[1])&&!/id="v2-main"/.test(m[1])))continue;new vm.Script(m[2]);count++;}}assert.equal(count,18);assert.match(source,/APP_VERSION = '5\.45\.4'/);assert.match(source,/aria-label="引き継ぎ事項"/);assert.match(source,/नयाँ स्क्रिनमा/);const gen=fs.readFileSync(path.join(root,'v2/ws/index.html'),'utf8');assert.equal(fn('amHoRender',gen),fn('amHoRender'));
 });
 
 function tabsCheck(s=source){

@@ -639,7 +639,13 @@ async function preRecords(){
   const w=nxWin(); if(!w) return; if(_preSid!==curStore) return hmClose(); if(!_hmPw) return hmAskBoss(preRecords,true);
   const rows=await w.amPreRecords(_hmPw); _hmPw='';
   if(!Array.isArray(rows)) return preDraw('記録を読めませんでした');
-  hmOv(`<h3>業務開始前のチェック：今日と前の7日</h3><div style="max-height:60vh;overflow-y:auto">${rows.length?rows.map(r=>`<p>${escapeHtml(r.date)}　${escapeHtml(r.name||'名前なし')}　${escapeHtml(new Date(r.at).toLocaleTimeString('ja-JP'))}</p>`).join(''):'記録はありません'}</div><button type="button" class="hm-btn" onclick="preDraw()">もどる</button><button type="button" class="hm-btn" data-o="x">閉じる</button>`);
+  const e=escapeHtml, time=t=>e(new Date(t).toLocaleTimeString('ja-JP'));
+  const head=['日付','名前','記録の 時刻','帰る 時刻','身だしなみ'].map(label=>`<th scope="col" style="padding:6px;text-align:left">${label}</th>`).join('');
+  const body=rows.map(r=>{
+    const detail=r.mi?`<b>${e(r.mi.by)}</b> <small>${time(r.mi.t)}</small>${r.mi.items.map(x=>`<div>${e(x.ja)} ${x.fixed?'✗ → ':''}${x.ok?'○':'✗'}</div>`).join('')}`:'—';
+    return `<tr>${[e(r.date),e(r.name||'名前なし'),time(r.at),e(r.out||'—'),detail].map((cell,i)=>`<td${i<=3?' class="pre-record-nowrap"':''}>${cell}</td>`).join('')}</tr>`;
+  }).join('');
+  hmOv(`<h3>業務開始前のチェック：今日と前の7日</h3><style>#hm-box:has(#pre-records){width:min(680px,calc(100vw - 32px))}#pre-records td{padding:8px 6px;border-top:1px solid #cbd5e1;vertical-align:top;line-height:1.4}.pre-record-nowrap{white-space:nowrap}</style><div id="pre-records" style="max-height:60vh;overflow:auto">${rows.length?`<table style="width:100%;border-collapse:collapse;overflow-wrap:anywhere"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`:'記録はありません'}</div><div class="hm-row2"><button type="button" style="min-height:48px" class="hm-btn" onclick="preDraw()">もどる</button><button type="button" style="min-height:48px" class="hm-btn" data-o="x">閉じる</button></div>`);
 }
 function nxOpen(){
   if(!hmBoss()) return hmAskBoss(nxOpen);
