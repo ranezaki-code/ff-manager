@@ -3153,6 +3153,7 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 .nxa .nxa-more{font-size:var(--f13);color:var(--ink2);font-weight:700;display:flex;justify-content:center;align-items:center;gap:4px;padding:4px;flex:none}
 .nxa .nxa-more small{display:inline}
 .nxa .nxa-below{position:sticky;bottom:0;flex:none;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--ink);color:#fff;font-weight:800;border-radius:6px;font-size:var(--f16);text-align:center}
+.nxa.port.has-map .nxa-below{z-index:3}
 .nxa .nxa-below[hidden]{display:none}
 .nxa .nxa-below small{display:inline;color:#fff;opacity:.8}
 .nxa .nxa-none.long{background:#FFFBEF;border:1px solid #EED9A8;color:#13294B}
@@ -4183,6 +4184,21 @@ html.nx-fit::-webkit-scrollbar{width:0}
 .ws539-person{display:inline-flex;align-items:center;gap:5px;background:#f1f5f9;border-radius:999px;padding:3px 8px;font-size:16px;white-space:normal}
 .ws539-person.practice,.ws539-name.practice{background:#fffbeb;color:#78350f;border:1px solid #f59e0b}.ws539-person em{font-size:14px;font-style:normal}
 .ws539-prmsg{font-size:15px;white-space:normal;background:#fffbeb;color:#78350f;border-radius:7px;padding:6px 9px;margin-top:7px;overflow-wrap:anywhere}
+.ws539-prmsg .am-tr{font-size:12px;color:inherit}
+.nxa.port.has-map .nxa-rn.ct:has(.ws539-people)>.nm{padding-right:0}
+.nxa.port.has-map .nxa-rn .ws539-people{gap:4px;margin-top:4px}
+.nxa.port.has-map .nxa-rn .ws539-people:has(.ws539-person:only-child){display:inline-flex;vertical-align:middle;margin:0 0 0 4px}
+.nxa.port.has-map .nxa-rn .ws539-person{padding:2px 5px}
+.nxa.port.has-map .nxa-rn .ws539-prmsg{margin-top:0;padding:2px 6px;line-height:1.25}
+@media(max-width:800px){
+  .nxa.port.has-map .nxa-rn:has(.ws539-allpractice){display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:2px}
+  .nxa.port.has-map .nxa-rn:has(.ws539-allpractice)>.nm{grid-column:1 / -1}
+  .nxa.port.has-map .nxa-rn:has(.ws539-allpractice)>.nxa-schedule{grid-column:1;grid-row:2}
+  .nxa.port.has-map .nxa-rn:has(.ws539-allpractice)>.tm{grid-column:2;grid-row:2;margin-top:0}
+  .nxa.port.has-map .nxa-rn:has(.ws539-allpractice)>.rk{grid-column:1 / -1}
+  .nxa.port.has-map .nxa-rn:has(.ws539-allpractice)>.rk~.nxa-schedule,
+  .nxa.port.has-map .nxa-rn:has(.ws539-allpractice)>.rk~.tm{grid-row:3}
+}
 .ws539-actions,.ws539-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .ws539-actions button,.ws539-chips button,.ws539-settings button,.ws539-learning button{min-height:46px;font-size:16px;white-space:normal;max-width:100%;padding:8px 12px}
 .ws539-chips button.on{background:#dbeafe;border:2px solid #1d4ed8;color:#1d4ed8}
@@ -5405,7 +5421,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.45.2'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.45.3'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14857,7 +14873,12 @@ function am539People(r){return am539TeamState(r).people;}
 function am539TeamEvent(r,action,n,now){const id=amDevId()+'_'+Math.random().toString(36).slice(2);if(!r.wsTeamEvents)r.wsTeamEvents={};const order=1+Math.max(0,...Object.values(r.wsTeamEvents).map(e=>e.order||0));r.wsTeamEvents[id]={id,action,n,order,at:new Date(now).toISOString()};}
 function am539PeopleHtml(r,w){
   const ps=am539People(r), practice=ps.filter(p=>am539Practice(w,p.n)), near=ps.filter(p=>!am539Practice(w,p.n));
-  return am539TeamState(r).rejected.map(n=>'<div role="alert" class="ws539-prmsg">'+escapeHtml(n)+'：いっぱい（3人）のため 入れませんでした</div>').join('')+'<div class="ws539-people">'+ps.map(p=>'<span class="ws539-person'+(am539Practice(w,p.n)?' practice':'')+'">'+amNxAv2(p.n,28)+escapeHtml(p.n)+(am539Practice(w,p.n)?' <em>🔰練習中</em>':'')+'</span>').join('')+'</div>'+practice.map(p=>'<div class="ws539-prmsg">'+escapeHtml(p.n)+'さんは 練習中です。'+(near.length?escapeHtml(near.map(p=>p.n+'さん').join('・'))+'、近くで見てあげてください。':'分からない時は 作業の手順を ひらく。')+'</div>').join('');
+  const notes=!practice.length?'':near.length
+    ?practice.map(p=>'<div class="ws539-prmsg">'+escapeHtml(p.n)+'さんは 練習中です。'+escapeHtml(near.map(p=>p.n+'さん').join('・'))+'、近くで見てあげてください。</div>').join('')
+    :'<div class="ws539-prmsg ws539-allpractice">🔰 練習中です。1人で進めず、この作業を 習得ずみの人に 聞いてください。'+
+      amTr2('You’re in training. Before going ahead on your own, ask someone who has mastered this task.',
+        'तपाईं तालिममा हुनुहुन्छ। एक्लै अघि नबढ्नुहोस्। यो काम गर्न सिकिसकेको व्यक्तिलाई सोध्नुहोस्।')+'</div>';
+  return am539TeamState(r).rejected.map(n=>'<div role="alert" class="ws539-prmsg">'+escapeHtml(n)+'：いっぱい（3人）のため 入れませんでした</div>').join('')+'<div class="ws539-people">'+ps.map(p=>'<span class="ws539-person'+(am539Practice(w,p.n)?' practice':'')+'">'+amNxAv2(p.n,28)+escapeHtml(p.n)+(am539Practice(w,p.n)?' <em>🔰練習中</em>':'')+'</span>').join('')+'</div>'+notes;
 }
 function am539LearningHtml(w,names){
   if(!w) return ''; return '<div class="ws539-learning"><b>習得（この作業を 1人で できる人）</b>'+names.map(n=>{ const r=am539Learn(w,n), done=r&&r.action==='done'; return '<div class="ws539-learnrow"><span>'+escapeHtml(n)+'<small>'+(done?'習得ずみ・'+escapeHtml(r.by)+'・'+escapeHtml(r.at.slice(0,10)):am539Tracked(w)?'🔰 練習中':'習得の記録なし')+'</small></span><button type="button" class="nx-sub" data-w="'+escapeHtml(w.id)+'" data-n="'+escapeHtml(n)+'" onclick="if(am539LearnPut(this.dataset.w,this.dataset.n,'+!!done+'))am539Settings(this.dataset.w)"'+(am539CanLearn(w,n,!!done)?'':' disabled')+'>'+(done?'取り消す':'習得完了にする')+'</button></div>'; }).join('')+'<p>店長と この作業の権限の人が 押せます。取り消しは 押した人か 店長。</p></div>';
@@ -15777,8 +15798,51 @@ function amNxMapSvg(map,sc,st,glow,pins,warn){   // 5.27：warn＝困った の 
   });
   out+=top.join('');
   map.cells.forEach(c=>{ if(glow.indexOf(c.id)<0) return; const m=10/sc; out+=`<rect class="glowring" x="${c.x-m}" y="${c.y-m}" width="${c.w+2*m}" height="${c.h+2*m}" rx="${6/sc}" fill="none" stroke="#13294B" stroke-width="${3/sc}" stroke-dasharray="${8/sc} ${6/sc}" pointer-events="none"/>`; });
-  const per={}; (pins||[]).forEach(p=>{ const c=map.cells.find(x=>x.id===p.cid); if(!c) return; const r=15/sc, j=per[c.id]=(per[c.id]||0)+1, cx=Math.min(c.x+c.w-r*0.6-(j-1)*r*1.7, map.w-r), cy=Math.max(c.y+r*0.2, r), col=p.by?amNxCol(p.by):'#98a2b3';
-    out+=`<g class="who" pointer-events="none"><circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" stroke="#fff" stroke-width="${3/sc}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${17/sc}" font-weight="900" fill="#fff">${escapeHtml(amNxIni(p.by))}</text></g>`; });
+  const per=new Map(), placed=[];
+  (pins||[]).forEach(p=>{
+    if(!per.has(p.cid)) per.set(p.cid,[]);
+    per.get(p.cid).push(p.by);
+  });
+  const r=15/sc, edge=16.5/sc, step=2*edge;
+  const clamp=(x,limit)=>Math.max(edge,Math.min(limit-edge,x));
+  const free=points=>points.every(([x,y])=>placed.every(([px,py])=>Math.hypot(x-px,y-py)>=step-0.001));
+  for(const [cid,names] of per){
+    const c=map.cells.find(x=>x.id===cid); if(!c) continue;
+    const x=clamp(c.x+c.w-Math.min(edge,c.w/2),map.w);
+    const y=clamp(c.y+Math.min(edge,c.h/2),map.h);
+    let points=null;
+    if(c.w>=step&&c.h>=step){
+      for(const vertical of [false,true]){
+        if((vertical?c.h:c.w)<step*names.length) continue;
+        const row=names.map((_,i)=>[x-(vertical?0:i*step),y+(vertical?i*step:0)]);
+        if(row.every(([px,py])=>px>=edge&&py>=edge&&px<=map.w-edge&&py<=map.h-edge)&&free(row)){ points=row; break; }
+      }
+    }
+    if(!points){
+      // 丸が 入らない 時は 人数を 1つに まとめ、空いている 近くに 出す。
+      points=[[x,y]];
+      if(!free(points)){
+        const nearby=[];
+        for(let dy=edge;dy<map.h;dy+=edge){
+          for(let dx=-dy;dx<=dy;dx+=edge){
+            nearby.push([clamp(x+dx,map.w),clamp(y-dy,map.h)],[clamp(x+dx,map.w),clamp(y+dy,map.h)]);
+          }
+          for(let yy=-dy+edge;yy<dy;yy+=edge){
+            nearby.push([clamp(x-dy,map.w),clamp(y+yy,map.h)],[clamp(x+dy,map.w),clamp(y+yy,map.h)]);
+          }
+          const open=nearby.filter(p=>free([p]));
+          if(open.length){ points=[open.reduce((a,b)=>Math.hypot(b[0]-x,b[1]-y)<Math.hypot(a[0]-x,a[1]-y)?b:a)]; break; }
+          nearby.length=0;
+        }
+      }
+    }
+    points.forEach(([cx,cy],i)=>{
+      const by=names[i], label=points.length===1&&names.length>1?'＋'+names.length:amNxIni(by);
+      const col=by?amNxCol(by):'#98a2b3';
+      placed.push([cx,cy]);
+      out+=`<g class="who" data-cid="${escapeHtml(cid)}" pointer-events="none"><circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" stroke="#fff" stroke-width="${3/sc}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${17/sc}" font-weight="900" fill="#fff">${escapeHtml(label)}</text></g>`;
+    });
+  }
   (warn||[]).forEach(cid=>{ const c=map.cells.find(x=>x.id===cid); if(!c) return; const s=30/sc, h=s*0.88, cx=Math.min(Math.max(c.x+c.w/2,s/2+1),map.w-s/2-1), cy=Math.min(Math.max(c.y+c.h/2,h*0.62+1),map.h-h*0.38-1);   // 5.27：困った の ⚠（マスの まん中・押す所は 下の マス）
     out+=`<g class="trbw" pointer-events="none"><path d="M${cx} ${cy-h*0.62} L${cx+s/2} ${cy+h*0.38} L${cx-s/2} ${cy+h*0.38} Z" fill="#D62B1F" stroke="#fff" stroke-width="${2.6/sc}" stroke-linejoin="round"/><text x="${cx}" y="${cy+h*0.12}" text-anchor="middle" dominant-baseline="central" font-size="${19/sc}" font-weight="900" fill="#fff">!</text></g>`; });
   return out+'</svg>';
@@ -15843,11 +15907,14 @@ function amNxCkHtml(r,now,B,ph){
   const extra=`<details class="ws539-extra"><summary>＋ 一緒にやる・習得</summary><div>${am539TeamActions(r)}</div></details>`;
   const cancel=`<div class="ws539-cancel"><div class="nxa-cancel"><button type="button" class="nxb nxa-cl" data-k="${escapeHtml(r.k)}" onclick="amRunCancel(this.dataset.k)">取り消し<small>Cancel / रद्द</small></button></div>${compact?'':extra}</div>`;
   const past=amNxRunPast(r,now), tk=past&&amNxRunTaken(r), left=(ck&&!tk)?ck.left:0;   // 5.36.5：past＝戻る 時刻を すぎた 印／tk＝その後に 別の 印か 記録が ある（押すと 閉じるだけ。✓ は 次の 人の 物なので 出さない）
+  const people=am539People(r);
+  const manual=L.base&&people.length&&people.every(p=>am539Practice(L.base,p.n))
+    ?`<button type="button" class="nxb nxa-cl" data-w="${escapeHtml(L.base.id)}" aria-label="作業の手順を ひらく" onclick="amOpenArea(this.dataset.w)">作業の手順を ひらく<small>Open task instructions / काम गर्ने तरिका खोल्नुहोस्</small></button>`:'';
   if(tk) body=amNxLateDone(r.raw||r,amNxClose(r).at)?`<div class="nxa-lgn">この 作業は 別の 人の 記録が 入っています。「印を 閉じる」で 外します${amTr2('Someone else recorded this. Tap Close.','अरूले रेकर्ड गर्नुभयो। बन्द थिच्नुहोस्।')}</div>`:`<div class="nxa-lgn">この 印の 後に、別の 人の 印か 記録が 入っています。「印を 閉じる」で 外します（押し忘れに 1件 残ります）${amTr2('Someone took this later. Tap Close: it stays as one missed entry.','पछि अरूले लिनुभयो। बन्द थिच्नुहोस्: एउटा छुटेको रूपमा रहन्छ।')}</div>`;
   else if(past) body=`<div class="nxa-lgn">終わっていたら「✓ 終わった」。やっていない・ほかの人が やるなら「取り消し」${amTr2('Finished? Tap ✓ Done. Not done, or someone else? Tap Cancel.','सकियो भने ✓ थिच्नुहोस्। नगरेको वा अरूले गर्ने भए रद्द थिच्नुहोस्।')}</div>`+body;   // 5.36.2：押し忘れた 印の 外し方を その場で
   return `<div class="nxa-ck" id="nxa-ck" data-k="${escapeHtml(r.k)}" style="--pc:${c};left:${B.x}px;top:${B.y}px;width:${B.w}px;height:${B.h}px">${amCtrChip(L.base,ph)}<div class="hd"><h2>${amNxStamp(L.tag,32)}<span>${escapeHtml(L.full)}</span></h2><button type="button" class="nxb fx" data-k="${escapeHtml(r.k)}" onclick="amNxFix(this.dataset.k)">名前</button><button type="button" class="nxb x" onclick="amNxShut()">とじる</button></div>
     <div class="meta">${amNxAv2(am539People(r)[0]?.n||r.by,28)}${ph?'':`<span>${escapeHtml(am539People(r).map(p=>p.n).filter(Boolean).join('・')||'名前なし')} ${past?'の 印が 残っています':'取りかかり中'}</span>`}<span class="num">${mn}分${g?` ／ 目標${g}分`:''}</span>${ck?`<span class="num" style="color:var(--ink)">✓ ${ck.n}/${ck.keys.length}</span>`:''}${compact?extra:''}</div>
-    <div class="grow">${body}</div>
+    <div class="grow">${manual}${body}</div>
     ${compact?'':cancel}<div class="nxa-finr">${compact?cancel:''}<button type="button" class="nxb nxa-trbb" data-k="${escapeHtml(r.k)}" onclick="amNxTrbAskT(this.dataset.k)"><span class="ex" aria-hidden="true">!</span><span>困った<small>Problem / समस्या</small></span></button><button type="button" class="nxb nxa-fin" data-k="${escapeHtml(r.k)}" onclick="amNxFinTap(this.dataset.k)"${left?' disabled':''}>${amNxIco('check',26,left?'#465773':'#fff')}<span>${left?(compact?`あと ${left}つ ✓`:`あと ${left}つ ✓ で 終わる`):tk?'印を 閉じる':am539People(r).length>1?(compact?'✓ 全員ぶん':'✓ 終わった（全員ぶん）'):'✓ 終わった'}<small>${left?`${left} left / ${left} बाँकी`:tk?'Close / बन्द':'Done / सकियो'}</small></span></button></div></div>`;   // 5.27：「困った」は 終わったの 左に 小さく
 }
 /* 新しい画面を 描く（renderMapView から）。読むだけ・保存しない。大きさは 今の 画面から 決める（ページが 送れない形） */
@@ -15964,18 +16031,37 @@ function amNxRenderBody(view){
   if(typeof amHoTabsSize==='function') amHoTabsSize(view,!!map&&!ckR);
   const vr=view.getBoundingClientRect(), vis=vr.width>0, W=vis?Math.round(view.clientWidth):1024, ph=W<600, footH=(window.innerWidth>=621)?22:0;
   const topY=vis?vr.top+(window.scrollY||window.pageYOffset||0):60, H=Math.max(amHoMapMin(ph,!!map&&!ckR), Math.floor((window.innerHeight||768)-topY-footH));
-  const adH=isAdmin?(ph?96:52):0, topH=ph?56:64, bodyH=H-adH-topH, g=ph?8:16, gut=ph?0:44, port=!ph&&H>W;   // 5.31：スマホの 管理者の 帯は 2段（96px）
+  const adH=isAdmin?(ph?96:52):0, topH=ph?56:64, bodyH=H-adH-topH, g=ph?8:16, port=!ph&&H>W, gut=ph?0:port?28:44;   // 5.31：スマホの 管理者の 帯は 2段（96px）
   let M=null, C;
-  if(map&&!ph){ let mh=bodyH-2*g, mw=mh*map.w/map.h; const maxW=port?330:W*0.38; if(mw>maxW){ mw=maxW; mh=mw*map.h/map.w; } M={x:g,y:g,w:mw,h:mh}; C={x:Math.round(g+mw+gut),y:g,w:Math.round(W-(g+mw+gut)-g),h:bodyH-2*g}; }
+  if(map&&!ph){
+    // 縦は 作業の 列の 幅を 残し、地図は 350px 以上を 目安に 広げる。
+    const colMin=W-2*g-44-330>=600?600:395;
+    const maxW=port?Math.max(350,Math.min(W*0.45,W-2*g-gut-colMin)):W*0.38;
+    const mw=Math.min((bodyH-2*g)*map.w/map.h,maxW), mh=mw*map.h/map.w;
+    M={x:g,y:g,w:mw,h:mh}; C={x:Math.round(g+mw+gut),y:g,w:Math.round(W-(g+mw+gut)-g),h:bodyH-2*g};
+  }
   else if(map&&ph){ const mw=150, mh=Math.round(mw*map.h/map.w); M={x:g,y:g,w:mw,h:mh}; C={x:g,y:g+mh+8,w:W-2*g,h:Math.max(160,bodyH-2*g-mh-8)}; }
   else C={x:g,y:g,w:W-2*g,h:bodyH-2*g};
   const sel=_amNx.sel?cq.find(x=>x.id===_amNx.sel):null, runCells=r=>{ const w=r.sa?amWork(String(r.w).replace(/#af$/,'')):amWork(r.w); return w?amNxCellsOf(w):[]; };
   const glow=ckR?runCells(ckR):sel?sel.cells:(q[0]?q[0].cells:[]);
+  // ✓ の 窓の 線と 丸は、地図の 実際の 大きさで 同じ 区画を 選ぶ。
+  const runTarget=(r,cs)=>{
+    if(!M) return null;
+    const first=r.w==='coffee'&&cs.includes('cup')&&cs.includes('coffee')?'cup':
+      r.w==='toilet'&&cs.includes('wc1')&&cs.includes('wc2')?'wc1':'';
+    return first?map.cells.find(c=>c.id===first):amNxNearCell(map,cs,40*map.h/M.h);
+  };
+  const ckTarget=ckR&&runTarget(ckR,glow);
   const strong={}; q.slice(0,AM_NX_TOPN).forEach(x=>{ strong[x.id]=1; }); if(sel) strong[sel.id]=1;
   const cst={}, rank={late:0,run:1,soon:2,later:3};
   q.forEach(x=>{ const s=x.lock?'later':x.k==='fire'?'late':x.k==='soon'?'soon':'later', sg=!!strong[x.id]; x.cells.forEach(cid=>{ const cur=cst[cid]; if(!cur||rank[s]<rank[cur.s]) cst[cid]={s, strong:sg}; else if(cur.s===s&&sg) cur.strong=true; }); });
   const pins=[];
-  act.forEach(r=>{ const cs=runCells(r), pc=r.by?amNxCol(r.by):'#98a2b3'; cs.forEach(cid=>{ const cur=cst[cid]; if(!cur||rank.run<rank[cur.s]) cst[cid]={s:'run', strong:true, pc, pt:amNxTint(pc)}; }); if(cs.length) pins.push({cid:cs[0], by:r.by}); });
+  act.forEach(r=>{
+    const cs=runCells(r), people=am539People(r), by=people[0]?.n, pc=by?amNxCol(by):'#98a2b3';
+    cs.forEach(cid=>{ const cur=cst[cid]; if(!cur||rank.run<rank[cur.s]) cst[cid]={s:'run', strong:true, pc, pt:amNxTint(pc)}; });
+    const target=runTarget(r,cs);
+    if(target) people.forEach(p=>pins.push({cid:target.id, by:p.n}));
+  });
   const dupK={}; act.forEach(r=>{ const id=amNxRid(r); dupK[id]=(dupK[id]||0)+1; });
   const wide=!ph&&C.w>=600;   // 列が 600px 以上の 時だけ 名前と 時間を 横に 並べる
   const rowOf=(r,dp,rank)=>amNxRunRowHtml(r,now,ph,dp,(ho&&r.s<ho.cut)?ho.lab:'',wide,rank), lgM={}; lgA.forEach(r=>{ if(r.by) lgM[r.by]=(lgM[r.by]||0)+1; });   // 「2人が 取っています」は 動いている 印だけ
@@ -15996,7 +16082,7 @@ function amNxRenderBody(view){
   const used=amTagUse(), tagsUsed=amTagSorted().filter(t=>used[t.k]).slice(0,5);
   const ord=tagsUsed.length>1?`<div class="nxa-ord"${isAdmin?' onclick="amNxOrderPanel()" style="cursor:pointer"':''}><span class="lab">同じ急ぎなら</span>${tagsUsed.map(t=>`<span class="ol">${amNxStamp(t.k,20)}<b style="color:${amTagLook(t.k).c}">${escapeHtml(t.n)}</b></span>`).join('<span class="gt">›</span>')}</div>`:'';
   const chips=amNxStaffOrd(here).map(h=>{ /* 5.31.3：上の 丸の 列も 登録の 並び（staffList）。登録に 無い 名前は 後ろ（5.27.1 の きょうの 人を 先に、の 順） */ const n=hold[h.n]||0, c=amNxCol(h.n), lg=lgM[h.n]||0; return `<button type="button" class="nxb nxa-pc${(n||lg)?'':' free'}" data-k="${escapeHtml(h.k)}" style="--pc:${c};--pt:${amNxTint(c)}" onclick="amNxHereTap(this.dataset.k)">${amNxAv2(h.n,ph?32:36)}<span><b>${escapeHtml(ph?amNxIni(h.n):h.n)}</b><small>${[n?n+'つ 取りかかり中':'',lg?`長い ${lg}件`:''].filter(Boolean).join('・')||'あいている'}</small></span></button>`; }).join('');   // 5.36.3：長い 印は 分けて 書く
-  let h=`<div class="nxa ${ph?'ph':port?'port':'land'}${map&&ph?' map':''}${q.length>9?' many':''}${kcv?'':' queue'}" id="nx-wrap" style="height:${H}px">`;
+  let h=`<div class="nxa ${ph?'ph':port?'port':'land'}${map&&ph?' map':''}${map&&!ph?' has-map':''}${q.length>9?' many':''}${kcv?'':' queue'}" id="nx-wrap" style="height:${H}px">`;
   if(isAdmin) h+=`<div class="nxa-ad"><button type="button" class="am-cfgbtn nxa-trbad${T.band.length?' on':''}" id="nxt-open" onclick="amNxTrbList()">⚠ 困った ${T.band.length}</button><button type="button" class="am-cfgbtn nxa-trbad${NA.some(x=>x.y==='out'||x.y==='dz'||x.y==='exp')?' on':''}" id="nxn-open" onclick="amNumAlertList()">🔔 知らせ ${NA.length}</button>${amLcBandBtn(now)}<button type="button" class="am-cfgbtn" onclick="amOpenWorks()">📝 作業の 登録</button><button type="button" class="am-cfgbtn" onclick="amEditMap()">🗺 地図の 登録</button></div>`;   // 5.29：管理者の 帯は 1行（↕ やる順 は 🧰 の 中）   // 5.28：🔔 知らせ（範囲の 外・ずれ・入れ直し・気に なる 答え方。押すと 一覧）   // 5.27：⚠ 困った（店長 待ちの 数。押すと 一覧）
   h+=`<div class="nxa-top"><div class="nxa-clk num">${amHM(now)}</div><button type="button" class="nxb nxa-dn" onclick="amNxDoneList()" aria-label="きょう 終わった">${amNxIco('check',18,'#2F8F5B')}済 ${amNxDoneN(now)}</button>${amKcOn()?`<button type="button" class="nxb nxa-kc${kcv?' on':''}" id="nxa-kc" aria-pressed="${kcv}" aria-label="厨房スケジュール" onclick="amKcToggle()">${ph?'🍳':'🍳 厨房'}</button>`:''}</div>`;   // 5.29（店長 10/26「上が ごちゃごちゃ」）：「同じ急ぎなら（種類の 順）」は 上に 出さない（並びは 今までどおり。管理者は 🧰 の ↕ やる順）。厨房の 作業が ある 店だけ「🍳 厨房」
   h+=`<div class="nxa-body" id="nxa-body" style="height:${bodyH}px">`;
@@ -16040,7 +16126,7 @@ function amNxRenderBody(view){
   const doneHold=amFT()+AM_HOLD_MS;
   view.querySelectorAll('button.nxa-done-row').forEach(b=>{ b.dataset.hold=doneHolds.get(doneKey(b))||doneHold; });
   amLblGuard(document.querySelector('#nxa-map svg'));   // 5.29：マスの 外へ 出る 名前は 消す（実際の 字の 箱で）
-  _amNx.lay={M, gut, ph, wires:ckR?[{key:'', cells:glow, tone:'run', sel:true}]:(sel?[sel]:q.slice(0,AM_NX_TOPN)).filter(x=>x.cells.length).map((x,i)=>({key:x.id, cells:x.cells, tone:x.lock?'later':x.k==='fire'?'late':x.k==='soon'?'soon':'later', sel:!!sel||i===0}))};
+  _amNx.lay={M, gut, ph, wires:ckR?[{key:'', cells:ckTarget?[ckTarget.id]:glow, tone:'run', sel:true}]:(sel?[sel]:q.slice(0,AM_NX_TOPN)).filter(x=>x.cells.length).map((x,i)=>({key:x.id, cells:x.cells, tone:x.lock?'later':x.k==='fire'?'late':x.k==='soon'?'soon':'later', sel:!!sel||i===0}))};
   const col=document.getElementById('nxa-col');
   { const sk=document.getElementById('nxa-stk'); if(sk&&col&&sk.offsetHeight>col.clientHeight*0.55) sk.classList.add('nost'); }   // 取りかかり中が 列の 半分より 高い 時は 貼り付けない（急ぐ順が 見えなく なるため）
   { const a=col&&col.querySelector('.nxa-acts.top'), sk=col&&col.querySelector('.nxa-stk:not(.nost)'); if(a) a.style.top=(sk?sk.offsetHeight:0)+'px'; }   // 5.31.3：開いた 窓の 上の ボタンは、貼り付いた 取りかかり中の 下に 貼り付く   // 5.32（テス △1）：+6 の すき間に 送られた 名前が 見えたので 0 に（白の 影も 敷く）
@@ -16103,6 +16189,16 @@ function amNxFitCk(){
 function amNxBelow(){ const col=document.getElementById('nxa-col'), b=document.getElementById('nxa-below'); if(!col||!b) return; if(col.querySelector('.nxa-open')){ b.hidden=true; return; } /* 行を 開いている 間は 出さない（名前の ボタンに かぶらない） */ const cb=col.getBoundingClientRect().bottom-48; const n=Array.prototype.filter.call(col.querySelectorAll('.nxa-it'),r=>r.getBoundingClientRect().bottom>cb+2).length;
   if(n){ b.hidden=false; b.innerHTML=`下に あと ${n}件 ▼<small>${n} more / थप ${n}</small>`; } else b.hidden=true; }
 function amNxBelowGo(){ const col=document.getElementById('nxa-col'); if(!col) return; try{ col.scrollBy({top:Math.max(120,col.clientHeight*0.6),behavior:'smooth'}); }catch(_){ col.scrollTop+=200; } }
+function amNxNearCell(map,ids,y){
+  let best=null, distance=Infinity;
+  ids.forEach(id=>{
+    const c=map.cells.find(x=>x.id===id);
+    if(!c) return;
+    const d=Math.abs(c.y+c.h/2-y);
+    if(d<distance){ best=c; distance=d; }
+  });
+  return best;
+}
 /* 線：列の 左はしから、地図の 右の すき間（1本ごとに 別の 通り道）を 通って、マスの 右はしへ。マスが 上に ある 線ほど 地図に 近い 道（交わらない） */
 function amNxWires(){
   const L=_amNx.lay, ln=document.getElementById('nxa-lines'); if(!ln) return; ln.innerHTML='';
@@ -16114,8 +16210,8 @@ function amNxWires(){
   const bel=document.getElementById('nxa-below'), bottom=cr.bottom-((bel&&!bel.hidden)?48:0), stk=col&&col.querySelector('.nxa-stk:not(.nost)'), top=Math.max(cr.top,stk?stk.getBoundingClientRect().bottom:cr.top);   // 5.27：貼り付いた 取りかかり中の 下に かくれた 行には 線を 引かない
   L.wires.forEach(wd=>{
     let ry; if(panel) ry=cr.top+40; else { const row=rows.find(e=>e.dataset.w===wd.key); if(!row) return; const r=row.getBoundingClientRect(); ry=r.top+r.height/2; if(wd.sel&&col.querySelector('.nxa-open'))ry=Math.max(top+10,Math.min(bottom-10,ry)); if(ry<top+4||ry>bottom-4) return; }
-    let best=null; wd.cells.forEach(cid=>{ const c=map.cells.find(x=>x.id===cid); if(!c) return; const cy=oy+(c.y+c.h/2)*s; if(!best||Math.abs(cy-ry)<Math.abs(best.cy-ry)) best={cy, cx:ox+(c.x+c.w)*s}; });
-    if(best) items.push({wd, ry:ry-br.top, cy:best.cy-br.top, cx:best.cx-br.left});
+    const best=amNxNearCell(map,wd.cells,(ry-oy)/s);
+    if(best) items.push({wd, ry:ry-br.top, cy:oy+(best.y+best.h/2)*s-br.top, cx:ox+(best.x+best.w)*s-br.left});
   });
   items.sort((a,b)=>a.cy-b.cy);
   const x0=L.M.x+L.M.w+6, step=Math.max(6,(L.gut-12)/Math.max(1,items.length)), ex=cr.left-br.left; let out='';
