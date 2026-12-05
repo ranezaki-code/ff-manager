@@ -621,6 +621,82 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       clean.remove();
     }
   }
+  const mapLayouts = [];
+  for (const [width, height, minimums] of [
+    [820, 1180, [475, 310, 475]], [768, 1024, [440, 290, 412]],
+    [1180, 820, [346, 392, 302]], [1024, 768, [318, 352, 251]]
+  ]) {
+    for (const [index, mode] of ['清掃', '清掃の 設定', '棚'].entries()) {
+      await test('売場図の大きさと比率 ' + mode + ' ' + width + '×' + height, async () => {
+        const measure = (doc, map, places = []) => {
+          const drawing = doc.querySelector('.drawing').getBoundingClientRect();
+          const board = doc.querySelector(mode === '棚' ? '#overlay' : '#clean-board');
+          const box = board.getBoundingClientRect();
+          const transform = (mode === '棚' ? board : board.querySelector('svg')).getScreenCTM();
+          const w = mode === '棚' ? map.w * transform.a : box.width;
+          const h = mode === '棚' ? map.h * transform.d : box.height;
+          const error = Math.abs(w / h / (map.w / map.h) - 1);
+          const left = mode === '棚' ? transform.e : box.left;
+          const top = mode === '棚' ? transform.f : box.top;
+          const horizontalOverflow = [...doc.querySelectorAll('main, .panel, #detail')]
+            .map(node => node.scrollWidth - node.clientWidth);
+          const overflow = Math.max(0, drawing.left - left, drawing.top - top,
+            left + w - drawing.right, top + h - drawing.bottom,
+            doc.documentElement.scrollWidth - width, ...horizontalOverflow);
+          const cells = [...board.querySelectorAll('.clean-cell')];
+          const parts = cells.filter((node, i) => {
+            const cell = map.cells[i], rect = node.getBoundingClientRect();
+            return Math.max(Math.abs(rect.left - (transform.e + cell.x * transform.a)),
+              Math.abs(rect.top - (transform.f + cell.y * transform.d)),
+              Math.abs(rect.width - cell.w * transform.a), Math.abs(rect.height - cell.h * transform.d)) > 1;
+          }).length;
+          const pins = [...board.querySelectorAll('.clean-pin')];
+          const shifted = pins.filter(pin => {
+            const place = places.find(item => item.id === pin.dataset.place);
+            const target = cells[map.cells.findIndex(cell => String(cell.id) === place?.cell)];
+            if (!target || doc.defaultView.getComputedStyle(pin).visibility !== 'visible') return true;
+            const dot = pin.firstElementChild.getBoundingClientRect();
+            const shelf = target.getBoundingClientRect();
+            const link = pin.previousElementSibling;
+            const angle = parseFloat(link.style.transform.slice(7));
+            const length = parseFloat(link.style.width);
+            const x = dot.left + dot.width / 2, y = dot.top + dot.height / 2;
+            if (!Number.isFinite(angle) || !Number.isFinite(length)) return true;
+            const endX = x + Math.cos(angle) * length, endY = y + Math.sin(angle) * length;
+            return endX < shelf.left - 1 || endX > shelf.right + 1 ||
+              endY < shelf.top - 1 || endY > shelf.bottom + 1 ||
+              dot.left < left || dot.top < top || dot.right > left + w || dot.bottom > top + h;
+          }).length + Math.abs(pins.length - places.length);
+          mapLayouts.push({ width, height, mode, w, h, error, overflow, shifted, parts });
+          assert(w >= minimums[index], '地図の幅 ' + w.toFixed(2) + 'px、必要な幅 ' + minimums[index] + 'px');
+          assert(error <= .01 && overflow <= .05 && parts === 0 && shifted === 0,
+            '比率の差 ' + (error * 100).toFixed(2) + '%、はみ出し ' + overflow.toFixed(2) +
+            'px、部品のずれ ' + parts + '、丸のずれ ' + shifted);
+        };
+        if (mode === '棚') {
+          await withShelfLayout(width, height, doc => measure(doc, doc.defaultView.uribaMock.mapView().map));
+        } else {
+          await withCleaning(async (mock, doc) => {
+            let places = Uriba.cleanPlaces(mock.session.coll.getState());
+            if (mode === '清掃の 設定') {
+              mock.session.access.unlock = async () => true;
+              mock.session.access.active = () => true;
+              doc.getElementById('settings').click();
+              doc.getElementById('phrase').value = 'test-only';
+              doc.querySelector('#unlock form').requestSubmit();
+              await until(() => doc.querySelector('.clean-settings'));
+              const row = doc.querySelector('.clean-place-order');
+              row.querySelector('button').click();
+              places = places.filter(place => place.active && place.cell);
+            }
+            await wait(100);
+            measure(doc, mock.mapView().map, places);
+          }, { width, height, count:9 });
+        }
+      });
+    }
+  }
+  window.__mapLayouts = mapLayouts;
   await test('点検1 清掃を済みにしても行が移動しない', () => withCleaning(async (mock, doc) => {
     const ids = () => [...doc.querySelectorAll('.clean-item button')].map(button => button.id);
     const initial = ids();
@@ -1087,6 +1163,137 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       mock.render();
     }
   }, {width:390, height:844, count:9}));
+  async function openCleanSettings(mock, doc) {
+    mock.session.access.unlock = async () => true;
+    mock.session.access.active = () => true;
+    doc.getElementById('settings').click();
+    doc.getElementById('phrase').value = 'test-only';
+    doc.querySelector('#unlock form').requestSubmit();
+    await until(() => doc.querySelector('.clean-settings'));
+  }
+  for (const editing of [false, true]) {
+    await test('清掃設定 再修正 1 地図で入力中の位置を決める ' + (editing ? '変更' : '追加'), () => withCleaning(async (mock, doc) => {
+      await openCleanSettings(mock, doc);
+      const places = () => Uriba.cleanPlaces(mock.session.coll.getState());
+      const before = places().length;
+      const control = editing ? doc.querySelector('.clean-place-order button') :
+        [...doc.querySelectorAll('.clean-settings button')].find(button => button.textContent === '＋ 場所を 足す');
+      control.click();
+      const form = () => doc.querySelector('.clean-settings form');
+      const name = form().querySelector('input');
+      name.value = '位置の 試験';
+      name.dispatchEvent(new Event('input', {bubbles:true}));
+      const cell = doc.querySelector('#clean-board button.clean-cell:not(:disabled)');
+      cell.click();
+      assert(places().length === before, '別の場所が足されました');
+      assert([...form().querySelectorAll('select')].some(select => select.value === cell.dataset.cell), '入力中の位置が変わりません');
+      assert(form().querySelector('input').value === '位置の 試験', '入力した名前が消えました');
+      form().requestSubmit();
+      assert(places().some(place => place.name === '位置の 試験' && place.cell === cell.dataset.cell), '位置を保存できません');
+    }));
+  }
+  await test('清掃設定 再修正 2 遅れて届く切で後の入が消えない', async () => {
+    const [stores, [a, b]] = await cleanPair();
+    const id = Uriba.cleanPlaces({})[0].id;
+    a.setCleanWeekday(id, 3, true);
+    await settle(...stores);
+    const on = session => Uriba.cleanPlaces(session.coll.getState())[0].weekdays?.includes(3);
+    await until(() => on(b));
+    a.setCleanWeekday(id, 3, false);
+    stores[0].be.setOnline(false);
+    await wait(50);
+    b.setCleanWeekday(id, 3, false);
+    await settle(stores[1]);
+    b.setCleanWeekday(id, 3, true);
+    await settle(stores[1]);
+    stores[0].be.setOnline(true);
+    await settle(...stores);
+    assert(on(a) && on(b), '先に押した切が残りました');
+  });
+  for (const check of ['3 一覧を送る', '4 取り消した行を隠す', '5 名前なしの区画を直せる']) {
+    await test('清掃設定 再修正 ' + check, () => withCleaning(async (mock, doc) => {
+      await openCleanSettings(mock, doc);
+      const places = () => Uriba.cleanPlaces(mock.session.coll.getState());
+      const cell = doc.querySelector('#clean-board button[data-cell="back"]');
+      assert(cell, '名前のない区画がありません');
+      cell.click();
+      const added = places().find(place => place.cell === 'back');
+      assert(added, '場所を足せません');
+      const getRow = () => doc.getElementById('clean-place-' + added.id)?.parentElement;
+      if (check.startsWith('3')) {
+        const weekday = getRow().querySelector('.clean-weekdays').getBoundingClientRect();
+        const list = getRow().parentElement.getBoundingClientRect();
+        const panel = doc.getElementById('detail').getBoundingClientRect();
+        assert(weekday.top >= Math.max(list.top, panel.top) &&
+          weekday.bottom <= Math.min(list.bottom, panel.bottom, doc.documentElement.clientHeight) + 1, '曜日が一覧の外です');
+      } else if (check.startsWith('4')) {
+        doc.querySelector('.clean-undo-add').click();
+        assert(places().some(place => place.id === added.id && !place.active), 'しまった記録がありません');
+        assert(!getRow(), '取り消した行が残りました');
+      } else {
+        assert(added.name === '名前なしの区画', '名前なしの区画が ' + added.name + ' で足されました');
+        getRow().querySelector('button').click();
+        const form = doc.querySelector('.clean-settings form');
+        const input = form.querySelector('input');
+        input.value = '試験の 区画';
+        input.dispatchEvent(new Event('input', {bubbles:true}));
+        form.requestSubmit();
+        assert(places().find(place => place.id === added.id).name === input.value, '名前を直せません');
+      }
+    }, {width:820, height:1180, count:12}));
+  }
+  await test('清掃設定 再修正 6 縦の地図に左の余白がある', () => withCleaning((mock, doc) => {
+    const map = doc.querySelector('.map').getBoundingClientRect();
+    const board = doc.querySelector('#clean-board').getBoundingClientRect();
+    assert(board.left - map.left >= 8, '左の余白 ' + (board.left - map.left) + 'px');
+  }, {width:820, height:1180}));
+  await test('清掃設定 2台で曜日を足すと両方が残る', async () => {
+    const [stores, [a, b]] = await cleanPair();
+    const id = Uriba.cleanPlaces({})[0].id;
+    assert(a.setCleanWeekday?.(id, 2, true) && b.setCleanWeekday?.(id, 5, true), '曜日を保存できません');
+    await settle(...stores);
+    await until(() => Uriba.cleanPlaces(a.coll.getState())[0].weekdays?.length === 2);
+    assert(same(Uriba.cleanPlaces(a.coll.getState())[0].weekdays, [2, 5]), '片方の曜日が消えました');
+    assert(a.setCleanWeekday(id, 0, true), '日曜を保存できません');
+    assert(same(Array.from({length:7}, (_, i) =>
+      Uriba.cleanToday(a.coll.getState(), '2026-12-0' + (i + 1)).some(row => row.place.id === id)),
+      [true, false, false, true, false, true, false]), '火金日だけ清掃に出ません');
+    assert(a.setCleanWeekday(id, 0, false), '日曜を外せません');
+    await settle(...stores);
+    await until(() => Uriba.cleanPlaces(b.coll.getState())[0].weekdays?.join() === '2,5');
+    assert(a.setCleanWeekday(id, 2, false) && b.setCleanWeekday(id, 5, false), '曜日を外せません');
+    await settle(...stores);
+    await until(() => [a, b].every(session => {
+      const place = Uriba.cleanPlaces(session.coll.getState())[0];
+      return !place.weekdays.length && place.weekday === null;
+    }));
+  });
+  await test('清掃設定 地図の区画を押すと場所と番号が足される', () => withCleaning(async (mock, doc) => {
+    mock.session.access.unlock = async () => true;
+    mock.session.access.active = () => true;
+    doc.getElementById('settings').click();
+    doc.getElementById('phrase').value = 'test-only';
+    doc.querySelector('#unlock form').requestSubmit();
+    await until(() => doc.querySelector('.clean-settings'));
+    const cell = doc.querySelector('#clean-board button.clean-cell:not(:disabled)');
+    assert(cell, '地図に追加できる区画がありません');
+    cell.click();
+    const places = Uriba.cleanPlaces(mock.session.coll.getState());
+    const place = places.find(row => row.number === 10);
+    assert(place?.name === cell.getAttribute('aria-label').replace(/\n/g, ' ') && place.type === 'フィルター',
+      '区画の名前と種類で追加されません');
+    assert(doc.querySelector('.clean-pin[data-place="' + place.id + '"]'), '番号の丸がありません');
+    const row = doc.querySelector('[data-place="' + place.id + '"].clean-place-order');
+    assert(row.textContent.includes('曜日未定（清掃に出ません）'), '曜日未定が出ません');
+    const weekdays = [...row.querySelectorAll('.clean-weekdays button')];
+    assert(weekdays.map(button => button.textContent).join('') === '火水木金土日月', '曜日の順が違います');
+    for (const button of weekdays) button.click();
+    assert(Uriba.cleanPlaces(mock.session.coll.getState()).find(item => item.id === place.id).weekdays.length === 7,
+      '全曜日を保存できません');
+    doc.querySelector('.clean-undo-add').click();
+    assert(!Uriba.cleanPlaces(mock.session.coll.getState()).find(item => item.id === place.id).active &&
+      !doc.querySelector('.clean-pin[data-place="' + place.id + '"]'), '追加を取り消せません');
+  }));
   await test('点検3 同時追加の番号は10・11', async () => {
     const [stores, sessions] = await cleanPair();
     const blank = { id:'', name:'', type:'フィルター', cell:null, weekday:null, active:true };

@@ -421,7 +421,7 @@
     days: Object.fromEntries(Object.keys(tasks).map(id => [id, 7]))
   };
 
-  const cleanPlaceFields = ['name', 'type', 'cell', 'weekday', 'active', 'order'];
+  const cleanPlaceFields = ['name', 'type', 'cell', 'weekday', 'active', 'order', 'additionUndone'];
 
   V2.defineSpec('uriba', {
     split(state = {}) {
@@ -485,14 +485,25 @@
     そのほか: 'Other／अन्य'
   };
   const cleanRecordKey = (date, id) => 'd:' + date + ':' + id;
+  const cleanWeekOrder = [2, 3, 4, 5, 6, 0, 1];
+  const cleanWeekdays = place => place.weekdays ?? (place.weekday == null ? [] : [place.weekday]);
+  const cleanFieldKey = (id, field) => 'pf:' + id + ':' + field;
   function cleanPlaces(state) {
     const defaults = Object.fromEntries(cleanDefaults.map(place => [place.id, place]));
     const fields = state.placeFields || {};
     const places = Object.entries({ ...defaults, ...state.places }).map(([id, { initial, ...record }]) => {
       const place = { ...defaults[id], ...initial, ...record };
       for (const field of cleanPlaceFields) {
-        const key = 'pf:' + id + ':' + field;
+        const key = cleanFieldKey(id, field);
         if (Object.hasOwn(fields, key)) place[field] = fields[key];
+      }
+      const base = cleanFieldKey(id, 'weekdaysBase');
+      if (Object.hasOwn(fields, base)) {
+        place.weekdays = cleanWeekOrder.filter(day => {
+          const press = fields[cleanFieldKey(id, 'weekdayPress-' + day)];
+          if (press != null) return press.startsWith('1:');
+          return fields[cleanFieldKey(id, 'weekday-' + day)] ?? (fields[base] === day);
+        });
       }
       return place;
     }).sort((a, b) => a.number - b.number || a.id.localeCompare(b.id));
@@ -504,7 +515,8 @@
     return places.sort((a, b) => (a.order ?? a.number) - (b.order ?? b.number) || a.number - b.number);
   }
   function cleanToday(state, date) {
-    return cleanPlaces(state).filter(place => place.active && place.weekday === weekday(date)).map(place => {
+    const today = weekday(date);
+    return cleanPlaces(state).filter(place => place.active && cleanWeekdays(place).includes(today)).map(place => {
       const key = cleanRecordKey(date, place.id);
       const record = state.cleaning?.[key] || {};
       return { place, key, ...currentTask(record, 'clean') };
@@ -1039,9 +1051,62 @@
       return coll.setRecs({ ['p:' + id]: stringify({ ...patch, id, number }) }) ? id : 0;
     }
 
+    function addCleanMapPlace(cell) {
+      const target = mapCell(cell);
+      if (!target || kindOf(target) === 'text' ||
+          cleanPlaces(coll.getState()).some(place => place.active && place.cell === cell)) return 0;
+      const name = (target.label || '').replace(/\n/g, ' ').trim() || '名前なしの区画';
+      return savePlace({ id:'', name, type:'フィルター', cell, weekday:null, active:true });
+    }
+
+    const editedWeekdays = new Set();
+    function syncCleanWeekdayMirrors() {
+      if (!access.active() || coll.pending() || !editedWeekdays.size) return;
+      const state = coll.getState();
+      const records = {};
+      for (const place of cleanPlaces(state)) {
+        const mirror = cleanFieldKey(place.id, 'weekdayMirror');
+        // 同時編集で外れた曜日を直す。旧版が直接書いた曜日はそのままにする。
+        if (!editedWeekdays.has(place.id) || state.placeFields?.[mirror] !== place.weekday) continue;
+        const days = cleanWeekdays(place);
+        if (place.weekday === (days[0] ?? null) || days.includes(place.weekday)) continue;
+        records[cleanFieldKey(place.id, 'weekday')] = records[mirror] = stringify(days[0] ?? null);
+      }
+      if (Object.keys(records).length && ready()) coll.setRecs(records);
+    }
+
+    function setCleanWeekday(id, day, enabled) {
+      if (!access.active() || !ready() || !cleanWeekOrder.includes(day) || typeof enabled !== 'boolean') return 0;
+      const state = coll.getState();
+      const place = cleanPlaces(state).find(row => row.id === id);
+      if (!place) return 0;
+      const days = cleanWeekdays(place);
+      if (days.includes(day) === enabled) return id;
+      if (!editedWeekdays.size) {
+        coll.onChange(() => queueMicrotask(syncCleanWeekdayMirrors));
+      }
+      editedWeekdays.add(id);
+      const base = cleanFieldKey(id, 'weekdaysBase');
+      if (!Object.hasOwn(state.placeFields || {}, base)) {
+        // 旧版から引き継いだ曜日は、旧版に見せる曜日とは別に持つ。
+        coll.setRecs({ [base]: stringify(place.weekday ?? null) });
+      }
+      const remaining = cleanWeekOrder.filter(value => value === day ? enabled : days.includes(value));
+      const mirror = stringify(enabled ? day : remaining[0] ?? null);
+      // 同じ値への押し直しにも別の値を持たせ、押した時刻で競合を解く。
+      const press = (enabled ? '1:' : '0:') + crypto.randomUUID();
+      coll.setRecs({
+        [cleanFieldKey(id, 'weekdayPress-' + day)]: stringify(press),
+        [cleanFieldKey(id, 'weekday-' + day)]: stringify(enabled),
+        [cleanFieldKey(id, 'weekday')]: mirror,
+        [cleanFieldKey(id, 'weekdayMirror')]: mirror
+      });
+      return id;
+    }
+
     function moveCleanPlace(id, step) {
       if (!access.active() || !ready()) return 0;
-      const places = cleanPlaces(coll.getState());
+      const places = cleanPlaces(coll.getState()).filter(place => place.active || !place.additionUndone);
       const index = places.findIndex(place => place.id === id);
       const next = index + step;
       if (index < 0 || Math.abs(step) !== 1 || !places[next]) return 0;
@@ -1067,7 +1132,7 @@
 
     return {
       coll, taskStamp, get date() { return currentDate(); }, get, access, changeSetting, conf, pending, denied,
-      writeCleaning, savePlace, moveCleanPlace, addCleanType,
+      writeCleaning, savePlace, addCleanMapPlace, setCleanWeekday, moveCleanPlace, addCleanType,
       get selected() { return selected; },
       select(key) {
         if (key !== selected) undo.clear();
@@ -1093,5 +1158,5 @@
   }
 
   window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, taskStatus, weeklyStatus, zoneStatus, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice,
-    cleanDay, cleanKinds, cleanPlaces, cleanRecordKey, cleanToday, readCleaning };
+    cleanDay, cleanKinds, cleanPlaces, cleanWeekdays, cleanWeekOrder, cleanRecordKey, cleanToday, readCleaning };
 })();
