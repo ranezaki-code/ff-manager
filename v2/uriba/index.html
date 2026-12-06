@@ -95,25 +95,10 @@ h2{font-size:15px;color:var(--blue);margin:14px 0 6px}
 .task-due span{white-space:nowrap}
 .task-filters{display:flex;flex-wrap:wrap;gap:1px}
 .task-filters button{flex:1 0 auto;min-width:48px;min-height:48px;padding:0 1px;border-radius:8px;font-size:12px;font-weight:bold;line-height:1.15}
-.filter-label{white-space:nowrap}
+.filter-label{display:inline-block;white-space:nowrap}
+.task-filters :is(.filter-label,.tr){transform:scaleX(var(--filter-scale, 1))}
 .filter-count{display:inline-block;margin-inline-start:3px;color:var(--red)}
 .task-filters .tr{display:block;font:9px/1.2 Arial,"Nirmala UI",sans-serif;white-space:nowrap;overflow:visible;color:#48647f}
-@media (orientation:landscape) and (min-width:960px) and (max-width:994px),
-       (orientation:landscape) and (min-width:1081px) and (max-width:1100px),
-       (orientation:landscape) and (min-width:1143px) and (max-width:1239px){
-  .task-filters .filter-label{display:inline-block}
-  /* 幅が広がる分だけ縮め方を弱め、ボタンの幅と段数を保つ。 */
-  .task-filters :is(.filter-label,.tr){transform:scaleX(calc(var(--filter-scale) + var(--filter-scale-step) * tan(atan2(100vw - var(--filter-scale-start), 1px))))}
-}
-@media (orientation:landscape) and (min-width:960px) and (max-width:994px){
-  .task-filters{--filter-scale-start:960px;--filter-scale:.917;--filter-scale-step:.00242}
-}
-@media (orientation:landscape) and (min-width:1081px) and (max-width:1100px){
-  .task-filters{--filter-scale-start:1081px;--filter-scale:.8181;--filter-scale-step:.00256}
-}
-@media (orientation:landscape) and (min-width:1143px) and (max-width:1239px){
-  .task-filters{--filter-scale-start:1143px;--filter-scale:.8837;--filter-scale-step:.001204}
-}
 .task-filters button[aria-pressed=true]{background:var(--blue);color:white}
 .task-filters button[aria-pressed=true] :is(.tr,.filter-count){color:inherit}
 .owner-zero{grid-column:1/-1;margin:0;font-size:13px;color:#48647f}
@@ -1232,6 +1217,56 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     kigu: ['器具', 'Tools', 'उपकरण']
   };
   let taskFilter = '';
+  const filterInk = document.createElement('canvas').getContext('2d');
+  const filterRange = document.createRange();
+
+  function fitTaskFilters() {
+    const buttons = [...detail.querySelectorAll('.task-filters button')];
+    for (const button of buttons) button.style.removeProperty('--filter-scale');
+    const scales = buttons.map(button => {
+      const box = button.getBoundingClientRect();
+      const style = getComputedStyle(button);
+      const inset = parseFloat(style.borderLeftWidth) + 3;
+      const radius = parseFloat(style.borderTopLeftRadius);
+      const arc = Math.max(0, radius - inset);
+      let scale = 1;
+      for (const line of button.children) {
+        const lineBox = line.getBoundingClientRect();
+        const center = (lineBox.left + lineBox.right) / 2;
+        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const value = node.textContent.trim().replace(/\s+/g, ' ');
+          if (!value) continue;
+          filterRange.selectNodeContents(node);
+          const rect = filterRange.getBoundingClientRect();
+          const font = getComputedStyle(node.parentElement);
+          filterInk.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+          filterInk.fontKerning = font.fontKerning;
+          filterInk.letterSpacing = font.letterSpacing === 'normal' ? '0px' : font.letterSpacing;
+          const ink = filterInk.measureText(value);
+          const baseline = rect.top + ink.fontBoundingBoxAscent;
+          const top = baseline - ink.actualBoundingBoxAscent;
+          const bottom = baseline + ink.actualBoundingBoxDescent;
+          // 丸い枠からも 3px あくよう、字の上下の端で使える幅を見る。
+          const dy = Math.max(0, box.top + radius - top, bottom - box.bottom + radius);
+          const edge = dy > 0 ? Math.max(inset, radius - Math.sqrt(Math.max(0, arc ** 2 - dy ** 2))) : inset;
+          const left = center - rect.left + ink.actualBoundingBoxLeft;
+          const right = rect.left + ink.actualBoundingBoxRight - center;
+          if (left > 0) scale = Math.min(scale, (center - box.left - edge) / left);
+          if (right > 0) scale = Math.min(scale, (box.right - edge - center) / right);
+        }
+      }
+      // 描画時の丸めで 3px を割らないよう、ごく小さく切り下げる。
+      return scale < 1 ? Math.max(0.8, Math.floor((scale - 0.00001) * 100000) / 100000) : 1;
+    });
+    buttons.forEach((button, i) => {
+      if (scales[i] < 1) button.style.setProperty('--filter-scale', scales[i]);
+    });
+  }
+
+  window.addEventListener('resize', fitTaskFilters);
+  document.fonts?.ready.then(fitTaskFilters);
+
   function showOverview(red, all, state, conf) {
     const total = all.length;
     const heading = make('div', '', 'heading');
@@ -1284,6 +1319,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     updateWork('overview', heading, filters, metrics, make('h2', '火曜の2つ（店全体で1回ずつ）'), weekly,
       make('h2', '担当ごとの赤の区画'), ownerCounts(red),
       make('h2', taskFilter ? 'まだの棚（古い順）' : '赤い区画（古い順）'), overdue);
+    fitTaskFilters();
   }
   let shelfLayoutAt = -Infinity;
   const shelfRowMoved = new WeakMap();

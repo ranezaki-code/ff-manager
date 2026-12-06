@@ -417,15 +417,31 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     }
   }
 
-  for (const [width, height, expectedRows] of [
+  function setFilterCounts(doc, win, count) {
+    const { session, render } = win.uribaMock;
+    const keys = [...doc.querySelectorAll('.zone')].map(zone => zone.dataset.key);
+    assert(keys.length === 37, '試験の棚が37ありません');
+    const done = Object.fromEntries(Object.keys(Uriba.tasks).map(id => [id, { d: date, by: A }]));
+    session.coll.setRecs(Object.fromEntries(keys.map((key, i) => [
+      'z:' + key, JSON.stringify({ t: i < count ? {} : done })
+    ])));
+    session.select('');
+    render();
+    assert([...doc.querySelectorAll('.filter-count')].every(node => Number(node.textContent) === count),
+      '試験の数がそろっていません');
+  }
+
+  for (const [width, height, expectedRows, count] of [
     [820,1180,2], [768,1024,2], [1180,820,1], [1024,768,2], [1180,660,1], [390,844,2], [375,667,2],
-    [960,820,2], [994,820,2], [1081,820,2], [1100,820,2], [1143,820,1], [1194,820,1], [1239,820,1]
+    [960,820,2], [994,820,2], [1081,820,2], [1100,820,2], [1143,820,1], [1194,820,1], [1239,820,1],
+    [1112,834,1,8], [1060,820,2,8], [1120,820,1,8], [984,820,2,37], [1218,820,1,37]
   ]) {
-    await test('頼み3 種類の7つが見える ' + width + '×' + height, () =>
+    await test('頼み3 種類の7つが見える ' + width + '×' + height + (count ? ' 全部' + count : ''), () =>
       withShelfLayout(width, height, (doc, win) => {
         const detail = doc.querySelector('#detail');
         win.uribaMock.session.select('');
         win.uribaMock.render();
+        if (count) setFilterCounts(doc, win, count);
         const filters = detail.querySelector('.task-filters');
         const buttons = [...filters.querySelectorAll('button')];
         const box = filters.getBoundingClientRect();
