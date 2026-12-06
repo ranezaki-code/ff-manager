@@ -2734,6 +2734,21 @@ body.admin-mode #view-tabs #tab-db,body.admin-mode #view-tabs #tab-list{display:
 
 /* === タスク一覧ビュー === */
 #tasklist-view{padding:12px;background:#f8fafc}
+#mi-edit-open,.mi-edit button,.mi-edit input,.mi-edit textarea{min-height:48px;min-width:48px}
+.mi-edit small,#mi-edit-open small{display:block;font-size:12px;line-height:1.3}
+#am-sheet[data-name="mi-edit"] .am-modal{box-sizing:border-box;max-height:calc(100dvh - 78px)}
+@media(min-width:680px){#am-sheet[data-name="mi-edit"] .am-modal{max-height:calc(100dvh - 96px)}}
+#mi-edit-rows{margin-bottom:6px}
+.mi-edit fieldset{min-width:0;margin:0 0 8px;padding:8px;border:1px solid #cbd5e1;border-radius:8px}
+.mi-edit-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.mi-edit-fields textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;line-height:1.3;field-sizing:content;resize:none}
+.mi-edit-actions,.mi-edit .nx-sh-f{display:flex;flex-wrap:wrap;gap:6px}
+.mi-edit-actions{margin-top:6px}
+@media(min-width:900px){
+  .mi-edit fieldset{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+  .mi-edit-actions{margin-top:0}
+}
+#mi-edit-error{color:#a22218;margin-top:8px}
 .tl-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px}
 .tl-controls label{display:block;font-size:11px;font-weight:600;color:var(--gray);margin-bottom:3px}
 .tl-controls select,.tl-controls input{font-size:12px;padding:6px 8px;width:100%}
@@ -4713,6 +4728,11 @@ html.embedded-in-hub button[onclick="clearAllData()"]{display:none!important}
         <div id="preset-list"></div>
       </div>
 
+      <div class="dash-card admin-only" style="flex-direction:column;align-items:flex-start;width:100%;box-sizing:border-box">
+        <h3>身だしなみの 項目 <span class="am-tr">Appearance checklist items ・ पोशाक जाँचका कुराहरू</span></h3>
+        <button type="button" class="btn-secondary" id="mi-edit-open" onclick="amPrePairEditOpen()">変更 <small>Edit / परिवर्तन</small></button>
+      </div>
+
       <div class="dash-card">
         <h3>🛠 データ管理 <button class="help-btn" onclick="toggleHelp(this)" title="使い方を表示">?</button></h3>
         <div class="help-text" hidden>
@@ -5467,7 +5487,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.45.4'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.45.5'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -8654,6 +8674,7 @@ function applyAdminMode(){
       btn.title = 'クリックで管理者モードに切り替え';
     }
   }
+  if(!isAdmin && amSheetName()==='mi-edit') amCloseSheet();
   // 管理者を抜けたらダッシュボードからタイムラインに戻す
   if(!isAdmin && currentView === 'dashboard'){
     setView('timeline');
@@ -16499,11 +16520,151 @@ function amPrePairItems(){
   const a=state.amPrePairItems;
   return JSON.parse(JSON.stringify(Array.isArray(a)&&a.length?a:AM_PRE_PAIR_ITEMS));
 }
-function amPreSetPairItems(items,pw){
-  if(!Array.isArray(items)||!items.length||items.length>10||!items.every(x=>x&&typeof x.ja==='string'&&x.ja.trim()&&['ja','en','ne'].every(k=>typeof x[k]==='string'&&Array.from(x[k]).length<=60))) return false;
-  return amPreAuth(pw,()=>{state.amPrePairItems=items.map(({ja,en,ne})=>({ja,en,ne}));amSave();return true;});
+function amPrePairItemsError(items){
+  if(!Array.isArray(items)||items.length<1||items.length>10) return ['項目は 1〜10個に してください。','Use 1 to 10 items.','१ देखि १० वटा कुरा राख्नुहोस्।'];
+  if(items.some(x=>!x||typeof x.ja!=='string'||!x.ja.trim())) return ['すべての 項目に 日本語を 入れてください。','Enter Japanese for every item.','हरेक कुराका लागि जापानी लेख्नुहोस्।'];
+  if(items.some(x=>AM_PRE_PAIR_LANG.some(k=>typeof x[k]!=='string'||Array.from(x[k]).length>60))) return ['各言語は 60字までです。','Use up to 60 characters per language.','हरेक भाषामा बढीमा ६० अक्षर लेख्नुहोस्।'];
+  return null;
+}
+const AM_PRE_PAIR_LANG=['ja','en','ne'];
+const AM_PRE_PAIR_TITLE=['身だしなみの 項目','Appearance checklist items','पोशाक जाँचका कुराहरू'];
+let amPrePairEditBase;
+function amPrePairEditVersion(){
+  const rec=window.__v2?.coll.recs['s:amPrePairItems'];
+  return {version:amPreCfg().version,items:JSON.stringify(amPrePairItems()),rev:rec?.rev||0};
+}
+function amPreSetPairItems(items,pw,base=amPrePairEditVersion()){
+  if(amPrePairItemsError(items)) return false;
+  return amPreAuth(pw,()=>{
+    const next=items.map(({ja,en,ne})=>({ja,en,ne}));
+    if(window.__v2) return amPrePairCommit(next,base);
+    const latest=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}');
+    const saved=latest.amPrePairItems;
+    const current=Array.isArray(saved)&&saved.length?saved:AM_PRE_PAIR_ITEMS;
+    if(JSON.stringify(current)!==base.items) return 'conflict';
+    state.amPrePairItems=next;
+    amSave();
+    return true;
+  });
+}
+async function amPrePairCommit(items,base){
+  const {store,coll}=window.__v2, key='s:amPrePairItems';
+  const id=store.id('r',coll.name,key), indexId=store.id('i',coll.name);
+  const now=Date.now(), logId=store.id('l',coll.name,V2.dayStr(now));
+  const d=JSON.stringify(items), by=store.device;
+  if(!coll.synced||!store.status().online) throw new Error('offline');
+  const result=await store.be.txn([id,indexId,logId],docs=>{
+    const prev=docs[id], rev=(prev?.rev||0)+1;
+    if(rev-1!==base.rev) return {conflict:true};
+    const saved=prev&&!prev.del?JSON.parse(prev.d):null;
+    const current=Array.isArray(saved)&&saved.length?saved:AM_PRE_PAIR_ITEMS;
+    if(JSON.stringify(current)!==base.items) return {conflict:true};
+    if(prev&&!prev.del&&prev.d===d) return {};
+    const idx=docs[indexId]||{recs:{},dels:{},seq:0};
+    idx.recs[key]=rev;delete idx.dels[key];idx.seq++;
+    const log=docs[logId]||{e:[]};
+    log.e.push({id:key,rev,op:prev&&!prev.del?'edit':'add',by,t:now,s:coll.spec.label(key),why:'edit',lost:0});
+    const history=store.id('h',coll.name,key,rev);
+    return {idx,writes:{
+      [id]:{rev,d,del:false,ct:now,by},
+      [indexId]:idx,
+      [logId]:{e:log.e.slice(-1500)},
+      [history]:{rev,prev:prev?{rev:prev.rev,d:prev.d,del:!!prev.del,ct:prev.ct||0,by:prev.by||''}:null,by,ct:now,why:'edit',lost:''}
+    }};
+  });
+  if(result.conflict) return 'conflict';
+  if(result.idx) await coll._onIndex(result.idx);
+  return true;
 }
 window.amPreSetPairItems=amPreSetPairItems;
+function amPrePairEditOpen(){
+  if(!isAdmin) return;
+  _amSheet(`<div class="nx-sh mi-edit"><div class="am-title">${amPreLabel(...AM_PRE_PAIR_TITLE)}</div>
+    <p class="am-sub">${amPreLabel('日本語は 必須。英語・ネパール語は 空でも よいです。項目は 1〜10個、各言語 60字まで。','Japanese is required. English and Nepali are optional. Use 1 to 10 items and up to 60 characters per language.','जापानी अनिवार्य छ। अंग्रेजी र नेपाली खाली राख्न मिल्छ। १ देखि १० वटा कुरा राख्नुहोस्। हरेक भाषामा बढीमा ६० अक्षर।')}</p>
+    <div id="mi-edit-rows"></div><button type="button" class="btn-secondary" id="mi-edit-add" onclick="amPrePairEditChange('add')">${amPreLabel('＋ 項目を 足す','Add item','कुरा थप्नुहोस्')}</button>
+    <div id="mi-edit-error" role="alert"></div>
+    <div class="nx-sh-f">
+      <button type="button" class="btn-primary" id="mi-edit-save" onclick="amPrePairEditSave(false)">${amPreLabel('保存','Save','सुरक्षित गर्नुहोस्')}</button>
+      <button type="button" class="btn-secondary" id="mi-edit-reset" onclick="amPrePairEditSave(true)">${amPreLabel('初めの5つに戻す','Restore the default five','सुरुका पाँच कुरा फर्काउनुहोस्')}</button>
+      <button type="button" class="btn-secondary" onclick="amCloseSheet()">${amPreLabel('もどる','Back','फर्कनुहोस्')}</button>
+    </div></div>`,'wide','mi-edit');
+  amPrePairEditBase=amPrePairEditVersion();
+  amPrePairEditRows(amPrePairItems());
+}
+function amPrePairEditFit(field){
+  field.style.height='0px';
+  field.style.height=(field.scrollHeight+field.offsetHeight-field.clientHeight)+'px';
+}
+function amPrePairEditRows(items){
+  const labels=['日本語（必須）','English','नेपाली'];
+  const rows=document.getElementById('mi-edit-rows');
+  rows.innerHTML=items.map((item,i)=>{
+    const button=(act,label,disabled)=>`<button type="button" class="btn-secondary" data-mi-action="${act}" onclick="amPrePairEditChange('${act}',${i})"${disabled?' disabled':''}>${label}</button>`;
+    return `<fieldset><legend>${amPreLabel('項目 '+(i+1),'Item '+(i+1),'कुरा '+(i+1))}</legend>
+      <div class="mi-edit-fields">${AM_PRE_PAIR_LANG.map((k,j)=>`<label class="rg-f"><span>${labels[j]}</span><textarea data-mi-lang="${k}" rows="3"${k==='ja'?' required':''}>${escapeHtml(item[k])}</textarea></label>`).join('')}</div>
+      <div class="mi-edit-actions">${button('up',amPreLabel('↑ 上へ','Up','माथि'),i===0)}${button('down',amPreLabel('↓ 下へ','Down','तल'),i===items.length-1)}${button('remove',amPreLabel('消す','Remove','हटाउनुहोस्'),items.length===1)}</div></fieldset>`;
+  }).join('');
+  if(!(window.CSS&&CSS.supports&&CSS.supports('field-sizing','content'))){
+    rows.querySelectorAll('textarea[data-mi-lang]').forEach(field=>{
+      amPrePairEditFit(field);
+      field.addEventListener('input',()=>amPrePairEditFit(field));
+    });
+  }
+  document.getElementById('mi-edit-add').disabled=items.length>=10;
+  document.getElementById('mi-edit-error').textContent='';
+}
+function amPrePairEditRead(){
+  return Array.from(document.querySelectorAll('#mi-edit-rows fieldset'),row=>Object.fromEntries(AM_PRE_PAIR_LANG.map(k=>[k,row.querySelector(`[data-mi-lang="${k}"]`).value.replace(/[\r\n]/g,'')])));
+}
+function amPrePairEditChange(action,i){
+  if(!isAdmin||amSheetName()!=='mi-edit') return;
+  const items=amPrePairEditRead();
+  if(action==='add'){
+    if(items.length>=10) return;
+    items.push({ja:'',en:'',ne:''});
+    i=items.length-1;
+  }else if(action==='remove'){
+    if(items.length<=1||!items[i]) return;
+    items.splice(i,1);
+    i=Math.min(i,items.length-1);
+  }else{
+    const j=i+(action==='up'?-1:1);
+    if(!items[i]||!items[j]) return;
+    [items[i],items[j]]=[items[j],items[i]];
+    i=j;
+  }
+  amPrePairEditRows(items);
+  document.querySelectorAll('#mi-edit-rows [data-mi-lang="ja"]')[i].focus();
+}
+async function amPrePairEditSave(reset){
+  if(amSheetName()!=='mi-edit') return;
+  const error=document.getElementById('mi-edit-error');
+  if(error.dataset.saving) return;
+  const items=reset?AM_PRE_PAIR_ITEMS:amPrePairEditRead();
+  const reason=amPrePairItemsError(items);
+  if(reason){error.innerHTML=amPreLabel(...reason);return;}
+  if(reset&&isAdmin&&!confirm('初めの5つに戻しますか？ / Restore the default five? / सुरुका पाँच कुरा फर्काउने?')) return;
+  const base=amPrePairEditBase;
+  let result=false;
+  error.dataset.saving='1';
+  try{
+    if(isAdmin) result=amPreCfg().version!==base.version?'conflict':await amPreSetPairItems(items,undefined,base);
+  }catch(e){
+    error.innerHTML=amPreLabel('保存できません。つながってから もう一度 押してください。','Could not save. Reconnect and try again.','सुरक्षित गर्न सकिएन। जडान गरेर फेरि प्रयास गर्नुहोस्।');
+    return;
+  }finally{delete error.dataset.saving;}
+  if(!error.isConnected) return;
+  if(result==='conflict'){
+    error.innerHTML=amPreLabel('ほかの人が先に変えました。開き直してから直してください','Someone else saved first. Reopen the editor before making changes.','अरूले पहिले परिवर्तन गर्नुभयो। फेरि खोलेर सच्याउनुहोस्।');
+    return;
+  }
+  if(result!==true){
+    error.innerHTML=amPreLabel('管理者で 保存してください。','Sign in as an administrator to save.','सुरक्षित गर्न प्रशासकको रूपमा प्रवेश गर्नुहोस्।');
+    return;
+  }
+  amCloseSheet();
+  amSnack(amPreLabel('身だしなみの 項目を 保存しました。','Appearance checklist items saved.','पोशाक जाँचका कुराहरू सुरक्षित गरियो।'),false);
+}
 function amPreEvent(day,prefix,r){
   // 旧版も読める日別の箱へ、端末ごとに別のキーで足す。作業の記録用の at は使わない。
   const bytes=crypto.getRandomValues(new Uint8Array(16)), id=prefix+Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
