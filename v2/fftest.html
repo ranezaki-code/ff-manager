@@ -2111,6 +2111,102 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         !o83.err&&okWd&&okCol&&okOrd&&okHist&&okSlots&&okCnt&&okInv&&okDom&&okB&&okAh&&okNoAdd&&okWeeks&&okBack,
         o83.err||o83.err2||`記録 ${okHist} ${J(H).slice(0,200)}／列 ${okSlots} ${J(o83.slotsD)}／数 ${okCnt} 前${J(o83.old)} 後${J(o83.a0)} 新だけ${J(o83.p0)} 次の日${J(o83.a1)}=${J(o83.p1)} 消${J(o83.gone)}／投資 ${okInv} ${o83.inv0},${o83.inv1}／画面 ${okDom} ${J(chk)} ${J(d0.ks.map(x=>x.k)).slice(0,160)}／B ${okB} ${J(o83.B).slice(0,160)}／許容 ${okAh} ${J(o83.ah)}／足さない ${okNoAdd} ${o83.noAdd}／週 ${okWeeks} ${J(o83.prevWeek)} ${J(o83.nextWeek)}／撤退 ${okWd} ${o83.q2below},${o83.menu10},${o83.print0},${o83.wd0===o83.wd1} ${o83.wd0} ${o83.wd1}／色 ${okCol} ${o83.col0} ${o83.col1}／発注 ${okOrd} ${o83.ordWeek} ${o83.ord}／後始末 ${okBack}`);
     }
+    {
+      const pid='p1', saved=A.ev('JSON.stringify(S.ji.p1)'), savedB=B.ev('JSON.stringify(S.ji.p2)');
+      const row=A.win.document, frame=$('fa'), width=frame.style.width;
+      const field=(d,col)=>d.win.document.querySelector('#jisseki-table [data-key="jin-p1-'+['teika','nebiki','haiki'][col]+'"] input');
+      const edit=(d,col,value)=>{ const input=field(d,col); input.value=value; input.dispatchEvent(new d.win.Event('change',{bubbles:true})); };
+      const metrics=()=>A.win.calcJissekiMetrics(pid);
+      const savedJi=()=>A.ev('JSON.stringify(S.ji.p1)');
+      const set=(teika,haiki)=>A.ev('S.ji.p1={teika:'+teika+',nebiki:0,haiki:'+haiki+'};saveS();showTab(0);renderJissekiTable()');
+      try{
+        set(8,6);
+        const sold=metrics(), price=prod(A,pid).shopPrice;
+        set(0,6);
+        const waste=metrics();
+        check('84a','実績の計算：定価8・廃棄6／廃棄6だけ',sold.sellRate.toFixed(1)==='57.1'&&sold.salesAmt===8*price&&waste.sellRate===0&&waste.salesAmt===0&&waste.wasteAmt===6*prod(A,pid).cost&&waste.profit===-waste.wasteAmt);
+        frame.style.width='390px';
+        const count=()=>row.getElementById('ji-made-'+pid);
+        const warning=()=>row.getElementById('ji-note-'+pid);
+        const wasteWarning=warning()?.textContent.includes('定価販売が 0 で廃棄だけです。合っていますか');
+        const initialCount=count()?.textContent.trim()==='作成数 6';
+        const bounds=count()?.getBoundingClientRect();
+        edit(A,0,8);
+        check('84b','390px：作成数と廃棄だけの注意を表示し、定価を入れると注意が消える',
+          A.win.innerWidth===390&&initialCount&&!!bounds&&bounds.width>0&&bounds.left>=0&&bounds.right<=390&&wasteWarning===true&&count()?.textContent.trim()==='作成数 14'&&!warning()?.textContent.trim());
+        set(0,6);
+        const mode=row.getElementById('ji-entry-mode');
+        if(mode){ mode.value='make'; mode.dispatchEvent(new A.win.Event('change',{bubbles:true})); }
+        edit(A,0,8);
+        check('84c','作成8・値引0・廃棄6 → 定価2・販売率25.0%',mode?.value==='make'&&savedJi()===J({teika:2,nebiki:0,haiki:6})&&metrics().sellRate.toFixed(1)==='25.0'&&field(A,0).value==='8');
+        const before=savedJi();
+        edit(A,0,5);
+        check('84d','作成5・値引0・廃棄6 → 保存せず、作成数の欄に赤い注意',savedJi()===before&&field(A,0).getAttribute('aria-invalid')==='true'&&!!warning()?.textContent.trim()&&A.win.getComputedStyle(field(A,0)).borderColor===A.win.getComputedStyle(warning()).color);
+        const lang=A.ev('LANG');
+        const translations=[
+          ['ja','保存されているのは 作成数 8','実績の入れ方'],
+          ['en','Saved quantity made: 8','Actuals entry method'],
+          ['ne','सुरक्षित गरिएको बनाएको संख्या: 8','वास्तविक संख्या लेख्ने तरिका'],
+        ];
+        const savedLabel=translations.map(([code,label])=>{
+          A.ev('LANG='+J(code)+';renderJissekiTable()');
+          return count()?.textContent.trim()===label&&field(A,0).value==='5'&&savedJi()===before;
+        });
+        A.ev('LANG='+J(lang)+';renderJissekiTable()');
+        check('85','赤い間は保存済みの作成数を3言語で表示',savedLabel.every(Boolean),J(savedLabel));
+        const p=A.win.getP(pid), packOf=p.packOf;
+        try{
+          p.packOf='p2';
+          const hidden=['teika','make'].map(value=>{
+            A.win.setJiEntryMode(value);
+            return field(A,0)?.disabled&&!count();
+          });
+          check('86','パックの子にはどちらの入れ方でも作成数を表示しない',hidden.every(Boolean),J(hidden));
+        }finally{
+          if(packOf===undefined)delete p.packOf;
+          else p.packOf=packOf;
+        }
+        const red=(col)=>field(A,col).getAttribute('aria-invalid')==='true'&&A.win.getComputedStyle(field(A,col)).borderColor===A.win.getComputedStyle(warning()).color;
+        const rejected=[1,2].map(col=>{
+          A.win.setJiEntryMode('make');
+          edit(A,col,9);
+          const during=red(col)&&!red(3-col)&&savedJi()===before&&!!warning()?.textContent.trim()&&count()?.textContent.trim()===translations[0][1];
+          A.win.renderJissekiTable();
+          const redraw=red(col)&&field(A,col).value==='9';
+          edit(A,col,col===1?0:6);
+          return during&&redraw&&savedJi()===before&&!red(0)&&!red(1)&&!red(2)&&!warning()?.textContent.trim()&&count()?.textContent.trim()==='作成数 8';
+        });
+        check('87','値引・廃棄も定価が負になると赤くなり、描き直しと訂正に対応',rejected.every(Boolean),J(rejected));
+        const labels=translations.map(([code,,heading])=>{
+          A.ev('LANG='+J(code)+';renderJissekiTable()');
+          const label=row.querySelector('label[for="ji-entry-mode"]');
+          return label?.textContent.trim()===heading&&label.getBoundingClientRect().height>0&&mode.getBoundingClientRect().height>=44;
+        });
+        A.ev('LANG='+J(lang)+';renderJissekiTable()');
+        check('88','390px：切りかえの見出しを3言語で表示し、押せる高さは44px以上',labels.every(Boolean),J(labels));
+        if(mode){ mode.value='teika'; mode.dispatchEvent(new A.win.Event('change',{bubbles:true})); }
+        frame.style.width=width;
+        set(0,6);
+        await sync();
+        const remote=async value=>{ B.win.setJi('p2','haiki',value); await sync(); return A.ev('S.ji.p2.haiki')===value; };
+        edit(A,0,8);
+        const synced=await remote((JSON.parse(savedB)?.haiki||0)+1);
+        check('84e','2台：定価8を onchange で保存し、同期の描画後も画面と両端末に8',synced&&field(A,0).value==='8'&&A.ev('S.ji.p1.teika')===8&&B.ev('S.ji.p1.teika')===8);
+        set(0,6);
+        await sync();
+        const draft=field(A,0);
+        draft.focus();
+        draft.value='8';
+        const syncedWhileEditing=await remote((JSON.parse(savedB)?.haiki||0)+2);
+        check('84f','2台：定価8を入力中に同期しても、フォーカスと入力が残る',syncedWhileEditing&&row.activeElement===draft&&field(A,0)===draft&&draft.value==='8'&&A.ev('S.ji.p1.teika')===0);
+        draft.blur();
+      }finally{
+        frame.style.width=width;
+        A.ev('S.ji.p1='+saved+';saveS();renderJissekiTable()');
+        B.ev('S.ji.p2='+savedB+';saveS()');
+        await sync();
+      }
+    }
     check('56','最後に、2台の中身が同じ',same()&&A.store.status().pending===0&&B.store.status().pending===0,'未送信 A:'+A.store.status().pending+' B:'+B.store.status().pending);
   }catch(e){ check('—','試験の途中で止まった',false,String(e&&e.stack||e)); }
   const ng=R.filter(r=>!r.ok).length;

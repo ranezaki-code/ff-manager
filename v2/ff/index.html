@@ -101,6 +101,13 @@ body.has-bottombar #content{padding-bottom:calc(76px + env(safe-area-inset-botto
 .ji-in input{width:100%;max-width:66px;text-align:center;font-size:15px;font-weight:600;padding:6px 4px;border:1px solid #cbd5e1;border-radius:6px}
 .ji-in input:focus{outline:2px solid var(--accent);border-color:var(--accent)}
 .ji-met{font-size:12px;font-weight:600}
+#ji-entry-label{display:block;font-size:12px;font-weight:600}
+#ji-entry-mode{max-width:100%;min-height:44px;margin-bottom:6px}
+.ji-grid>.ji-made,.ji-grid>.ji-note{grid-column:1/-1;justify-content:flex-start;min-height:0;padding:2px 10px;font-size:11px}
+.ji-grid>.ji-made{color:#475569}
+.ji-grid>.ji-note{color:var(--red);overflow-wrap:anywhere}
+.ji-grid>.ji-note[hidden]{display:none}
+.ji-in input[aria-invalid="true"]{border-color:var(--red);outline:1px solid var(--red)}
 .ji-detail{grid-column:1/-1;justify-content:flex-start!important;background:#f8fafc;min-height:0!important;padding:2px 10px!important}
 .ji-total{grid-column:1/-1;justify-content:space-between!important;background:#f0f4ff;font-weight:600;font-size:12px;min-height:0!important;padding:6px 10px!important;gap:8px;flex-wrap:wrap}
 .ji-lbl{display:none;font-size:10px;color:var(--gray)}
@@ -619,6 +626,11 @@ html.embedded-in-hub .card:has(button[onclick="resetSetup()"]){display:none!impo
             </div>
           </div>
           <div style="font-size:11px;color:var(--gray);margin-bottom:6px">💡 Enter／→で右へ、↓で下へ移動。商品名をタップすると詳細指標</div>
+          <label id="ji-entry-label" for="ji-entry-mode" data-i18n="jisseki.entryMode">実績の入れ方</label>
+          <select id="ji-entry-mode" onchange="setJiEntryMode(this.value)">
+            <option value="teika" data-i18n="jisseki.enterTeika">定価販売で入れる</option>
+            <option value="make" data-i18n="jisseki.enterMake">作成数で入れる</option>
+          </select>
           <div id="jisseki-table"></div>
         </div>
         <div class="card">
@@ -1161,6 +1173,11 @@ const I18N = {
     'jisseki.sellRate':'販売率',
     'jisseki.productName':'商品名',
     'jisseki.teikaSales':'定価販売',
+    'jisseki.enterTeika':'定価販売で入れる','jisseki.enterMake':'作成数で入れる','jisseki.madeCount':'作成数',
+    'jisseki.savedMadeCount':'保存されているのは 作成数 {0}',
+    'jisseki.wasteOnly':'定価販売が 0 で廃棄だけです。合っていますか',
+    'jisseki.makeTooLow':'作成数は 値引と廃棄の合計 以上にしてください',
+    'jisseki.entryMode':'実績の入れ方',
     'jisseki.discountSales':'値引販売',
     'jisseki.wasteCount':'廃棄数',
     // Tab 1 - Product Settings
@@ -1749,6 +1766,11 @@ const I18N = {
     'jisseki.sellRate':'Sell-through',
     'jisseki.productName':'Product',
     'jisseki.teikaSales':'Full price sold',
+    'jisseki.enterTeika':'Enter full-price sales','jisseki.enterMake':'Enter quantity made','jisseki.madeCount':'Made',
+    'jisseki.savedMadeCount':'Saved quantity made: {0}',
+    'jisseki.wasteOnly':'Full-price sales are 0 and only waste is entered. Is that correct?',
+    'jisseki.makeTooLow':'Quantity made must be at least the total of discount sales and waste.',
+    'jisseki.entryMode':'Actuals entry method',
     'jisseki.discountSales':'Discounted',
     'jisseki.wasteCount':'Wasted',
     'product.catToggle':'Category On/Off',
@@ -2302,6 +2324,11 @@ const I18N = {
     'jisseki.salesTotal':'बिक्री','jisseki.wasteTotal':'खेर','jisseki.discountTotal':'डिस्काउन्ट',
     'jisseki.profitTotal':'मुनाफा','jisseki.profitRate':'मुनाफा %','jisseki.sellRate':'बिक्री %',
     'jisseki.productName':'उत्पादन','jisseki.teikaSales':'पूर्ण मूल्यमा बिक्री',
+    'jisseki.enterTeika':'पूर्ण मूल्यको बिक्री लेख्नुहोस्','jisseki.enterMake':'बनाएको संख्या लेख्नुहोस्','jisseki.madeCount':'बनाएको संख्या',
+    'jisseki.savedMadeCount':'सुरक्षित गरिएको बनाएको संख्या: {0}',
+    'jisseki.wasteOnly':'पूर्ण मूल्यको बिक्री ० छ र फालिएको संख्या मात्र लेखिएको छ। ठीक छ?',
+    'jisseki.makeTooLow':'बनाएको संख्या छुटमा बेचेको र फालेको कुल संख्या भन्दा कम हुनु हुँदैन।',
+    'jisseki.entryMode':'वास्तविक संख्या लेख्ने तरिका',
     'jisseki.discountSales':'छुटमा बिक्री','jisseki.wasteCount':'खेर',
     'product.catToggle':'श्रेणी On/Off','product.catTimeCfg':'श्रेणीको उत्पादन समय',
     'product.list':'उत्पादन सूची','product.add':'+ उत्पादन थप्नुहोस्',
@@ -4108,10 +4135,11 @@ function showTab(n){
 //   sessionStorage＝このタブだけの保存（同期対象外・他端末に影響しない）
 // ============================================================
 let _jsubTab='input';
+let _jiEntryMode='teika';
 function _uiSave(){
   try{
     sessionStorage.setItem('ffv6_ui',JSON.stringify({
-      tab:currentTab, jsub:_jsubTab, jsum:(typeof _jsumCat!=='undefined'?_jsumCat:'all'), prodDay:currentProdDay, y:window.scrollY,
+      tab:currentTab, jsub:_jsubTab, jiEntryMode:_jiEntryMode, jsum:(typeof _jsumCat!=='undefined'?_jsumCat:'all'), prodDay:currentProdDay, y:window.scrollY,
       expanded:[...(typeof _expandedCards!=='undefined'?_expandedCards:[])],
       adv:[...(typeof _advOpen!=='undefined'?_advOpen:[])],
       catEdit:[...(typeof _catEditOpen!=='undefined'?_catEditOpen:[])],
@@ -4128,6 +4156,7 @@ function _uiRestoreState(){
     (u.adv||[]).forEach(k=>_advOpen.add(k));
     (u.catEdit||[]).forEach(c=>_catEditOpen.add(c));
     (u.jiOpen||[]).forEach(id=>_jiOpen.add(id));
+    _jiEntryMode=u.jiEntryMode==='make'?'make':'teika';
     if(typeof u.jsum==='string')_jsumCat=u.jsum;
     if(typeof u.prodDay==='number')currentProdDay=u.prodDay;
   }catch(_){}
@@ -5885,11 +5914,44 @@ function _jiCatTotalHtml(cat){
   const cPR=cSales?cProfit/cSales*100:0;
   return `<span>${tCat(cat)} 合計</span><span style="font-weight:500;color:#475569">販売高 <b>${fmt(cSales)}</b>円 ・ 廃棄 ${fmt(cWaste)}円 ・ 利益率 <b style="color:${cPR<50?'var(--red)':'inherit'}">${cPR.toFixed(1)}%</b></span>`;
 }
+const _jiDrafts=new Map();   // 保存できない作成数の入力を、直すまで行に残す
+function _jiDraftStamp(ji){
+  return JSON.stringify([currentStoreId,S.activeWeek,ji.teika,ji.nebiki,ji.haiki]);
+}
+function _jiDraft(pid,ji){
+  const draft=_jiDrafts.get(pid);
+  if(!draft)return null;
+  if(draft.stamp===_jiDraftStamp(ji))return draft;
+  _jiDrafts.delete(pid);
+  return null;
+}
+function _jiMadeText(ji,draft){
+  const made=fmt((ji.teika||0)+(ji.nebiki||0)+(ji.haiki||0));
+  return draft?tf('jisseki.savedMadeCount',made):t('jisseki.madeCount')+' '+made;
+}
+function _jiInputInvalid(draft,key){
+  return !!draft&&(key==='teika'||key===draft.invalidKey);
+}
+function _jiNote(ji,invalid){
+  if(invalid)return t('jisseki.makeTooLow');
+  return !ji.teika&&!ji.nebiki&&ji.haiki>=1?t('jisseki.wasteOnly'):'';
+}
+function setJiEntryMode(mode){
+  _jiEntryMode=mode==='make'?'make':'teika';
+  _jiDrafts.clear();
+  _uiSave();
+  renderJissekiTable();
+}
 function renderJissekiTable(){
   const el=document.getElementById('jisseki-table');
+  const mode=document.getElementById('ji-entry-mode');
+  mode.value=_jiEntryMode;
+  document.getElementById('ji-entry-label').textContent=t('jisseki.entryMode');
+  const byMake=_jiEntryMode==='make';
+  const firstLabel=t(byMake?'jisseki.madeCount':'jisseki.teikaSales');
   let html=`<div class="ji-grid">
     <div class="ji-head" style="justify-content:flex-start;padding-left:10px">${t('jisseki.productName')}</div>
-    <div class="ji-head">${t('jisseki.teikaSales')}</div><div class="ji-head">${t('jisseki.discountSales')}</div><div class="ji-head">${t('jisseki.wasteCount')}</div>
+    <div class="ji-head">${firstLabel}</div><div class="ji-head">${t('jisseki.discountSales')}</div><div class="ji-head">${t('jisseki.wasteCount')}</div>
     <div class="ji-head">${t('jisseki.sellRate')}</div><div class="ji-head">${t('jisseki.profitRate')}</div>`;
   let r=0;
   CATS.forEach(cat=>{
@@ -5907,15 +5969,20 @@ function renderJissekiTable(){
     prods.forEach(p=>{
       if(useGroups){ const g=prodGroup(p); if(g&&g.key!==lastGrp){ lastGrp=g.key; html+=`<div class="ji-sub" data-key="js-${cat}-${g.key}">${g.order<9?g.label:'その他'}</div>`; } }
       const ji=S.ji[p.id]||{teika:0,nebiki:0,haiki:0};
+      const made=(ji.teika||0)+(ji.nebiki||0)+(ji.haiki||0);
       const met=_jiMetHtml(p.id);
       const open=_jiOpen.has(p.id);
       const par=packParentOf(p);   // パック商品（子）：実績は親（本数）に入れるので、ここは入力不可
-      const mk=(key,ci,label)=>par?`<div class="ji-in" data-key="jin-${p.id}-${key}" title="${escapeHtmlP(tf('pk.titleKid',packCountWord(par),par.name))}"><span class="ji-lbl">${label}</span><input type="text" value="—" disabled style="color:#9ca3af;background:#f8fafc"></div>`
-        :`<div class="ji-in" data-key="jin-${p.id}-${key}"><span class="ji-lbl">${label}</span><input type="number" min="0" inputmode="numeric" value="${ji[key]||0}" data-ji-r="${r}" data-ji-c="${ci}" onfocus="this.select()" onkeydown="jiKeyNav(event,${r},${ci})" onchange="setJi('${p.id}','${key}',parseInt(toHalf(this.value))||0)"></div>`;
+      const draft=byMake&&!par?_jiDraft(p.id,ji):null;
+      const note=_jiNote(ji,!!draft);
+      const mk=(key,ci,label,value)=>par?`<div class="ji-in" data-key="jin-${p.id}-${key}" title="${escapeHtmlP(tf('pk.titleKid',packCountWord(par),par.name))}"><span class="ji-lbl">${label}</span><input type="text" value="—" disabled style="color:#9ca3af;background:#f8fafc"></div>`
+        :`<div class="ji-in" data-key="jin-${p.id}-${key}"><span class="ji-lbl">${label}</span><input type="number" min="0" inputmode="numeric" value="${value||0}" id="ji-input-${p.id}-${key}" aria-describedby="ji-note-${p.id}"${_jiInputInvalid(draft,key)?' aria-invalid="true"':''} data-ji-r="${r}" data-ji-c="${ci}" onfocus="this.select()" onkeydown="jiKeyNav(event,${r},${ci})" onchange="setJiInput('${p.id}','${key}',parseInt(toHalf(this.value))||0)"></div>`;
       const packNote=par?`<span class="mob-met" style="color:#6b21a8">${escapeHtmlP(tf('pk.noteKid',packIcon(par),packSizeOf(p),packUnitWord(par),par.name,packCountWord(par)))}${packOwnJiWeeks(p)>0?` <b style="color:#b45309">${escapeHtmlP(t('pk.warnShort'))}</b>`:''}</span>`:isPackParent(p)?`<span class="mob-met" style="color:#6b21a8">${escapeHtmlP(tf('pk.noteParent',packIcon(p),packCountWord(p),packChildren(p.id).map(c=>c.name).join('・')))}</span>`:'';
       html+=`<div class="ji-name" data-key="jn-${p.id}" onclick="toggleJiDetail('${p.id}')" title="タップで詳細指標を表示"><span class="n">${p.name}</span>${packNote}<span class="mob-met" id="ji-mm-${p.id}">${par?'':`販売率 ${met.sell}　利益率 ${met.profit}`}</span></div>
-        ${mk('teika',0,t('jisseki.teikaSales'))}${mk('nebiki',1,t('jisseki.discountSales'))}${mk('haiki',2,t('jisseki.wasteCount'))}
+        ${mk('teika',0,firstLabel,byMake?(draft?.made??made):ji.teika)}${mk('nebiki',1,t('jisseki.discountSales'),draft?.nebiki??ji.nebiki)}${mk('haiki',2,t('jisseki.wasteCount'),draft?.haiki??ji.haiki)}
         <div class="ji-met" id="ji-sell-${p.id}">${met.sell}</div><div class="ji-met" id="ji-prof-${p.id}">${met.profit}</div>
+        ${par?'':`<div class="ji-made" id="ji-made-${p.id}">${_jiMadeText(ji,draft)}</div>`}
+        <div class="ji-note" id="ji-note-${p.id}" aria-live="polite"${note?'':' hidden'}>${note}</div>
         <div class="ji-detail" id="ji-detail-${p.id}" style="${open?'':'display:none'}">${open?_jiDetailHtml(p.id):''}</div>`;
       r++;
     });
@@ -5946,12 +6013,47 @@ function jiKeyNav(e,r,c){
   next.focus(); next.select();
 }
 
+function setJiInput(pid,key,val){
+  if(_jiEntryMode!=='make'){ setJi(pid,key,val); return; }
+  const ji=S.ji[pid]||{teika:0,nebiki:0,haiki:0};
+  const draft=_jiDraft(pid,ji)||{made:(ji.teika||0)+(ji.nebiki||0)+(ji.haiki||0),nebiki:ji.nebiki||0,haiki:ji.haiki||0};
+  draft[key==='teika'?'made':key]=val;
+  const {made,nebiki,haiki}=draft, teika=made-nebiki-haiki;
+  if(teika<0){
+    draft.stamp=_jiDraftStamp(ji);
+    draft.invalidKey=key;
+    _jiDrafts.set(pid,draft);
+    _updateJiEntry(pid,ji,draft);
+    return;
+  }
+  _jiDrafts.delete(pid);
+  _saveJi(pid,{teika,nebiki,haiki});
+}
+function _updateJiEntry(pid,ji,draft){
+  const made=document.getElementById('ji-made-'+pid);
+  if(made)made.textContent=_jiMadeText(ji,draft);
+  for(const key of ['teika','nebiki','haiki']){
+    const input=document.getElementById('ji-input-'+pid+'-'+key);
+    if(!input)continue;
+    if(_jiInputInvalid(draft,key))input.setAttribute('aria-invalid','true');
+    else input.removeAttribute('aria-invalid');
+  }
+  const note=document.getElementById('ji-note-'+pid);
+  if(note){
+    note.textContent=_jiNote(ji,!!draft);
+    note.hidden=!note.textContent;
+  }
+}
 function setJi(pid,key,val){
+  _saveJi(pid,{[key]:val});
+}
+function _saveJi(pid,counts){
   if(!S.ji[pid])S.ji[pid]={teika:0,nebiki:0,haiki:0};
-  S.ji[pid][key]=val;
+  Object.assign(S.ji[pid],counts);
   saveS();
   renderJissekiSummary();
   // 表は作り直さず、この商品の指標・カテゴリ合計だけ更新
+  _updateJiEntry(pid,S.ji[pid],null);
   const met=_jiMetHtml(pid);
   const s=document.getElementById('ji-sell-'+pid); if(s)s.innerHTML=met.sell;
   const pr=document.getElementById('ji-prof-'+pid); if(pr)pr.innerHTML=met.profit;
