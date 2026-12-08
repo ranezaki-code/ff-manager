@@ -10,7 +10,7 @@ function fn(name){
   }throw Error(name);
 }
 const names=['テストあ','テストい','テストう','テストえ'];
-function context(){
+function context(selected){
   const crew={members:names.map((name,i)=>({id:'m'+i,name})),ranks:{m0:{rank:'leader'},m1:{rank:'regular'},m2:{rank:'rookie'}}};
   const boxes={crew:JSON.stringify(crew),duty:JSON.stringify({assignments:{clean:[names[1]]}})},state={amRun:{},staff:names,gameProfiles:Object.fromEntries(names.map((n,i)=>[n,{monthlyEarned:i===0?600:0,points:0,totalEarned:0,totalCompleted:0}])),wsDuties:{assignments:{clean:[names[1]]}}};
   const ctx=vm.createContext({state,CREW_KEY:'crew',_STORE_ID:'',_am539CrewMemory:null,_crewRosterCache:{},isAdmin:false,AM_NX_HOLD:2,AM_LOG_PRE:'amLog_',_amNx:{ctrOk:{}},location:{search:''},Date,Set,JSON,Math,RANKS:[{id:'gold',name:'ゴールド'},{id:'bronze',name:'ブロンズ'}],getRank:n=>({current:{id:n>=500?'gold':'bronze'}}),DEFAULT_GAME_SETTINGS:{pointsBase:2},
@@ -22,7 +22,7 @@ function context(){
     amCtrOf:w=>({v:w?.ctr||''}),amNxCut:()=>0,amNxHere:()=>ctx.here||[],amNxRowNums:rs=>rs.map((_,i)=>i+1),
     amNxSlot:()=>null,amNxRowHtml:(x,n)=>'<button data-task="'+x.id+'">'+n+'</button>',amNxOpenHtml:()=>'',works:[],actor:names[0],boxes});
   const funcs=['am539RosterRead','am539Ranks','am539Resolve','am539AllowedIds','am539PermSave','am539RosterReview','am539RosterMissing','am539Tracked','am539EventId','am539TeamState','am539TeamEvent','amNxPkBtn','am539Crew','am539Duty','am539Permission','am539Restricted','am539Allowed','am539Learn','am539Practice','am539Actor','am539CanLearn','am539LearnPut','am539People','am539PeopleHtml','am539NameButton','am539Why','am539TeamChange','am539LeaveRecord','am539Credit','am539CreditUndo','am539DutyChoices','am539Side','am539Counts','am539Columns','amNxHoldMap','amNxCtrCheck'];
-  funcs.forEach(n=>vm.runInContext(fn(n),ctx));return ctx;
+  (selected||funcs).forEach(n=>vm.runInContext(fn(n),ctx));return ctx;
 }
 const run=(c,code)=>vm.runInContext(code,c);
 test('permission: multiple ranks, duties and names are OR; old work remains open',()=>{
@@ -93,6 +93,34 @@ test('register warning only on transition to zero inside, no repeat or work-bloc
   c.it={w:c.works[1]};assert.equal(run(c,'amNxCtrCheck(it,n,Date.now())'),null);
   assert.ok(fn('amNxGo').indexOf('m[k]=')<fn('amNxGo').indexOf('if(counterNotice) amNxCtrAsk'));
   assert.doesNotMatch(fn('amNxCtrAns'),/amNxGo|amRunCancel/);
+});
+
+test('training switch alone controls practice and preserves learning across draw frames',()=>{
+  const c=context(['am539Tracked','am539Learn','am539Practice','am539Actor','am539CanLearn','am539LearnPut','am539EventId',
+    'am539TeamState','am539People','am539PeopleHtml','am539NameButton','amNxPkBtn','am539Allowed','am539Restricted',
+    'am539Permission','am539Crew','am539Duty','am539RosterRead','am539AllowedIds']);
+  c.w={id:'w',wsTraining:false};c.works=[c.w];c.isAdmin=true;c.amTr2=()=>'';
+  c.r={w:'w',by:names[0],s:new Date().toISOString(),wsPeople:names.slice(0,3).map(n=>({n,s:new Date().toISOString()}))};
+  Object.assign(c,{_am5392Forgot:null,amOffSlots:()=>[],amLogRange:()=>[],amOffStatus:()=>null,amOffRecsOf:()=>[],am5391Rounds:()=>[],am5391TimeSince:()=>0,am539Settings:()=>{}});
+  for(const n of ['am539LearningHtml','am539TrainingToggle','am5392Memo','am5392DayMemo','am5392SlotsMemo','am5392ReadFrame'])vm.runInContext(fn(n),c);
+  const marks=()=>Array.from(run(c,`am5392ReadFrame(()=>[
+    (am539PeopleHtml(r,w).match(/class="ws539-person practice"/g)||[]).length,
+    ...state.staff.slice(0,3).map(n=>am539NameButton(w,n,'').includes('🔰')),
+    (am539LearningHtml(w,state.staff.slice(0,3)).match(/🔰/g)||[]).length
+  ])`));
+  assert.deepEqual(marks(),[0,false,false,false,0]);
+  c.n=names[0];assert.equal(run(c,'am539LearnPut("w",n)'),true);
+  assert.equal(Object.keys(c.state.wsLearning).length,1);
+  assert.deepEqual(marks(),[0,false,false,false,0]);
+  c.n=names[1];assert.equal(run(c,'am539LearnPut("w",n)'),true);assert.equal(run(c,'am539LearnPut("w",n,true)'),true);
+  const before=JSON.stringify(c.state.wsLearning),tracked=c.am539Tracked;
+  assert.deepEqual(marks(),[0,false,false,false,0]);
+  run(c,'am539TrainingToggle("w")');
+  assert.deepEqual(marks(),[2,false,true,true,2]);
+  run(c,'am539TrainingToggle("w")');
+  assert.deepEqual(marks(),[0,false,false,false,0]);
+  assert.equal(JSON.stringify(c.state.wsLearning),before);
+  assert.equal(c.am539Tracked,tracked);
 });
 
 test('two real v2 memory devices: concurrent learning and joins survive merge and legacy save',async()=>{

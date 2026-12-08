@@ -4272,6 +4272,7 @@ html.nx-fit::-webkit-scrollbar{width:0}
 /* 作業の設定の窓 */
 #am-sheet[data-name="ws539settings"] .am-modal{max-width:min(1120px,100%);overflow:auto}
 .ws539-settings h2{margin:0 48px 16px 0}
+.ws539-settings :is(h2,h3,h4){word-break:keep-all;overflow-wrap:anywhere}
 .ws539-settings .am-x{width:48px;height:48px;padding:0}
 .ws539-settings button.nx-sub{min-width:48px;min-height:48px}
 .ws546-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
@@ -5510,7 +5511,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.46.0'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.46.1'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14944,7 +14945,7 @@ function am539RosterReview(){
 function am539Learn(w,name){
  const a=Object.values(state.wsLearning||{}).filter(r=>r.taskId===w.id&&r.crewId==='name:'+name).sort((a,b)=>a.at.localeCompare(b.at)||a.id.localeCompare(b.id));return a.length?a[a.length-1]:null;
 }
-function am539Tracked(w){return !!(w&&(w.wsTraining||Object.values(state.wsLearning||{}).some(r=>r.taskId===w.id)));}
+function am539Tracked(w){return w?.wsTraining===true;}
 function am539Practice(w,name){const r=w&&am539Learn(w,name);return am539Tracked(w)&&(!r||r.action!=='done');}
 function am539Actor(){ try{ return sessionStorage.getItem('ws_am_me')||''; }catch(_){ return ''; } }
 function am539CanLearn(w,name,undo=false){const by=am539Actor(),last=am539Learn(w,name);return !!isAdmin||!!(by&&(undo?last&&last.action==='done'&&last.by===by:am539Restricted(w)&&am539Allowed(w,by)));}
@@ -15188,25 +15189,27 @@ function am539Settings(id){
   const eligible=restricted?am539AllowedIds(w).map(id=>id.replace(/^name:/,'')):c.members.map(m=>m.name);
   const names=[...new Set(c.members.map(m=>m.name).concat(eligible))];
   const records=Object.values(state.wsLearning||{}).filter(r=>r.taskId===w.id);
+  const recordedNames=new Set(records.filter(r=>typeof r.crewId==='string'&&r.crewId.startsWith('name:')).map(r=>r.crewId.slice(5)));
+  const learnedCount=w.wsTraining?0:[...recordedNames].filter(n=>am539Learn(w,n)?.action==='done').length;
   const learningNames=new Set(eligible);
-  if(restricted) records.forEach(r=>{if(typeof r.crewId==='string'&&r.crewId.startsWith('name:'))learningNames.add(r.crewId.slice(5));});
+  if(restricted) recordedNames.forEach(n=>learningNames.add(n));
   const assignments=(am539Duty()||{}).assignments||{};
   const dutyChoices=new Map(am539DutyChoices());
   p.duties.forEach(k=>{if(!dutyChoices.has(k))dutyChoices.set(k,k);});
   const duties=[...dutyChoices].filter(([k])=>p.duties.includes(k)||(Array.isArray(assignments[k])&&assignments[k].length>0));
   const summary=restricted?eligible.length+'人に しぼっている':'だれでも';
   _amSheet('<div class="nx-sh ws539-settings"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button>'+
-    '<h2>⚙ 作業の設定：'+escapeHtml(w.name)+'</h2><div class="ws546-sections">'+
+    '<h2>⚙ 作業の設定：<wbr>'+escapeHtml(w.name)+'</h2><div class="ws546-sections">'+
     '<section><h3>① だれが できるか</h3><div class="ws539-result"><span>いま 選べる人：'+summary+'（店長は いつでも）</span>'+
     '<button type="button" class="nx-sub"'+data+' onclick="am539PermClear(this.dataset.w)"'+(restricted?disabled:' disabled')+'>だれでも に 戻す</button></div>'+
-    '<h4>ランクで選ぶ（いくつでも）</h4><div class="ws539-chips">'+choices('ranks',am539Ranks())+'</div>'+
-    '<h4>担当業務で選ぶ（いくつでも）</h4>'+(duties.length?'<div class="ws539-chips">'+choices('duties',duties)+'</div>':'<p>担当業務の 割り当てが ありません</p>')+
-    '<h4>クルーの名前で選ぶ（いくつでも）</h4><div class="ws539-chips">'+choices('members',names.map(n=>{
+    '<h4>ランクで選ぶ<wbr>（いくつでも）</h4><div class="ws539-chips">'+choices('ranks',am539Ranks())+'</div>'+
+    '<h4>担当業務で選ぶ<wbr>（いくつでも）</h4>'+(duties.length?'<div class="ws539-chips">'+choices('duties',duties)+'</div>':'<p>担当業務の 割り当てが ありません</p>')+
+    '<h4>クルーの名前で選ぶ<wbr>（いくつでも）</h4><div class="ws539-chips">'+choices('members',names.map(n=>{
       const m=c.members.find(m=>m.name===n), key='name:'+n;
       return [m&&!p.members.includes(key)?m.id:key,n];
     }))+'</div></section>'+
     '<section><h3>② だれが 覚えたか</h3>'+toggle('am539TrainingToggle','この作業で 練習中の印（🔰）を 使う',w.wsTraining)+
-    (!w.wsTraining&&am539Tracked(w)?'<p class="ws546-training-note">切でも、習得の 記録が '+records.length+'件 あるので 🔰 が 出ています</p>':'')+
+    (learnedCount?'<p class="ws546-training-note">切の 間は 🔰 は 出ません（習得ずみの 記録が 残っている人：'+learnedCount+'人）</p>':'')+
     am539LearningHtml(w,[...learningNames],true)+'</section>'+
     '<section><h3>③ おくれた時</h3>'+toggle('am5391Toggle','おくれても 下げない',am5391Keep(w))+
     '<p>鮮度の 作業は はじめから「下げない」</p>'+
