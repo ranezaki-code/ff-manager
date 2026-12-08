@@ -5516,7 +5516,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.46.1'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.46.2'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -16140,6 +16140,48 @@ function amCleaningRow(count){
   const done=count.done===count.total;
   return `<button type="button" class="nxb nxa-clean ${done?'nxa-done-row':'nxa-it'}" onclick="amOpenCleaning()"><span class="tx"><b>${done?'✓ ':''}今日の清掃</b><small class="clean-tr">Cleaning today／आजको सरसफाइ</small></span><span class="tm">${count.done}/${count.total}${done?' 済み':''}</span></button>`;
 }
+const amShelf = { day:'', red:null, next:0, pending:null, again:false };
+function amShelfHost(){
+  try{ return window.__EMBEDDED && parent!==window && parent.V2APP?.shelfTodayAvailable?.() ? parent.V2APP : null; }
+  catch(_){ return null; }
+}
+function amShelfDay(now){
+  const d=new Date(now);
+  return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+}
+function refreshShelfCount(force=false){
+  const app=amShelfHost();
+  if(!app||document.hidden||currentView!=='map')return;
+  const now=Date.now(), day=amShelfDay(now);
+  if(amShelf.pending){
+    if(force)amShelf.again=true;
+    return;
+  }
+  if(!force&&amShelf.day===day&&now<amShelf.next)return;
+  if(amShelf.day!==day)amShelf.red=null;
+  amShelf.day=day;
+  amShelf.next=now+120000;
+  amShelf.pending=Promise.resolve().then(()=>app.shelfTodayCount(day)).then(red=>{
+    if(!amShelfHost()||amShelfDay(Date.now())!==day||amShelf.again)return;
+    const previous=amShelf.red;
+    amShelf.red=Number.isInteger(red)?red:null;
+    if(amNxOn()&&previous!==amShelf.red)renderMapView();
+  }).catch(()=>{
+    amShelf.next=Date.now()+30000;
+  }).finally(()=>{
+    amShelf.pending=null;
+    if(amShelf.again){ amShelf.again=false; refreshShelfCount(true); }
+  });
+}
+function amShelfRow(now){
+  if(!amShelfHost())return '';
+  refreshShelfCount();
+  const red=amShelf.day===amShelfDay(now)?amShelf.red:null;
+  return `<button type="button" class="nxb nxa-it nxa-clean" onclick="amOpenShelf()"><span class="tx"><b>今日の棚</b><small class="clean-tr">Shelves today／आजका सेल्फ</small></span><span class="tm" style="color:#b52535">赤 ${red??'—'}</span></button>`;
+}
+function amOpenShelf(){
+  amShelfHost()?.openShelf?.();
+}
 function amOpenCleaningSettings(){
   if(isAdmin)amCleaningHost()?.openCleaningSettings?.();
 }
@@ -16245,6 +16287,7 @@ function amNxRenderBody(view){
       refreshCleaningCount();
       if(amCleaning.count?.day===amLogDay(now))col+=amCleaningRow(amCleaning.count);
     }
+    col+=amShelfRow(now);
     if(ph&&M&&runsH) col+=ban;
     const missed=am5391ViewRows(amLogDay(now),now);
     if(kcv){

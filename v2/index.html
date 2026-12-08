@@ -145,7 +145,8 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 <script id="core-script" src="core.js?v=ad468c1a"></script>
 <script src="ffspec.js?v=02c660b1"></script>
 <script src="wsspec.js?v=e18d49d3"></script>
-<template id="uriba-loader"><script src="uribaspec.js?v=f3dea6c2"></script></template>
+<script src="tana.js?v=2ea63c84"></script>
+<template id="uriba-loader"><script src="uribaspec.js?v=038311cc"></script></template>
 <style>
 /* ===== ホーム（線画・2026-10-26 店長「これで作ろう」）。見本帳：白い地・青 #1f5fbf・線 1.5px #d6e2f2・面 #f5f8fd・角 32/16/10px・字 BIZ UDPゴシック ===== */
 #home{position:absolute;inset:0;display:none;flex-direction:column;background:#fff;overflow:auto;font-family:"BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans","Yu Gothic UI",sans-serif;color:#1d2b40}
@@ -321,6 +322,14 @@ window.V2APP={
   shelfEnabled:()=>shelfAvailable(),
   cleaningAvailable:()=>activeSys==='ws' && !document.hidden && cleanAvailable(),
   cleaningCount:(day)=>activeSys==='ws' && !document.hidden && cleanAvailable() && store.status().online ? cleaningCount(curStore,day) : null,
+  shelfTodayAvailable:()=>activeSys==='ws' && !document.hidden && shelfAvailable(),
+  shelfTodayCount:day=>{
+    if(!window.V2APP.shelfTodayAvailable() || !store.status().online) return null;
+    if(!shelfCaches.has(curStore)) shelfCaches.set(curStore,new Map());
+    return Uriba.readShelfRed(store,curStore,stores().find(s=>s.id===curStore)?.name,day,shelfCaches.get(curStore));
+  },
+  openShelf:()=>showShelfFromWs(),
+  returnFromShelf:()=>{ if(activeSys==='uriba' && shelfAvailable()) showSystem('ws'); },
   openCleaning:name=>{ if(name) showCleaningFromWs(name,false); },
   openCleaningSettings:()=>{
     if(frames.ws?.contentDocument?.body.classList.contains('admin-mode'))showCleaningFromWs('',true);
@@ -339,6 +348,17 @@ window.V2APP={
   },
   namesDone:()=>{ if(activeSys==='ws') markTab('ws'); }   // 5.27：名前の 窓を 閉じた
 };
+function showShelfFromWs(){
+  if(activeSys!=='ws'||!shelfAvailable())return;
+  const sid=curStore;
+  showSystem('uriba');
+  const frame=frames.uriba;
+  const open=()=>{
+    if(activeSys==='uriba'&&curStore===sid&&frames.uriba===frame)frame.contentWindow.openShelfFromWs?.();
+  };
+  if(frame.contentWindow.openShelfFromWs)open();
+  else frame.addEventListener('load',open,{once:true});
+}
 function showCleaningFromWs(name,settings){
   if(activeSys!=='ws'||!cleanAvailable())return;
   const sid=curStore;
@@ -703,6 +723,7 @@ function cleanAvailable(){ return URIBA_CLEAN_ENABLED && uribaAvailable(); }
 function shelfAvailable(){ return URIBA_SHELF_ENABLED && uribaAvailable(); }
 function uribaAvailable(){ return (URIBA_CLEAN_ENABLED||URIBA_SHELF_ENABLED) && !!window.Uriba && window.Uriba.tabAvailable(true, stores().find(s=>s.id===curStore)?.name); }
 const cleaningCaches=new Map();
+const shelfCaches=new Map();
 function cleaningCount(id,day){
   if(!cleaningCaches.has(id))cleaningCaches.set(id,new Map());
   return window.Uriba.readCleaning(store,'uriba~'+id,day,cleaningCaches.get(id));
@@ -731,7 +752,7 @@ function sysUrl(sys){return SYSTEMS[sys].url+'?embedded=1&v='+BUILD;}
 function showSystem(sys, fromCleaning=false){
   activeSys=sys;
   document.body.classList.toggle('ws-compact',true);   // 5.11：上の見出しを1行にたたむ。5.29（店長 10/26「上のタブをFF開いてる時もワークスケジュール開いてるときも同じにして」）：どのタブでも 同じ 1行（前は ワークスケジュールの 時だけ）
-  const fromUriba=URIBA_CLEAN_ENABLED&&frames.uriba?.classList.contains('active');
+  const fromUriba=(URIBA_CLEAN_ENABLED||URIBA_SHELF_ENABLED)&&frames.uriba?.classList.contains('active');
   if(sys==='uriba'&&!uribaAvailable()) sys=activeSys='home';
   if(sys==='uriba'&&!shelfAvailable()&&!fromCleaning&&!frames.uriba?.classList.contains('active')) sys=activeSys='home';
   window.dispatchEvent(new Event('uriba-visibilitychange'));
@@ -757,10 +778,13 @@ function showSystem(sys, fromCleaning=false){
   if(sys==='uriba'&&frames.uriba&&frames.uriba.dataset.store!==curStore){ frames.uriba.remove(); delete frames.uriba; }
   if(!frames[sys]){ const ifr=document.createElement('iframe'); ifr.className='frame'; if(sys==='uriba')ifr.dataset.store=curStore; ifr.src=sysUrl(sys); $('main').appendChild(ifr); frames[sys]=ifr; }
   frames[sys].classList.add('active');
-  if(sys==='ws'&&cleanAvailable()){
+  if(sys==='ws'&&(cleanAvailable()||shelfAvailable())){
     const frame=frames.ws, sid=curStore;
     const refresh=()=>{
-      if(activeSys==='ws'&&curStore===sid&&frames.ws===frame)frame.contentWindow.refreshCleaningCount?.(fromUriba);
+      if(activeSys!=='ws'||curStore!==sid||frames.ws!==frame)return;
+      if(cleanAvailable())frame.contentWindow.refreshCleaningCount?.(fromUriba);
+      if(shelfAvailable())frame.contentWindow.refreshShelfCount?.(fromUriba);
+
     };
     if(fromUriba&&store.colls['uriba~'+sid]?.pending())store.settle(6000).then(refresh,refresh);
     else refresh();
@@ -787,14 +811,15 @@ async function start(pass){
   $('sync-text').textContent='接続中…'; $('sync').className='sync saving';
   store=await V2.connect(pass,{device:deviceLabel()});
   store.onStatus(renderStatus);
-  if(URIBA_CLEAN_ENABLED){
+  if(URIBA_CLEAN_ENABLED||URIBA_SHELF_ENABLED){
     let online=store.status().online;
     let reconnect=false;
     const refresh=()=>{
-      if(document.hidden||activeSys!=='ws'||!cleanAvailable()||!online)return;
-      const read=frames.ws?.contentWindow.refreshCleaningCount;
-      if(!read)return;
-      read(reconnect);
+      if(document.hidden||activeSys!=='ws'||!online)return;
+      const ws=frames.ws?.contentWindow;
+      if(!ws)return;
+      if(cleanAvailable())ws.refreshCleaningCount?.(reconnect);
+      if(shelfAvailable())ws.refreshShelfCount?.(reconnect);
       reconnect=false;
     };
     const connection=()=>{
@@ -907,6 +932,7 @@ async function onHistoryClick(ev){
 async function doExport(){
   const out={app:'店舗運営管理システム v2',savedAt:new Date().toISOString(),storeId:curStore,stores:stores(),data:{}};
   for(const sys of Object.keys(SYSTEMS)){ if(sys==='uriba'&&!uribaAvailable())continue; const c=await window.V2APP.open(sys); out.data[sys]=c.getState(); }
+  if(out.data.uriba) out.data.tana=await Tana.exportZones(store,out.storeId,out.data.uriba.zones ?? {});
   const d=new Date(), a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));
   a.download=`新システムの控え_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}.json`;
