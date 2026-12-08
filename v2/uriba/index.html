@@ -312,6 +312,42 @@ body.shelf-work .row[data-task] .reason .tr{display:block}
 @media(min-width:601px) and (max-width:640px){
   .drawing{min-height:515px}
 }
+/* 棚の絵。区画を選んだ時だけ、地図と作業欄の上に出す。 */
+main:has(> #tana-panel:not([hidden])){grid-template-rows:minmax(0,1fr) auto}
+#tana-panel{grid-column:1 / -1;max-height:50vh;min-width:0;overflow:auto;overscroll-behavior:contain;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:#f5f8fb}
+#tana-panel h2{margin:0 0 4px;font-size:18px}
+.tana-status{position:sticky;top:0;z-index:1;min-height:20px;background:#f5f8fb;color:var(--red)}
+#tana-panel:has(.tana-origin) .tana-status{color:var(--blue);font-weight:bold}
+.tana-status button{margin-left:8px}
+.tana-rack{padding:6px;border:4px solid #68737f;border-radius:5px;background:#b6bec6}
+.tana-row{display:grid;grid-template-columns:52px minmax(0,1fr);border-bottom:5px solid #586572;background:#fff;padding-bottom:4px}
+.tana-row+.tana-row{margin-top:5px}
+.tana-grid{display:grid;position:relative;grid-template-columns:repeat(var(--columns,1),minmax(0,var(--cell,100%)));min-height:72px;background:#e7ebef}
+.tana-grid.has-space{grid-template-columns:repeat(var(--columns,1),minmax(0,var(--cell,37.5%))) minmax(0,1fr)}
+.tana-box,.tana-draft,.tana-ghost{min-width:0;min-height:48px;padding:5px 3px;border:1px solid #a8b5c1;border-top:7px solid var(--band,#436b8e);border-radius:3px;color:#213243;background:#fff;font-size:14px;line-height:1.3;text-align:center;display:grid;align-content:center;overflow-wrap:anywhere;white-space:normal}
+button.tana-box{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+.tana-box[aria-pressed=true]{background:#dceefd}
+.tana-box.tana-new{box-shadow:inset 0 0 0 3px #fac529}
+.tana-draft{border:2px dashed #718598;background:#f8fbfd}
+.tana-draft button{min-width:0;padding:2px;font-size:14px;margin-top:3px;overflow-wrap:anywhere}
+.tana-space{display:none;color:#465667;text-align:center;align-self:center;font-size:14px}
+.has-space .tana-space{display:grid;place-items:center;align-self:stretch;grid-column:-2;border:1px dashed #a1aebb}
+.has-space.is-empty .tana-space{grid-column:1 / -1}
+.tana-label{display:flex;flex-direction:column;justify-content:center;align-items:center;background:#f5f8fb;border-right:1px solid #a8b5c1;font-size:14px}
+.tana-label button{padding:0;min-height:48px}
+.tana-origin{color:transparent!important;border:2px dashed #777!important;background:#e8ebef!important;box-shadow:none!important}
+.tana-target{outline:3px solid #1462a6;position:relative;z-index:1}
+.tana-target .tana-grid,.tana-target .tana-label{background:#cfe8ff}
+.tana-mark{position:absolute;width:4px;background:#1462a6;pointer-events:none}
+.tana-ghost{position:fixed;z-index:10000;transform:translate(-50%,-100%);width:min(128px,35vw);box-shadow:0 4px 12px #0004;pointer-events:none}
+.tana-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px;overflow-wrap:anywhere}
+.tana-controls label{display:block;margin-top:8px}
+.tana-controls textarea,.tana-controls input{font:inherit;min-height:48px;width:min(100%,320px);border:1px solid #a8c9e4;border-radius:5px;padding:5px}
+.tana-controls textarea{display:block}
+.tana-controls details{margin-top:8px}
+@media(max-width:600px){
+  main:has(> #tana-panel:not([hidden])){grid-template-rows:auto auto auto}
+}
 </style>
 <style>
 #clean-board{position:relative;isolation:isolate;width:100%;margin:auto;background:#fff}
@@ -470,6 +506,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   <div class="tools">
     <div class="mode"><button id="work" class="current" type="button" aria-pressed="true">作業</button><button id="settings" type="button" aria-pressed="false">設定</button></div>
     <button id="clean-tab" type="button" aria-pressed="false" hidden>清掃</button>
+    <button id="shelf-return" type="button" hidden>WS に 戻る</button>
     <button id="clean-return" type="button" hidden>WS に 戻る</button>
     <label class="actor" for="actor">押す人：</label><select id="actor"><option value="">選んでください</option></select>
   </div>
@@ -493,6 +530,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     <div id="task-notices" class="note" role="status" hidden></div>
     <div id="detail">読みこみ中</div>
   </section>
+  <section id="tana-panel" aria-label="棚ごとの商品管理" hidden></section>
 </main>
 <dialog id="unlock" aria-labelledby="unlock-label">
   <form>
@@ -503,7 +541,9 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   </form>
 </dialog>
 <script src="../core.js?v=ad468c1a"></script>
-<script src="../uribaspec.js?v=f3dea6c2"></script>
+<script src="../uribaspec.js?v=038311cc"></script>
+<script src="../tana.js?v=94bbd3e8"></script>
+<script src="../tana-view.js?v=3cd551c2"></script>
 <script>
 (async function () {
   const $ = id => document.getElementById(id);
@@ -550,6 +590,12 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   const shelfEnabled = host?.shelfEnabled?.() ?? true;
   const cleanEnabled = host?.cleanEnabled?.() ?? true;
   $('work').hidden = !shelfEnabled;
+  let shelfFromWs = false;
+  let enterShelf;
+  if (host && shelfEnabled) window.openShelfFromWs = () => {
+    shelfFromWs = true;
+    enterShelf?.();
+  };
   let wsActor = '';
   let wsSettings = false;
   let enterCleaning;
@@ -2368,6 +2414,26 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       drawCleaningMap(pins.map(place => ({place})), draft, places);
     }
   }
+  const tanaPanel = $('tana-panel');
+  let tanaKey, tanaEditing, closeTana;
+  function showTana(key, cell) {
+    const visible = key && Uriba.kindOf(cell) === 'cell' && Tana.available(shelfEnabled, storeName);
+    if (!visible) key = '';
+    if (key === tanaKey && editing === tanaEditing) return;
+    closeTana?.();
+    closeTana = undefined;
+    tanaKey = key;
+    tanaEditing = editing;
+    // 記録がまだ無い棚は作業欄の広さを保ち、設定から作り始める。
+    tanaPanel.hidden = !visible || !editing;
+    if (visible) closeTana = Tana.mount(tanaPanel, Tana.open(store, sid ?? 'sample', key), {
+      name: Uriba.cellName(cell).replace(/\n/g, ' '),
+      editing, allowed: () => editing && session.access.active() && (!host?.uribaVisible || host.uribaVisible(sid)),
+      touch: touchSettings,
+      show: registered => { tanaPanel.hidden = !tanaEditing && !registered; }
+    });
+  }
+
   function render(keepCleanInput = false) {
     if (!online() && performance.now() < offlineGraceUntil) return;
     clearTimeout(undoTimer?.timer);
@@ -2390,6 +2456,8 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     paintMode();
     const clean = cleaning || cleaningSettings;
     cleanBoard.hidden = !clean;
+    $('shelf-return').hidden = !shelfFromWs || clean;
+    if (clean) showTana('');
     document.body.classList.toggle('cleaning', clean);
     document.body.classList.toggle('cleaning-settings', cleaningSettings);
     if (!cleaningSettings) addedCleanPlace = null;
@@ -2444,6 +2512,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     overlay.querySelector('.chosen')?.remove();
     const key = session.selected;
     const selected = all.find(item => item.key === key);
+    showTana(!mapView.duplicates.has(key) ? key : '', zones.get(key));
     const red = all.filter(item => item.red).sort((a, b) => a.date.localeCompare(b.date));
     if (key) {
       const cell = zones.get(key);
@@ -2629,6 +2698,11 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     render();
   }
   $('clean-tab').onclick = () => openCleaning(false);
+  $('shelf-return').onclick = () => {
+    shelfFromWs = false;
+    $('shelf-return').hidden = true;
+    host?.returnFromShelf?.();
+  };
   $('clean-return').onclick = () => {
     cleaningFromWs = false;
     $('clean-return').hidden = true;
@@ -2702,6 +2776,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     clearTimeout(offlineTimer);
     clearTimeout(cleanNoticeTimer);
     clearTimeout(undoTimer?.timer);
+    closeTana?.();
     subscriptions.forEach(unsubscribe => unsubscribe());
   });
   paintStaff();
@@ -2721,6 +2796,11 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     openCleaning(true);
     if (settings && cleaning) $('settings').click();
   };
+  enterShelf = () => {
+    setMode(false);
+    choose('');
+  };
+  if (shelfFromWs) enterShelf();
   if (wsActor || wsSettings) enterCleaning();
   if (!host) window.uribaMock = { session, store, cloud, render, wsName, mapView: () => mapView };
 })().catch(error => {

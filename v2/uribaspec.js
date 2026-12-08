@@ -548,6 +548,37 @@
     return { total: rows.length, done: rows.filter(row => row.entry).length };
   }
 
+  function readShelfRed(store, sid, storeName, date, cache = new Map()) {
+    return mapRead(async active => {
+      const index = name => store.be.get(store.id('i', name));
+      const record = async (name, idx, key) => {
+        const rev = idx?.recs?.[key];
+        if (rev === undefined || idx.dels?.[key]) return undefined;
+        const id = store.id('r', name, key);
+        const cached = cache.get(id);
+        if (cached?.rev === rev) return cached.value;
+        const doc = await store.be.get(id);
+        if (!doc || doc.rev !== rev || doc.del) throw Error('棚の記録を 確かめられませんでした');
+        const value = JSON.parse(doc.d);
+        if (active()) cache.set(id, { rev, value });
+        return value;
+      };
+      const ws = 'ws~' + sid, uriba = 'uriba~' + sid;
+      const [wi, ui] = await Promise.all([index(ws), index(uriba)]);
+      if (!active()) return null;
+      const [storedMap, raw] = await Promise.all([
+        record(ws, wi, 's:amMap'), record(uriba, ui, 'c:conf')
+      ]);
+      const map = storedMap === undefined ? initialMap(storeName) : storedMap;
+      if (!active() || !inspectMap(map).valid) return null;
+      const conf = configuration(raw);
+      const keys = map.cells.filter(cell => isTarget(cell, conf)).map(cell => String(cell.id));
+      const red = await Promise.all(keys.map(async key =>
+        zoneStatus(date, taskRecord(await record(uriba, ui, 'z:' + key)), conf.shelf(key)).red));
+      return active() ? red.filter(Boolean).length : null;
+    });
+  }
+
   function today() {
     const override = new URLSearchParams(location.search).get('today');
     if (/^\d{4}-\d{2}-\d{2}$/.test(override) && Number.isFinite(day(override)) &&
@@ -1202,5 +1233,5 @@
   }
 
   window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, taskStatus, weeklyStatus, zoneStatus, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice,
-    cleanDay, cleanKinds, cleanPlaces, cleanWeekdays, cleanWeekOrder, cleanRecordKey, cleanToday, readCleaning };
+    cleanDay, cleanKinds, cleanPlaces, cleanWeekdays, cleanWeekOrder, cleanRecordKey, cleanToday, readCleaning, readShelfRed };
 })();
