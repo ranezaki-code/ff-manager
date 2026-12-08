@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ja"><meta charset="utf-8"><title>棚の試験</title>
 <script src="core.js"></script><script src="uribaspec.js"></script><script src="tana.js"></script>
+<script src="tana-view.js"></script>
 <pre id="results"></pre>
 <script>
 (async () => {
@@ -66,9 +67,10 @@
   });
   await check('2台の同時保存・読み直す・lostなし', async () => {
     const a = await make(), b = await make();
-    const writes = cloud.writes;
+    const id = store().id('r', 'tana~sample', 'z:sokuseki');
+    const rev = cloud.docs[id].rev;
     const saved = await Promise.all([a.change('add', 0, '大盛A'), b.change('add', 0, '焼そばB')]);
-    if (saved[0] !== true || saved[1] !== Tana.conflict || cloud.writes !== writes + 1) return false;
+    if (saved[0] !== true || saved[1] !== Tana.conflict || cloud.docs[id].rev !== rev + 1) return false;
     await b.read();
     return JSON.stringify(a.data) === JSON.stringify(b.data) && !JSON.stringify(cloud.docs).includes('"lost"');
   });
@@ -197,6 +199,167 @@
     return true;
   });
 
+
+  async function fixture(zone) {
+    const db = store();
+    const shelf = Tana.open(db, 'sample', zone);
+    await shelf.read();
+    await shelf.change('add', 0, 'カップ麺A');
+    const id = db.id('r', 'tana~sample', 'z:' + zone);
+    const backupId = db.id('r', 'tana~sample', 'b:' + zone);
+    return { db, shelf, id, backupId };
+  }
+
+  await check('初版の前は控えなし・保存のたびに控えを足す・最大10版', async () => {
+    const { shelf, id, backupId } = await fixture('limit');
+    if (cloud.docs[backupId]) return false;
+    for (let n = 1; n <= 12; n++) {
+      const before = cloud.docs[id];
+      await shelf.change('row-add');
+      const versions = cloud.docs[backupId]?.versions;
+      if (versions?.length !== Math.min(n, 10) || versions[0].rev !== n ||
+          versions[0].at !== before.at || versions[0].d !== before.d) return false;
+    }
+    return cloud.docs[backupId].versions.map(v => v.rev).join() === '12,11,10,9,8,7,6,5,4,3';
+  });
+
+  await check('前の版に戻す・戻す前の棚も控えに入る', async () => {
+    const { shelf, id, backupId } = await fixture('restore');
+    const first = cloud.docs[id].d;
+    await shelf.change('row-add');
+    const second = cloud.docs[id].d;
+    return await shelf.restoreVersion(1) === true && cloud.docs[id].d === first &&
+      cloud.docs[backupId].versions[0].d === second &&
+      await shelf.restoreVersion(2) === true && cloud.docs[id].d === second;
+  });
+
+  await check('保存も復元も版違いでは棚と控えを書かない', async () => {
+    const { shelf, id, backupId } = await fixture('conflict');
+    await shelf.change('row-add');
+    const a = Tana.open(store(), 'sample', 'conflict'), b = Tana.open(store(), 'sample', 'conflict');
+    await a.read();
+    await b.read();
+    await shelf.change('row-add');
+    const writes = cloud.writes;
+    const before = JSON.stringify([cloud.docs[id], cloud.docs[backupId]]);
+    return await a.change('row-add') === Tana.conflict && await b.restoreVersion(1) === Tana.conflict &&
+      cloud.writes === writes && JSON.stringify([cloud.docs[id], cloud.docs[backupId]]) === before;
+  });
+
+  await check('従来の売場直しの全体保存で棚と控えを保持', async () => {
+    const { shelf, id, backupId } = await fixture('legacy');
+    await shelf.change('row-add');
+    if (!cloud.docs[backupId]) return false;
+    const before = JSON.stringify([cloud.docs[id], cloud.docs[backupId]]);
+    const db = store();
+    const legacy = await Uriba.open(db, 'uriba~sample');
+    const record = legacy.getState();
+    record.zones.sokuseki = { t: {} };
+    await legacy.setState(record, 'test');
+    await db.settle(3000);
+    delete record.zones.sokuseki;
+    await legacy.setState(record, 'test');
+    await db.settle(3000);
+    return JSON.stringify([cloud.docs[id], cloud.docs[backupId]]) === before;
+  });
+
+  await check('設定だけに前の版の一覧・外した商品は押さずに見える', async () => {
+    const { shelf } = await fixture('view');
+    const root = document.createElement('section');
+    document.body.append(root);
+    const options = { name: '棚A', show() {}, touch() {}, allowed: () => true };
+    let close = Tana.mount(root, shelf, { ...options, editing: false });
+    const confirmBefore = window.confirm;
+    try {
+      await until(() => root.querySelector('.tana-box'));
+      if (root.textContent.includes('前の版に戻す')) return false;
+      close();
+      close = Tana.mount(root, shelf, { ...options, editing: true });
+      await until(() => root.querySelector('textarea'));
+      if (!root.textContent.includes('外した商品') || !root.textContent.includes('なし')) return false;
+      close();
+      await shelf.change('remove', shelf.data.rows[0][0].id, '2026-12-08');
+      close = Tana.mount(root, shelf, { ...options, editing: true });
+      await until(() => root.querySelector('textarea'));
+      const buttons = [...root.querySelectorAll('button')];
+      if (root.querySelector('details') || !root.textContent.includes('前の版に戻す') ||
+          !root.textContent.includes('カップ麺A　2026-12-08') ||
+          !buttons.some(button => button.textContent === '棚に戻す' && button.getBoundingClientRect().height > 0)) return false;
+      let confirms = 0;
+      window.confirm = message => { confirms++; return message.includes('今の棚は控えに残ります'); };
+      buttons.find(button => button.textContent === '戻す').click();
+      await until(() => root.querySelector('.tana-box'));
+      return confirms === 1;
+    } finally {
+      window.confirm = confirmBefore;
+      close();
+      root.remove();
+    }
+  });
+
+  await check('狭い画面で地図・作業・棚が重ならず区画名が見える', () =>
+    withFrame('uriba/index.html?embedded=1&mem=1', async win => {
+      const mock = await until(() => win.uribaMock?.mapView().ready && win.uribaMock);
+      const shelf = Tana.open(mock.store, 'sample', 'sokuseki');
+      await shelf.read();
+      await shelf.change('add', 0, 'カップ麺A');
+      const doc = win.document;
+      const picker = doc.querySelector('#zone-picker');
+      picker.value = 'sokuseki';
+      picker.dispatchEvent(new win.Event('change'));
+      const panel = await until(() => doc.querySelector('#tana-panel:not([hidden]):has(.tana-box)'));
+      const map = doc.querySelector('main > .map'), tasks = doc.querySelector('main > .panel');
+      const box = el => el.getBoundingClientRect();
+      for (const width of [375, 414, 600, 620, 641, 768]) {
+        win.frameElement.style.width = width + 'px';
+        await delay(60);
+        const boxes = [map, tasks, panel].map(box);
+        const name = [...map.querySelectorAll('text,.map-callout')].find(node => node.textContent.replace(/\s/g, '').includes('即席麺'));
+        const label = name && box(name);
+        const overlap = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+          Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+        if (!label?.height || label.bottom > boxes[0].bottom + 1 ||
+            !boxes.every((a, i) => a.height > 0 && !boxes.slice(i + 1).some(b => overlap(a, b)))) throw Error(width + 'px ' + JSON.stringify({ boxes, label }));
+        if (width <= 640) {
+          panel.hidden = true;
+          const height = box(map).height;
+          panel.hidden = false;
+          if (Math.abs(boxes[0].height - height) > 0.5) throw Error(width + 'px の地図の高さ');
+        }
+      }
+      return true;
+    }));
+
+  await check('書き出しに棚と控えが入るのは大町だけ', async () => {
+    const source = await fetch('index.html').then(response => response.text());
+    const dom = new DOMParser().parseFromString(source, 'text/html');
+    for (const script of dom.querySelectorAll('script[src^="https:"],script[src^="../autoupdate.js"]')) script.remove();
+    const boot = [...dom.scripts].find(script => script.textContent.includes('function uribaAvailable'));
+    boot.textContent = boot.textContent.replace('  boot();', '');
+    const base = dom.createElement('base');
+    base.href = location.href;
+    dom.head.prepend(base);
+    return withFrame('<!doctype html>' + dom.documentElement.outerHTML, async entry => {
+      const { shelf, db, id, backupId } = await fixture('export');
+      await shelf.change('row-add');
+      entry.testStore = db;
+      entry.Uriba = Uriba;
+      entry.eval("store = testStore; curStore = 'sample'; meta = { getState: () => ({ stores: [{ id: 'sample', name: '大町' }, { id: 'other', name: '新村' }] }) };");
+      entry.V2APP.open = async sys => ({ getState: () => sys === 'uriba' ? { zones: { export: {}, unused: {} } } : {} });
+      let blob;
+      entry.URL.createObjectURL = value => { blob = value; return 'blob:test'; };
+      entry.HTMLAnchorElement.prototype.click = () => {};
+      await entry.doExport();
+      const data = JSON.parse(await blob.text()).data;
+      entry.eval("curStore = 'other'");
+      await entry.doExport();
+      const other = JSON.parse(await blob.text()).data;
+      return data.tana?.export.shelf.rev === cloud.docs[id].rev &&
+        data.tana.export.shelf.d === cloud.docs[id].d &&
+        JSON.stringify(data.tana.export.backups) === JSON.stringify(cloud.docs[backupId].versions) &&
+        Object.keys(data.tana).length === 1 && data.ws && !('tana' in other);
+    }, true);
+  });
 
   window.__results = { total: rows.length, ng: rows.filter(r => !r.ok).length, rows };
   document.getElementById('results').textContent = JSON.stringify(window.__results, null, 2);

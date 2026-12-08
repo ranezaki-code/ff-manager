@@ -76,17 +76,35 @@
     }
   }
 
+  function ids(store, sid, zone) {
+    const collection = 'tana~' + sid;
+    return [store.id('r', collection, 'z:' + zone), store.id('r', collection, 'b:' + zone)];
+  }
+
+  async function exportZones(store, sid, zones) {
+    const entries = await Promise.all(Object.keys(zones).map(async zone => {
+      const [id, backupId] = ids(store, sid, zone);
+      const [shelf, backup] = await Promise.all([store.be.get(id), store.be.get(backupId)]);
+      return shelf && [zone, { shelf: { rev: shelf.rev, d: shelf.d }, backups: backup?.versions ?? [] }];
+    }));
+    return Object.fromEntries(entries.filter(Boolean));
+  }
+
   function open(store, sid, zone) {
     // 売場直しの索引・全体保存を通さず、この店・この棚の文書だけを扱う。
-    const id = store.id('r', 'tana~' + sid, 'z:' + zone);
+    const [id, backupId] = ids(store, sid, zone);
+    let backups = [];
     let current, previous, busy = false, stale = false;
     const copy = value => JSON.parse(JSON.stringify(value));
 
-    async function read() {
+    async function read(withBackups = true) {
       if (busy) return false;
       busy = true;
       try {
-        const doc = await store.be.get(id);
+        const [doc, backup] = await Promise.all([
+          store.be.get(id), withBackups ? store.be.get(backupId) : null
+        ]);
+        backups = backup?.versions ?? [];
         current = doc ? { rev: doc.rev, d: JSON.parse(doc.d) } : { rev: 0, d: { rows: [[]], removed: [] } };
         stale = false;
         previous = undefined;
@@ -102,14 +120,21 @@
       busy = true;
       try {
         const rev = current.rev;
-        const result = await store.be.txn([id], docs => {
-          if ((docs[id]?.rev ?? 0) !== rev) return { stale: true };
-          return { writes: { [id]: { rev: rev + 1, d: JSON.stringify(next) } } };
+        const result = await store.be.txn([id, backupId], docs => {
+          const doc = docs[id];
+          if ((doc?.rev ?? 0) !== rev) return { stale: true };
+          const writes = { [id]: { rev: rev + 1, d: JSON.stringify(next) } };
+          const versions = rev > 0
+            ? [{ rev, d: doc.d, at: doc.at ?? 0 }, ...(docs[backupId]?.versions ?? [])].slice(0, 10)
+            : [];
+          if (rev > 0) writes[backupId] = { versions };
+          return { writes, versions };
         });
         if (result.stale) {
           stale = true;
           return conflict;
         }
+        backups = result.versions;
         previous = undoing ? undefined : current.d;
         current = { rev: rev + 1, d: next };
         return true;
@@ -122,6 +147,11 @@
       read,
       get data() { return current?.d; },
       get registered() { return (current?.rev ?? 0) > 0; },
+      get backups() { return backups; },
+      restoreVersion(rev) {
+        const version = backups.find(item => item.rev === rev);
+        return version ? save(JSON.parse(version.d), false) : false;
+      },
       get undoable() { return !!previous; },
       change(action, ...args) {
         if (stale) return conflict;
@@ -134,5 +164,5 @@
     };
   }
 
-  window.Tana = { available, layout, paste, canLift, open, conflict };
+  window.Tana = { available, layout, paste, canLift, open, exportZones, conflict };
 })();

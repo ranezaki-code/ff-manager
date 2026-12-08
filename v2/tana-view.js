@@ -47,7 +47,7 @@
       waiting = true;
       paintStatus();
       try {
-        await shelf.read();
+        await shelf.read(active());
         blocked = false;
         message = '';
         selected = highlight = '';
@@ -294,9 +294,9 @@
       };
       list.append(textarea);
       controls.append(list);
-      const archive = make('details');
-      archive.open = shelf.data.removed.length > 0;
-      archive.append(make('summary', '外した商品'));
+      const archive = make('section', '', 'tana-archive');
+      archive.append(make('h3', '外した商品'));
+      if (!shelf.data.removed.length) archive.append(make('div', 'なし'));
       for (const box of shelf.data.removed) {
         const row = make('div', '', 'tana-actions');
         row.append(make('span', box.name + '　' + box.removedOn),
@@ -304,6 +304,29 @@
         archive.append(row);
       }
       controls.append(archive);
+      const history = make('section', '', 'tana-history');
+      history.append(make('h3', '前の版に戻す'));
+      if (!shelf.backups.length) history.append(make('div', '控えは ありません'));
+      for (const version of shelf.backups) {
+        const data = JSON.parse(version.d);
+        const date = version.at ? new Date(version.at).toLocaleString('ja-JP', {
+          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        }) : '日時不明';
+        const row = make('div', '', 'tana-actions');
+        row.append(make('span', date + '　' + data.rows.length + '段・' + data.rows.flat().length + '品'),
+          button('戻す', () => {
+            if (!active() || blocked || waiting) return;
+            if (confirm(date + ' の棚に戻します。今の棚は控えに残ります。')) {
+              save(() => shelf.restoreVersion(version.rev), () => {
+                selected = highlight = entryName = listText = '';
+                drafts = [];
+                entryRow = -1;
+              });
+            }
+          }));
+        history.append(row);
+      }
+      controls.append(history);
       for (const node of root.querySelectorAll('button, input, textarea')) {
         if (!status.contains(node)) node.disabled = blocked || waiting;
       }
