@@ -4269,6 +4269,34 @@ html.nx-fit::-webkit-scrollbar{width:0}
 .ws539-settings{font-size:16px;overflow-wrap:anywhere}.ws539-settings h4{margin:12px 0 6px;font-size:15px}.ws539-result{background:#f0fdf4;color:#166534;padding:12px;border-radius:10px;margin:12px 0}
 .ws539-result small,.ws539-learnrow small{display:block;font-size:14px}.ws539-learnrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border:1px solid #e5e7eb;border-radius:10px;padding:8px;margin-top:8px}.ws539-learnrow button{margin-left:auto}
 .ws539-learning p,.ws539-settings p{font-size:15px;line-height:1.5}.ws539-learning{margin:12px 0}.ws539-notice h2{color:#9a3412;background:#fff7ed;padding:12px;border:2px solid #fb923c;border-radius:12px}
+/* 作業の設定の窓 */
+#am-sheet[data-name="ws539settings"] .am-modal{max-width:min(1120px,100%);overflow:auto}
+.ws539-settings h2{margin:0 48px 16px 0}
+.ws539-settings .am-x{width:48px;height:48px;padding:0}
+.ws539-settings button.nx-sub{min-width:48px;min-height:48px}
+.ws546-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.ws546-sections section{min-width:0;border:1px solid #dbe2ea;border-radius:12px;padding:12px}
+.ws546-sections section:first-child{grid-row:span 2;align-self:stretch}
+.ws546-sections h3{margin:0 0 10px;font-size:18px}
+.ws546-sections p{margin:8px 0 0}
+.ws539-settings .ws539-result{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0;font-size:14px;padding:8px}
+.ws539-settings .ws546-switch{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%}
+.ws546-switch-state{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.ws546-switch-state::before{content:"";width:36px;height:20px;border-radius:12px;background:radial-gradient(circle at 10px center,#fff 6px,transparent 7px) #64748b}
+.ws546-switch[aria-checked=true] .ws546-switch-state::before{background:radial-gradient(circle at 26px center,#fff 6px,transparent 7px) #1d4ed8}
+.ws546-training-note{background:#fff7ed;color:#9a3412;border-radius:8px;padding:8px}
+.ws539-settings .ws539-learnrow small{width:fit-content;background:#f1f5f9;border-radius:6px;padding:2px 6px;margin-top:3px}
+@media(min-width:700px) and (max-width:768px){
+  #am-sheet[data-name="ws539settings"] .am-modal{max-height:96vh}
+  .ws546-sections section:first-child{display:grid;grid-template-columns:185px minmax(0,1fr);align-items:center;gap:8px}
+  .ws546-sections section:first-child > :is(h3,.ws539-result){grid-column:1/-1}
+  .ws546-sections section:first-child > :is(h3,h4,p,.ws539-chips){margin:0}
+  .ws539-settings .ws539-learnrow{padding:4px 8px}
+}
+@media(max-width:768px){
+  .ws546-sections{grid-template-columns:minmax(0,1fr)}
+  .ws546-sections section:first-child{grid-row:auto}
+}
 .nxa .nxa-rn:has(.ws539-people){height:auto;min-height:80px}.nxa .nxa-rn:has(.ws539-people)>.nm{min-width:0;white-space:normal}.nxa .nxa-ck>.grow{overflow-y:auto;min-height:0}
 .nxa .ws539-list .nxa-it>.tm{position:static;display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin:0;line-height:1.1;grid-row:1 / span 2;align-self:center}
 .nxa .ws539-list .nxa-it>.tm small,.nxa .ws539-list .nxa-it>.tm b{position:static;display:block;float:none;line-height:1.1}
@@ -5482,7 +5510,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.45.5'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
+const APP_VERSION = '5.46.0'; // 機能更新ごとに数字を上げる（更新が分かりやすいように）
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14942,8 +14970,22 @@ function am539PeopleHtml(r,w){
         'तपाईं तालिममा हुनुहुन्छ। एक्लै अघि नबढ्नुहोस्। यो काम गर्न सिकिसकेको व्यक्तिलाई सोध्नुहोस्।')+'</div>';
   return am539TeamState(r).rejected.map(n=>'<div role="alert" class="ws539-prmsg">'+escapeHtml(n)+'：いっぱい（3人）のため 入れませんでした</div>').join('')+'<div class="ws539-people">'+ps.map(p=>'<span class="ws539-person'+(am539Practice(w,p.n)?' practice':'')+'">'+amNxAv2(p.n,28)+escapeHtml(p.n)+(am539Practice(w,p.n)?' <em>🔰練習中</em>':'')+'</span>').join('')+'</div>'+notes;
 }
-function am539LearningHtml(w,names){
-  if(!w) return ''; return '<div class="ws539-learning"><b>習得（この作業を 1人で できる人）</b>'+names.map(n=>{ const r=am539Learn(w,n), done=r&&r.action==='done'; return '<div class="ws539-learnrow"><span>'+escapeHtml(n)+'<small>'+(done?'習得ずみ・'+escapeHtml(r.by)+'・'+escapeHtml(r.at.slice(0,10)):am539Tracked(w)?'🔰 練習中':'習得の記録なし')+'</small></span><button type="button" class="nx-sub" data-w="'+escapeHtml(w.id)+'" data-n="'+escapeHtml(n)+'" onclick="if(am539LearnPut(this.dataset.w,this.dataset.n,'+!!done+'))am539Settings(this.dataset.w)"'+(am539CanLearn(w,n,!!done)?'':' disabled')+'>'+(done?'取り消す':'習得完了にする')+'</button></div>'; }).join('')+'<p>店長と この作業の権限の人が 押せます。取り消しは 押した人か 店長。</p></div>';
+function am539LearningHtml(w,names,settings=false){
+  if(!w) return '';
+  let hasDisabled=false;
+  const rows=names.map(n=>{
+    const r=am539Learn(w,n), done=r&&r.action==='done', enabled=am539CanLearn(w,n,!!done);
+    if(!enabled) hasDisabled=true;
+    const status=done?'習得ずみ・'+(settings?[r.at.slice(0,10),r.by]:[r.by,r.at.slice(0,10)]).map(escapeHtml).join('・'):
+      am539Tracked(w)?'🔰 練習中':'習得の記録なし';
+    const confirmUndo=settings&&done?"confirm('習得完了を 取り消しますか？')&&":'';
+    return '<div class="ws539-learnrow"><span>'+escapeHtml(n)+'<small>'+status+'</small></span>'+
+      '<button type="button" class="nx-sub" data-w="'+escapeHtml(w.id)+'" data-n="'+escapeHtml(n)+
+      '" onclick="if('+confirmUndo+'am539LearnPut(this.dataset.w,this.dataset.n,'+!!done+'))am539Settings(this.dataset.w)"'+
+      (enabled?'':' disabled')+'>'+(done?'取り消す':'習得完了にする')+'</button></div>';
+  }).join('');
+  return '<div class="ws539-learning"><b>習得（この作業を 1人で できる人）'+(settings?names.length+'人':'')+'</b>'+rows+
+    (!settings||hasDisabled?'<p>店長と この作業の権限の人が 押せます。取り消しは 押した人か 店長。</p>':'')+'</div>';
 }
 function am539Why(w){
   if(!am539Restricted(w)) return '';
@@ -15133,10 +15175,42 @@ function am5391Admin(now){
 }
 function am539Settings(id){
   const w=amWork(id); if(!w) return;
-  const c=am539Crew(), p=am539Permission(w)||{ranks:[],duties:[],members:[]}, d=am539Duty();
-  const choices=(key,vals)=>vals.map(([v,label])=>'<button type="button" class="nx-sub'+(p[key].includes(v)?' on':'')+'" data-w="'+escapeHtml(id)+'" data-k="'+key+'" data-v="'+escapeHtml(v)+'" onclick="am539PermToggle(this.dataset.w,this.dataset.k,this.dataset.v)"'+(isAdmin?'':' disabled')+'>'+(p[key].includes(v)?'✓ ':'')+escapeHtml(label)+'</button>').join('');
-  const eligible=am539Restricted(w)?am539AllowedIds(w).map(id=>id.replace(/^name:/,'')):c.members.map(m=>m.name), ns=[...new Set(c.members.map(m=>m.name).concat(eligible))];
-  _amSheet('<div class="nx-sh ws539-settings"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><h2>⚙ 作業の設定：'+escapeHtml(w.name)+'</h2><button type="button" class="nx-sub" data-w="'+escapeHtml(id)+'" onclick="am539TrainingToggle(this.dataset.w)"'+(isAdmin?'':' disabled')+'>'+(w.wsTraining?'✓ ':'')+'練習中の印を 使う</button><button type="button" class="nx-sub" data-w="'+escapeHtml(id)+'" onclick="am5391Toggle(this.dataset.w)"'+(isAdmin?'':' disabled')+'>'+((typeof w.wsOverdueKeep==='boolean'?w.wsOverdueKeep:(/鮮度/.test(String(w.kind||''))||/鮮度管理/.test(String(w.name||''))||/鮮度/.test(String(typeof amKindName==='function'?amKindName(w.kind):''))))?'✓ ':'')+'おくれても下げない</button><h3>この作業を 選べる人</h3><button type="button" class="nx-sub" data-w="'+escapeHtml(id)+'" onclick="am539PermClear(this.dataset.w)"'+(isAdmin?'':' disabled')+'>だれでも</button><h4>ランクで選ぶ（いくつでも）</h4><div class="ws539-chips">'+choices('ranks',am539Ranks())+'</div><h4>担当業務で選ぶ（いくつでも）</h4><div class="ws539-chips">'+choices('duties',am539DutyChoices())+'</div><h4>クルーの名前で選ぶ（いくつでも）</h4><div class="ws539-chips">'+choices('members',ns.map(n=>{const m=c&&c.members.find(m=>m.name===n);return [m?m.id:'name:'+n,n];}))+'</div><div class="ws539-result">いま選べる人：'+eligible.length+'人（'+eligible.map(escapeHtml).join('・')+'）<small>店長（いつでも）</small><small>ランク・担当業務・名前の どれか1つに 当てはまれば 選べます。</small></div>'+am539LearningHtml(w,ns)+'</div>','card','ws539settings');
+  const c=am539Crew(), p=am539Permission(w)||{ranks:[],duties:[],members:[]};
+  const restricted=am539Restricted(w), disabled=isAdmin?'':' disabled';
+  const data=' data-w="'+escapeHtml(id)+'"';
+  const choices=(key,vals)=>vals.map(([v,label])=>{
+    const on=p[key].includes(v);
+    return '<button type="button" class="nx-sub'+(on?' on':'')+'"'+data+' data-k="'+key+'" data-v="'+escapeHtml(v)+
+      '" onclick="am539PermToggle(this.dataset.w,this.dataset.k,this.dataset.v)"'+disabled+'>'+(on?'✓ ':'')+escapeHtml(label)+'</button>';
+  }).join('');
+  const toggle=(fn,label,on)=>'<button type="button" class="nx-sub ws546-switch" role="switch" aria-checked="'+!!on+'"'+data+
+    ' onclick="'+fn+'(this.dataset.w)"'+disabled+'>'+label+'<span class="ws546-switch-state" aria-hidden="true">'+(on?'入り':'切')+'</span></button>';
+  const eligible=restricted?am539AllowedIds(w).map(id=>id.replace(/^name:/,'')):c.members.map(m=>m.name);
+  const names=[...new Set(c.members.map(m=>m.name).concat(eligible))];
+  const records=Object.values(state.wsLearning||{}).filter(r=>r.taskId===w.id);
+  const learningNames=new Set(eligible);
+  if(restricted) records.forEach(r=>{if(typeof r.crewId==='string'&&r.crewId.startsWith('name:'))learningNames.add(r.crewId.slice(5));});
+  const assignments=(am539Duty()||{}).assignments||{};
+  const dutyChoices=new Map(am539DutyChoices());
+  p.duties.forEach(k=>{if(!dutyChoices.has(k))dutyChoices.set(k,k);});
+  const duties=[...dutyChoices].filter(([k])=>p.duties.includes(k)||(Array.isArray(assignments[k])&&assignments[k].length>0));
+  const summary=restricted?eligible.length+'人に しぼっている':'だれでも';
+  _amSheet('<div class="nx-sh ws539-settings"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button>'+
+    '<h2>⚙ 作業の設定：'+escapeHtml(w.name)+'</h2><div class="ws546-sections">'+
+    '<section><h3>① だれが できるか</h3><div class="ws539-result"><span>いま 選べる人：'+summary+'（店長は いつでも）</span>'+
+    '<button type="button" class="nx-sub"'+data+' onclick="am539PermClear(this.dataset.w)"'+(restricted?disabled:' disabled')+'>だれでも に 戻す</button></div>'+
+    '<h4>ランクで選ぶ（いくつでも）</h4><div class="ws539-chips">'+choices('ranks',am539Ranks())+'</div>'+
+    '<h4>担当業務で選ぶ（いくつでも）</h4>'+(duties.length?'<div class="ws539-chips">'+choices('duties',duties)+'</div>':'<p>担当業務の 割り当てが ありません</p>')+
+    '<h4>クルーの名前で選ぶ（いくつでも）</h4><div class="ws539-chips">'+choices('members',names.map(n=>{
+      const m=c.members.find(m=>m.name===n), key='name:'+n;
+      return [m&&!p.members.includes(key)?m.id:key,n];
+    }))+'</div></section>'+
+    '<section><h3>② だれが 覚えたか</h3>'+toggle('am539TrainingToggle','この作業で 練習中の印（🔰）を 使う',w.wsTraining)+
+    (!w.wsTraining&&am539Tracked(w)?'<p class="ws546-training-note">切でも、習得の 記録が '+records.length+'件 あるので 🔰 が 出ています</p>':'')+
+    am539LearningHtml(w,[...learningNames],true)+'</section>'+
+    '<section><h3>③ おくれた時</h3>'+toggle('am5391Toggle','おくれても 下げない',am5391Keep(w))+
+    '<p>鮮度の 作業は はじめから「下げない」</p>'+
+    (am5391Enabled()?'':'<p>新しい画面（次は これ）が 切の 時は 効きません</p>')+'</section></div></div>','card','ws539settings');
 }
 function am539TrainingToggle(id){
   if(!isAdmin)return;const w=amWorksEdit().find(w=>w.id===id);if(!w)return;w.wsTraining=!w.wsTraining;amSave();renderMapView();am539Settings(id);
@@ -18408,7 +18482,7 @@ function amEditWork(id, preset, copyOf, tplKey){
         ${amGoalBoxHtml(w)}
         ${amMhWorkFields(w)}
         ${amCtrBoxHtml(w)}
-        ${real?`<button type="button" class="nx-sub" data-w="${escapeHtml(real.id)}" onclick="am539Settings(this.dataset.w)">🔒 権限と 習得の 設定</button>`:''}
+        ${real?`<button type="button" class="nx-sub" data-w="${escapeHtml(real.id)}" onclick="am539Settings(this.dataset.w)">⚙ 作業の設定（権限・習得・おくれ）</button>`:''}
         <div class="rg-sum" id="amw-sum" role="status" aria-live="polite"></div></section>
       <section class="rg-sec">${sec(4,'やり方','確認すること／NGのとき','How','कसरी')}
         ${amCkBoxHtml()}<div id="amw-items">${(w?w.items||[]:[]).map(([t,ng])=>_amItemRow(t,ng)).join('')}</div>
