@@ -54,6 +54,8 @@ button[data-tr]:disabled::after{color:#4c5c70}
 .map-cell{fill:#fff;stroke:#aab7c4;stroke-width:1}
 .zone{fill:#d4e6f7}
 .zone.late{fill:#f8dce0}
+body.shelf-work .zone:not(.late){fill:#fff}
+body.shelf-work .map-cell[data-kind=cell]:not(.zone){fill:#edf2f5}
 .map-cell[data-kind=zone]{stroke-dasharray:5 4}
 .map-cell[data-kind=door]{fill:url(#door-hatch);stroke:#51667d;stroke-width:2;stroke-dasharray:7 5}
 .map-cell[data-kind=text]{fill:transparent;stroke:none}
@@ -75,6 +77,8 @@ button[data-tr]:disabled::after{color:#4c5c70}
 .swatch{width:13px;height:13px;border:1px solid #99bfdf;background:#d4e6f7;border-radius:3px}
 .swatch.off{background:#fff}
 .swatch.late{background:#f8dce0;border-color:#e4acb3}
+body.shelf-work .swatch:not(.late):not(.off){background:#fff}
+body.shelf-work .swatch.off{background:#edf2f5}
 .panel{display:flex;flex-direction:column;padding:8px 16px;overflow:hidden}
 #detail{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 h1,h2,p{margin:0}
@@ -286,8 +290,8 @@ body.shelf-work .row[data-task] .reason .tr{display:block}
 .settings-fields{display:grid;gap:6px}
 .settings-fields label{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,42%);gap:8px;align-items:center}
 .settings-fields input,.settings-fields select{min-width:0;width:100%;min-height:48px;font:inherit}
-#unlock{max-width:calc(100% - 24px);border:1px solid var(--line);border-radius:12px;color:inherit}
-#unlock::backdrop{background:#20345066}
+#unlock,#tana-actor{max-width:calc(100% - 24px);border:1px solid var(--line);border-radius:12px;color:inherit}
+#unlock::backdrop,#tana-actor::backdrop{background:#20345066}
 #unlock form{display:grid;gap:12px}
 #unlock input{width:100%;min-height:48px;font:inherit}
 #unlock form div{display:flex;gap:8px}
@@ -364,6 +368,50 @@ button.tana-box{touch-action:none;user-select:none;-webkit-user-select:none;-web
 .tana-controls h3{margin:0;font-size:inherit}
 @media(max-width:640px){
   main:has(> #tana-panel:not([hidden])){grid-auto-rows:max-content}
+}
+
+.mode button,.mode button.current{border-radius:0}
+.mode button:first-child,.mode button.current:first-child{border-radius:7px 0 0 7px}
+.mode button:last-child,.mode button.current:last-child{border-radius:0 7px 7px 0}
+#assortment-weeks{grid-column:1 / -1;align-items:center;flex-wrap:wrap;gap:6px}
+#assortment-weeks:not([hidden]){display:flex}
+#assortment-weeks button,#tana-actor button,.assortment #tana-panel button,.assortment .mode button{min-height:44px}
+#assortment-weeks .current{background:#104f87;color:white}
+#tana-actor-list{display:flex;flex-wrap:wrap;gap:8px}
+#tana-actor{max-width:min(92vw,420px)}
+#tana-actor h2{margin:0 0 12px;font-size:18px}
+.assortment main,.assortment main:has(> #tana-panel:not([hidden])){grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.assortment #tana-panel{grid-column:auto;height:auto;max-height:none;overflow:auto}
+.assortment-shelf main > .panel{display:none}
+.assortment .overdue button{min-height:44px}
+@media(max-width:900px){
+  .assortment main:not(:has(> #tana-panel:not([hidden]))) > .map{min-height:0}
+  .assortment main:not(:has(> #tana-panel:not([hidden]))){grid-template-rows:auto minmax(0,1fr) minmax(0,25%)}
+}
+@media(max-width:640px){
+  body:has(#assortment:not([hidden])) .mode button{padding-inline:6px;font-size:14px}
+  body:has(#assortment:not([hidden])) .tools{column-gap:4px}
+}
+.assortment .map-cell.zone{fill:#fff}
+.assortment .map-cell.zone.tana-unregistered{fill:#fff2b9}
+.assortment .map-cell.zone.tana-next-change{fill:#ffdcac}
+.assortment .legend{display:none}
+.tana-badges{pointer-events:none}
+.tana-badges circle{fill:#225685;stroke:white;stroke-width:1}
+.tana-badges .tana-unregistered circle{fill:#ffe183;stroke:#775a17}
+.tana-badges .tana-next-change circle{fill:#a04b06}
+.tana-badges text{fill:white;font-weight:bold}
+.tana-badges .tana-unregistered text{fill:#523c0d}
+.tana-box.tana-next-change{outline:2px solid #b65c11;outline-offset:-2px}
+.tana-next-removed,.tana-next-summary{color:#934608}
+.tana-meta p{margin:4px 0;overflow-wrap:anywhere}
+@media(max-width:900px){
+  .assortment main{grid-template-columns:minmax(0,1fr)}
+  .assortment main:has(> #tana-panel:not([hidden])) > .map{display:none}
+  .assortment #tana-panel{grid-row:2}
+}
+@media(min-width:901px){
+  .assortment main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }
 </style>
 <style>
@@ -521,14 +569,14 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
 <header>
   <nav aria-label="アプリ"><span>FF</span><span>WS</span><span class="active" aria-current="page">売場直し</span></nav>
   <div class="tools">
-    <div class="mode"><button id="work" class="current" type="button" aria-pressed="true">作業</button><button id="settings" type="button" aria-pressed="false">設定</button></div>
-    <button id="clean-tab" type="button" aria-pressed="false" hidden>清掃</button>
+    <div class="mode"><button id="work" class="current" type="button" aria-pressed="true">作業</button><button id="assortment" type="button" aria-pressed="false" hidden>品揃え</button><button id="clean-tab" type="button" aria-pressed="false" hidden>清掃</button><button id="settings" type="button" aria-pressed="false">設定</button></div>
     <button id="shelf-return" type="button" hidden>WS に 戻る</button>
     <button id="clean-return" type="button" hidden>WS に 戻る</button>
     <label class="actor" for="actor">押す人：</label><select id="actor"><option value="">選んでください</option></select>
   </div>
 </header>
 <main>
+  <div id="assortment-weeks" hidden></div>
   <figure class="map">
     <figcaption>売場図 <span class="clean-map-scroll-hint">↕ 地図を 送る</span><div class="map-controls"><button id="map-zoom" type="button" aria-pressed="false">拡大</button><select id="zone-picker" aria-label="棚を選ぶ"><option value="">棚を選ぶ</option></select></div></figcaption>
     <div class="drawing">
@@ -538,7 +586,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     </div>
     <div class="map-footer">
       <div id="record-age" role="status"></div>
-      <div class="legend"><span><i class="swatch"></i>期限内</span><span><i class="swatch late"></i>期限こえ・記録なし</span><span><i class="swatch off"></i>対象外</span></div>
+      <div class="legend"><span><i class="swatch"></i>今週 済み</span><span><i class="swatch late"></i>今週 まだ</span><span><i class="swatch off"></i>対象外</span></div>
       <p class="map-hint">地図か 選ぶ欄から 棚を選びます</p>
     </div>
   </figure>
@@ -549,6 +597,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   </section>
   <section id="tana-panel" aria-label="棚ごとの商品管理" hidden></section>
 </main>
+<dialog id="tana-actor" aria-labelledby="tana-actor-title"><h2 id="tana-actor-title">押す人を 選んでください</h2><div id="tana-actor-list"></div></dialog>
 <dialog id="unlock" aria-labelledby="unlock-label">
   <form>
     <h2 id="unlock-label">設定の 合言葉</h2>
@@ -558,9 +607,9 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   </form>
 </dialog>
 <script src="../core.js?v=ad468c1a"></script>
-<script src="../uribaspec.js?v=038311cc"></script>
-<script src="../tana.js?v=2ea63c84"></script>
-<script src="../tana-view.js?v=45ddffb2"></script>
+<script src="../uribaspec.js?v=050939b0"></script>
+<script src="../tana.js?v=52126369"></script>
+<script src="../tana-view.js?v=e2c494e4"></script>
 <script>
 (async function () {
   const $ = id => document.getElementById(id);
@@ -670,6 +719,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     saveChoice();
   }
   let actorUntil = Uriba.actorExpiry(choice);
+  let assortment = false, nextShelf = false;
   let cleaning = !shelfEnabled && cleanEnabled;
   let cleaningFromWs = false;
   let cleaningSettings = false;
@@ -734,10 +784,10 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     detail.scrollTop = 0;
     closeNearby();
     message = '';
-    tanaReveal = key && matchMedia('(min-width:641px)').matches ? { key } : null;
+    tanaReveal = !assortment && key && matchMedia('(min-width:641px)').matches ? { key } : null;
     render();
     revealTana(tanaReveal);
-    if (!editing && key && matchMedia('(max-width:640px)').matches) {
+    if (!editing && !assortment && key && matchMedia('(max-width:640px)').matches) {
       detail.parentElement.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }
   }
@@ -1125,11 +1175,6 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       history.append(make('span', md(entry.d) + time + ' ' + entry.by, 'task-actor'));
     }
     if (status.note && status.note !== 'まだ') history.append(make('strong', status.note, status.red ? 'red' : ''));
-    if (status.due && !status.red) {
-      const due = make('span', status.done ? '次は ' + displayDate(status.due) + ' まで' : md(status.due) + ' まで', 'task-due');
-      if (status.done) due.append(make('span', '（' + status.limit + '日ごと）'));
-      history.append(due);
-    }
     const label = make('strong', name);
     const operation = key + ':' + id;
     const reason = pending ? ['送信待ち', 'pending'] : delay || confirming.has(operation)
@@ -1225,14 +1270,14 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     if (reason) control.setAttribute('aria-describedby', 'reason-' + id);
     return row;
   }
-  function showZone(key, by, shelf, state, red, total) {
+  function showZone(key, by, state, red, total) {
     const title = make('div', '', 'heading');
     title.append(make('h1', Uriba.cellName(zones.get(key)).replace(/\n/g, ' '), 'map-name'),
       button('× 外す', () => { choose(''); picker.focus(); }));
     const tasks = make('div', '', 'zone-tasks');
     const { t } = session.get('z:' + key, state);
     for (const [id, name] of Object.entries(Uriba.tasks)) {
-      tasks.append(taskRow('z:' + key, id, name, t[id], Uriba.taskStatus(date, t[id], shelf.days[id]), state));
+      tasks.append(taskRow('z:' + key, id, name, t[id], Uriba.taskStatus(date, t[id]), state));
     }
     const summary = make('section', '', 'store-summary');
     const heading = make('div', '', 'heading');
@@ -1332,7 +1377,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   window.addEventListener('resize', fitTaskFilters);
   document.fonts?.ready.then(fitTaskFilters);
 
-  function showOverview(red, all, state, conf) {
+  function showOverview(red, all, state) {
     const total = all.length;
     const heading = make('div', '', 'heading');
     heading.append(make('h1', '店全体の管理状況'), make('span', displayDate(), 'date'));
@@ -1341,7 +1386,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     for (const [label, count, suffix, style] of [
       ['赤の区画', red.length, '／' + total, red.length ? 'red' : ''],
       ['火曜の2つ', done, '／2 済み', ''],
-      ['青の区画', total - red.length, '／' + total, '']
+      ['白の区画', total - red.length, '／' + total, '']
     ]) {
       const metric = make('div', '', 'metric');
       metric.append(make('small', label), make('b', count.toString(), style), make('span', suffix));
@@ -1351,7 +1396,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     filters.setAttribute('role', 'group');
     filters.setAttribute('aria-label', '作業の種類');
     const tasksByShelf = all.map(({ key }) => ({ key, tasks: session.get('z:' + key, state).t }));
-    const stillToDo = (tasks, id) => tasks[id]?.d !== date;
+    const stillToDo = (tasks, id) => Uriba.taskStatus(date, tasks[id]).red;
     for (const [id, [label, en, ne]] of Object.entries(taskFilterLabels)) {
       const count = id ? tasksByShelf.filter(({ tasks }) => stillToDo(tasks, id)).length : red.length;
       const filter = button('', () => {
@@ -1372,11 +1417,11 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     }))
       .sort((a, b) => (a.entry?.d || '').localeCompare(b.entry?.d || '')) : red;
     for (const { key, first } of items) {
-      const status = Uriba.taskStatus(date, session.get('z:' + key, state).t[first], conf.shelf(key).days[first]);
+      const status = Uriba.taskStatus(date, session.get('z:' + key, state).t[first]);
       const item = button('', () => choose(key));
       item.dataset.zone = key;
       const extra = make('span', Uriba.tasks[first] + '　', status.red ? 'red' : '');
-      extra.append(make('em', status.note || (status.due ? md(status.due) + ' まで' : '')));
+      extra.append(make('em', status.note));
       item.append(make('b', Uriba.cellName(zones.get(key))), extra, make('i', '›'));
       overdue.append(item);
     }
@@ -1697,7 +1742,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     noticeSize.append(sample);
   }
   liveNotice.querySelector('.notice-lines').append(noticeSize);
-  const inShelfWork = () => !editing && !cleaning && !cleaningSettings;
+  const inShelfWork = () => !editing && !assortment && !cleaning && !cleaningSettings;
   function failedCleaningQueue() {
     return (session.denied() || store.status().error.startsWith('保存できません')) &&
       store.outbox.some(op => op.coll === coll.name && op.rec.startsWith('d:'));
@@ -2435,7 +2480,84 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   }
   const tanaPanel = $('tana-panel');
   const tanaMain = tanaPanel.parentElement;
-  let tanaKey, tanaEditing, closeTana, tanaReveal;
+  let tanaKey, tanaMode, closeTana, tanaReveal;
+  let badgeLoad = 0;
+  const weekBar = $('assortment-weeks');
+  const actorDialog = $('tana-actor');
+
+  function ensureTanaActor() {
+    if (actorName()) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let chosen = false;
+      const names = staff.map(name => button(name, () => {
+        actor.value = name;
+        actor.onchange();
+        chosen = true;
+        actorDialog.close();
+      }));
+      $('tana-actor-list').replaceChildren(...names, button('やめる', () => actorDialog.close()));
+      actorDialog.addEventListener('close', () => resolve(chosen), { once: true });
+      actorDialog.showModal();
+    });
+  }
+
+  function paintAssortment(all) {
+    const wanted = ++badgeLoad;
+    weekBar.replaceChildren();
+    for (const next of [false, true]) {
+      const toggle = button(next ? '来週の棚' : '今週の棚', () => {
+        nextShelf = next;
+        render();
+      });
+      toggle.className = nextShelf === next ? 'current' : '';
+      toggle.setAttribute('aria-pressed', String(nextShelf === next));
+      weekBar.append(toggle);
+    }
+    if (session.selected) weekBar.append(button('地図へ戻る', () => choose('')));
+    const start = nextShelf ? Uriba.nextWeek(date) : Uriba.weekStart(date);
+    weekBar.append(make('span', md(start) + '（火）から'));
+    overlay.querySelector('.tana-badges')?.remove();
+    const layer = svg('g', { class:'tana-badges', 'aria-hidden':'true' });
+    const caption = make('h1', nextShelf ? '来週の棚' : '今週の棚');
+    const list = make('div', '', 'overdue');
+    updateWork('assortment', caption, list);
+    const currentList = detail.querySelector('.overdue');
+    Promise.all(all.map(async ({ key }) => {
+      const shelf = Tana.open(store, sid ?? 'sample', key, { next: nextShelf });
+      try {
+        await shelf.read(false);
+        return { key, count: shelf.data.rows.flat().length, changes: shelf.comparison?.count || 0 };
+      } catch (_) { return null; }
+    })).then(items => {
+      if (!assortment || wanted !== badgeLoad || !layer.isConnected) return;
+      const scale = layer.getScreenCTM()?.a || 1;
+      const names = new Map([...overlay.querySelectorAll('.map-label-group')].map(node =>
+        [node.dataset.key, node.getBBox()]));
+      for (const item of items.filter(Boolean)) {
+        const { key, count, changes } = item;
+        const cell = zones.get(key), r = 9 / scale;
+        const small = cell.w < 5 * r || cell.h < 4 * r;
+        const cls = changes ? 'tana-next-change' : !count ? 'tana-unregistered' : '';
+        const node = zoneNodes.get(key);
+        node.classList.toggle('tana-next-change', !!changes);
+        node.classList.toggle('tana-unregistered', !count);
+        const group = svg('g', { class: cls }, layer);
+        let cx = cell.x + cell.w - (small ? 0 : r), cy = cell.y + (small ? 0 : r);
+        const label = names.get(key);
+        if (label && cx - r < label.x + label.width && cx + r > label.x &&
+            cy - r < label.y + label.height && cy + r > label.y) {
+          cx = cell.x + cell.w;
+          cy = Math.min(cell.y, label.y - r);
+        }
+        svg('circle', { cx, cy, r }, group);
+        svg('text', { x:cx, y:cy, 'font-size':r, 'text-anchor':'middle', 'dominant-baseline':'central' }, group).textContent = count;
+        const name = Uriba.cellName(cell).replace(/\n/g, ' ');
+        const text = name + '　' + (count ? count + '品' : '未登録') + (changes ? '　変わる ' + changes : '');
+        node.setAttribute('aria-label', text);
+        currentList?.append(button(text, () => choose(key)));
+      }
+    });
+  }
   function revealTana(choice) {
     if (!choice || choice !== tanaReveal || choice.key !== tanaKey ||
         choice.key !== session.selected || tanaPanel.hidden) return;
@@ -2448,21 +2570,29 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     }
   }
   function showTana(key, cell) {
-    const visible = key && Uriba.kindOf(cell) === 'cell' && Tana.available(shelfEnabled, storeName);
+    const visible = key && !editing && !cleaning && !cleaningSettings &&
+      Uriba.kindOf(cell) === 'cell' && Tana.available(shelfEnabled, storeName);
     if (!visible) key = '';
-    if (key === tanaKey && editing === tanaEditing) return;
+    if (actorDialog.open && key !== tanaKey) actorDialog.close();
+    const mode = (assortment ? (nextShelf ? 'next:' : 'current:') : 'work:') + Uriba.weekStart(date);
+    if (key === tanaKey && mode === tanaMode) return;
     closeTana?.();
     closeTana = undefined;
     tanaKey = key;
-    tanaEditing = editing;
-    // 記録がまだ無い棚は作業欄の広さを保ち、設定から作り始める。
-    tanaPanel.hidden = !visible || !editing;
-    if (visible) closeTana = Tana.mount(tanaPanel, Tana.open(store, sid ?? 'sample', key), {
-      name: Uriba.cellName(cell).replace(/\n/g, ' '),
-      editing, allowed: () => editing && session.access.active() && (!host?.uribaVisible || host.uribaVisible(sid)),
-      touch: touchSettings,
+    tanaMode = mode;
+    tanaPanel.hidden = !visible || !assortment;
+    document.body.classList.toggle('assortment-shelf', !!visible && assortment);
+    if (visible) closeTana = Tana.mount(tanaPanel, Tana.open(store, sid ?? 'sample', key, {
+      next: assortment && nextShelf, actor: assortment ? actorName : undefined
+    }), {
+      name: Uriba.cellName(cell).replace(/\n/g, ' ') + (assortment ? (nextShelf ? ' 来週の棚' : ' 今週の棚') : ''),
+      editing: assortment,
+      allowed: () => assortment && (!host?.uribaVisible || host.uribaVisible(sid)),
+      touch: () => {},
+      ensureActor: ensureTanaActor,
+      changed: () => render(),
       show: registered => {
-        tanaPanel.hidden = !tanaEditing && !registered;
+        tanaPanel.hidden = !assortment && !registered;
         const choice = tanaReveal;
         if (choice?.key !== key) return;
         if (tanaPanel.hidden) tanaReveal = null;
@@ -2491,6 +2621,9 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       else setMode(false);
     }
     paintMode();
+    document.body.classList.toggle('assortment', assortment);
+    weekBar.hidden = !assortment;
+    if (!assortment) overlay.querySelector('.tana-badges')?.remove();
     const clean = cleaning || cleaningSettings;
     cleanBoard.hidden = !clean;
     $('shelf-return').hidden = !shelfFromWs || clean;
@@ -2538,11 +2671,12 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     for (const [key, cell] of zones) {
       const shelf = conf.shelf(key);
       const target = Uriba.isTarget(cell, conf) && !mapView.duplicates.has(key);
-      const status = target ? Uriba.zoneStatus(date, session.get('z:' + key, state), shelf) : {};
+      const status = target ? Uriba.zoneStatus(date, session.get('z:' + key, state)) : {};
       const node = zoneNodes.get(key);
       node.classList.toggle('zone', target);
       hitNodes.get(key)?.classList.toggle('active', target);
-      node.classList.toggle('late', !!status.red);
+      node.classList.toggle('late', !assortment && !!status.red);
+      if (!assortment) node.setAttribute('aria-label', Uriba.cellName(cell));
       node.setAttribute('aria-pressed', String(key === session.selected));
       if (target) all.push({ key, by: staff.includes(shelf.owner) ? shelf.owner : '', ...status });
     }
@@ -2555,16 +2689,17 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       const cell = zones.get(key);
       svg('rect', { ...rect(cell), rx: Uriba.kindOf(cell) === 'pin' ? Math.min(cell.w, cell.h) / 2 : 2,
         class: 'chosen', fill: 'none', stroke: '#ca9000', 'stroke-width': 4 });
-      if (!editing && selected) showZone(key, selected.by, conf.shelf(key), state, red, all.length);
-      if (!editing && !selected) {
+      if (!editing && !assortment && selected) showZone(key, selected.by, state, red, all.length);
+      if (!editing && !assortment && !selected) {
         const heading = make('div', '', 'heading');
         heading.append(make('h1', Uriba.cellName(cell), 'map-name'), button('× 外す', () => { choose(''); picker.focus(); }));
         updateWork('off:' + key, heading, make('p', '売場直しの 対象外'));
       }
-    } else if (!editing) {
-      if (map) showOverview(red, all, state, conf);
+    } else if (!editing && !assortment) {
+      if (map) showOverview(red, all, state);
       else updateWork('no-map', make('p', mapView.error ? '地図を 読めません' : mapView.loaded ? 'この店の 地図は ありません' : '地図を 読みこみ中'));
     }
+    if (assortment) paintAssortment(all);
     if (editing && !document.activeElement?.matches('.settings-fields input, .settings-fields select')) showSettings(conf, key, state);
   }
   let editing = false;
@@ -2578,6 +2713,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       clearCleanNotice();
       message = '';
     }
+    assortment = false;
     editing = on;
     cleaning = false;
     cleaningSettings = false;
@@ -2599,7 +2735,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     paintMode();
   }
   function paintMode() {
-    for (const [id, active] of [['settings', !cleaning && editing], ['work', !cleaning && !editing], ['clean-tab', cleaning]]) {
+    for (const [id, active] of [['settings', !cleaning && editing], ['work', !cleaning && !editing && !assortment], ['assortment', assortment], ['clean-tab', cleaning]]) {
       $(id).classList.toggle('current', active);
       $(id).setAttribute('aria-pressed', String(active));
     }
@@ -2631,14 +2767,14 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
         statusText.append(make('span', translation(reason[1]), 'tr'));
         form.append(statusText);
       }
-      const bind = (label, input, field, get, task) => {
+      const bind = (label, input, field, get) => {
         input.disabled = !!reason;
         if (reason) input.setAttribute('aria-describedby', 'settings-reason');
         input.value = get(shelf);
         input.onchange = () => {
           message = '';
-          const next = field === 'days' ? input.valueAsNumber : field === 'target' ? input.value === 'true' : input.value;
-          session.changeSetting(field, key, next, staff, task);
+          const next = field === 'target' ? input.value === 'true' : input.value;
+          session.changeSetting(field, key, next, staff);
           input.value = get(session.conf().shelf(key));
           render();
         };
@@ -2653,17 +2789,9 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       owner.append(new Option('担当なし', ''), ...staff.map(name => new Option(name, name)));
       if (shelf.owner && !staff.includes(shelf.owner)) owner.append(new Option('名簿にない担当', shelf.owner));
       bind('担当', owner, 'owner', item => item.owner);
-      for (const [task, label] of Object.entries(Uriba.tasks)) {
-        const days = make('input');
-        days.type = 'number';
-        days.min = '1';
-        days.max = '60';
-        days.step = '1';
-        bind(label, days, 'days', item => item.days[task], task);
-      }
-      content.push(make('h2', Uriba.cellName(cell), 'map-name'), make('p', '赤くなる までの日数を 作業ごとに 選べます'), form);
+      content.push(make('h2', Uriba.cellName(cell), 'map-name'), form);
     } else {
-      content.push(make('p', cell ? 'このマスは 対象にできません。' : '対象・担当・日数を 変える 棚を 選んでください。'));
+      content.push(make('p', cell ? 'このマスは 対象にできません。' : '対象・担当を 変える 棚を 選んでください。'));
     }
     if (mapView.map) {
       const removed = Uriba.removedShelves(mapView.map, mapView.names, state, conf);
@@ -2711,6 +2839,12 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     }
     $('unlock-error').textContent = '';
     dialog.showModal();
+  };
+  $('assortment').hidden = !Tana.available(shelfEnabled, storeName);
+  $('assortment').onclick = () => {
+    setMode(false);
+    assortment = true;
+    choose('');
   };
   $('work').onclick = () => { if (shelfEnabled) { setMode(false); render(); } };
   $('clean-tab').hidden = !Uriba.tabAvailable(cleanEnabled, storeName);

@@ -77,35 +77,57 @@
   }
 
   function ids(store, sid, zone) {
-    const collection = 'tana~' + sid;
-    return [store.id('r', collection, 'z:' + zone), store.id('r', collection, 'b:' + zone)];
+    return ['z:', 'b:', 'n:', 'bn:'].map(prefix => store.id('r', 'tana~' + sid, prefix + zone));
   }
 
-  async function exportZones(store, sid, zones) {
-    const entries = await Promise.all(Object.keys(zones).map(async zone => {
-      const [id, backupId] = ids(store, sid, zone);
-      const [shelf, backup] = await Promise.all([store.be.get(id), store.be.get(backupId)]);
-      return shelf && [zone, { shelf: { rev: shelf.rev, d: shelf.d }, backups: backup?.versions ?? [] }];
+  async function exportZones(store, sid, zones, cells = []) {
+    const keys = new Set([...Object.keys(zones), ...cells.map(cell => String(cell.id))]);
+    const entries = await Promise.all([...keys].map(async zone => {
+      const [shelf, backup, next, nextBackup] = await Promise.all(ids(store, sid, zone).map(id => store.be.get(id)));
+      if (!shelf && !backup && !next && !nextBackup) return null;
+      const record = { backups: backup?.versions ?? [] };
+      if (shelf) record.shelf = shelf;
+      if (next) record.next = next;
+      if (nextBackup) record.nextBackups = nextBackup.versions;
+      return [zone, record];
     }));
     return Object.fromEntries(entries.filter(Boolean));
   }
 
-  function open(store, sid, zone) {
-    // 売場直しの索引・全体保存を通さず、この店・この棚の文書だけを扱う。
-    const [id, backupId] = ids(store, sid, zone);
+  const tooLarge = 'この棚は大きすぎて保存できません。外した商品を減らしてください';
+  const empty = () => ({ rows: [[]], removed: [] });
+  const copy = value => JSON.parse(JSON.stringify(value));
+
+  function open(store, sid, zone, options = {}) {
+    const [id, backupId, nextId, nextBackupId] = ids(store, sid, zone);
+    const today = options.today || Uriba.today;
+    const readIds = [id, nextId, backupId, nextBackupId];
+    const rev = doc => doc?.rev ?? 0;
     let backups = [];
-    let current, previous, busy = false, stale = false;
-    const copy = value => JSON.parse(JSON.stringify(value));
+    let current, previous, snapshot, busy = false, stale = false;
+
+    function select(documents, date) {
+      const next = documents[nextId];
+      const from = Uriba.nextWeek(date);
+      const due = next && !next.used && next.from <= date;
+      const base = due ? next : documents[id];
+      const draft = next && !next.used && next.from === from ? next : null;
+      const doc = options.next ? draft : base;
+      const data = base ? JSON.parse(base.d) : empty();
+      return { from, due, doc, base, draft, data: options.next
+        ? (draft ? JSON.parse(draft.d) : { rows: data.rows, removed: [] })
+        : data };
+    }
 
     async function read(withBackups = true) {
       if (busy) return false;
       busy = true;
       try {
-        const [doc, backup] = await Promise.all([
-          store.be.get(id), withBackups ? store.be.get(backupId) : null
-        ]);
-        backups = backup?.versions ?? [];
-        current = doc ? { rev: doc.rev, d: JSON.parse(doc.d) } : { rev: 0, d: { rows: [[]], removed: [] } };
+        const keys = withBackups ? readIds : [id, nextId];
+        snapshot = Object.fromEntries(await Promise.all(keys.map(async key => [key, await store.be.get(key)])));
+        current = select(snapshot, today());
+        const historyId = options.next || current.due ? nextBackupId : backupId;
+        backups = options.next && !current.draft ? [] : snapshot[historyId]?.versions ?? [];
         stale = false;
         previous = undefined;
         return true;
@@ -117,26 +139,61 @@
     async function save(next, undoing) {
       if (stale) return conflict;
       if (!current || busy) return false;
+      const by = options.actor?.();
+      if (options.actor && !by) return false;
+      const at = Date.now();
+      next = { ...next, removed: next.removed.slice(-60) };
       busy = true;
       try {
-        const rev = current.rev;
-        const result = await store.be.txn([id, backupId], docs => {
-          const doc = docs[id];
-          if ((doc?.rev ?? 0) !== rev) return { stale: true };
-          const writes = { [id]: { rev: rev + 1, d: JSON.stringify(next) } };
-          const versions = rev > 0
-            ? [{ rev, d: doc.d, at: doc.at ?? 0 }, ...(docs[backupId]?.versions ?? [])].slice(0, 10)
-            : [];
-          if (rev > 0) writes[backupId] = { versions };
-          return { writes, versions };
+        const result = await store.be.txn(readIds, docs => {
+          const date = today();
+          const changedWeek = current.from !== Uriba.nextWeek(date);
+          if (changedWeek || rev(docs[id]) !== rev(snapshot[id]) || rev(docs[nextId]) !== rev(snapshot[nextId])) {
+            return { stale: true };
+          }
+          const target = options.next ? nextId : id;
+          const history = options.next ? nextBackupId : backupId;
+          const doc = { rev: rev(docs[target]) + 1, d: JSON.stringify(next), at };
+          if (by) doc.by = by;
+          if (options.next) doc.from = current.from;
+          const archive = (key, ...items) => [
+            ...items.filter(Boolean).map(item => ({
+              rev: item.rev, d: item.d, at: item.editedAt ?? item.at ?? 0, ...(item.by ? { by: item.by } : {})
+            })),
+            ...(docs[key]?.versions ?? [])
+          ].slice(0, 30);
+          const writes = { [target]: doc };
+          let kept;
+          if (options.next) {
+            kept = archive(history, current.draft, current.due && docs[nextId]);
+            writes[history] = { versions: kept };
+            if (current.due) {
+              const promoted = docs[nextId];
+              const { d, by } = promoted;
+              doc.usedFrom = promoted.from;
+              writes[id] = { rev: rev(docs[id]) + 1, d, ...(by ? { by } : {}), editedAt: promoted.at ?? 0 };
+              writes[backupId] = { versions: archive(backupId, docs[id]) };
+            }
+          } else {
+            const promoted = current.due ? { ...docs[nextId], rev: doc.rev++ } : null;
+            kept = archive(history, promoted, docs[id]);
+            if (kept.length) writes[history] = { versions: kept };
+            if (promoted) writes[nextId] = { ...docs[nextId], rev: rev(docs[nextId]) + 1, used: true };
+          }
+          if (Object.values(writes).some(value => new TextEncoder().encode(JSON.stringify(value)).length > 900000)) {
+            return { tooLarge: true };
+          }
+          return { writes, versions: kept, date };
         });
+        if (result.tooLarge) return tooLarge;
         if (result.stale) {
           stale = true;
           return conflict;
         }
         backups = result.versions;
-        previous = undoing ? undefined : current.d;
-        current = { rev: rev + 1, d: next };
+        previous = undoing ? undefined : current.data;
+        Object.assign(snapshot, result.writes);
+        current = select(snapshot, result.date);
         return true;
       } finally {
         busy = false;
@@ -145,9 +202,14 @@
 
     return {
       read,
-      get data() { return current?.d; },
-      get registered() { return (current?.rev ?? 0) > 0; },
+      get data() { return current?.data; },
+      get registered() { return !!current?.doc; },
+      get editor() { return current?.doc; },
       get backups() { return backups; },
+      get comparison() {
+        if (!options.next || !current) return null;
+        return compare(current.base ? JSON.parse(current.base.d).rows : [[]], current.data.rows);
+      },
       restoreVersion(rev) {
         const version = backups.find(item => item.rev === rev);
         return version ? save(JSON.parse(version.d), false) : false;
@@ -156,12 +218,27 @@
       change(action, ...args) {
         if (stale) return conflict;
         if (!current || busy) return false;
-        const next = copy(current.d);
+        const next = copy(current.data);
         const changed = revise(next, action, args);
         return changed === true ? save(next, false) : changed;
       },
       undo() { return previous ? save(previous, true) : false; }
     };
+  }
+
+  function compare(before, after) {
+    const entries = rows => new Map(rows.flatMap((row, i) => row.map(box => [box.id, { box, i }])));
+    const old = entries(before), next = entries(after);
+    const added = new Set([...next.keys()].filter(id => !old.has(id)));
+    const removed = [...old.values()].filter(({ box }) => !next.has(box.id)).map(({ box }) => box);
+    const order = rows => new Map(rows.flatMap((row, i) => row.filter(({ id }) =>
+      old.get(id)?.i === i && next.get(id)?.i === i).map(({ id }, j) => [id, j])));
+    const oldOrder = order(before), nextOrder = order(after);
+    const moved = new Set([...next].filter(([id, value]) => {
+      const prior = old.get(id);
+      return prior && (value.i !== prior.i || oldOrder.get(id) !== nextOrder.get(id) || value.box.name !== prior.box.name);
+    }).map(([id]) => id));
+    return { added, removed, moved, count: added.size + removed.length + moved.size + Math.abs(before.length - after.length) };
   }
 
   window.Tana = { available, layout, paste, canLift, open, exportZones, conflict };

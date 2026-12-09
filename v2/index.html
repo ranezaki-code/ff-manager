@@ -145,8 +145,8 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 <script id="core-script" src="core.js?v=ad468c1a"></script>
 <script src="ffspec.js?v=02c660b1"></script>
 <script src="wsspec.js?v=e18d49d3"></script>
-<script src="tana.js?v=2ea63c84"></script>
-<template id="uriba-loader"><script src="uribaspec.js?v=038311cc"></script></template>
+<script src="tana.js?v=52126369"></script>
+<template id="uriba-loader"><script src="uribaspec.js?v=050939b0"></script></template>
 <style>
 /* ===== ホーム（線画・2026-10-26 店長「これで作ろう」）。見本帳：白い地・青 #1f5fbf・線 1.5px #d6e2f2・面 #f5f8fd・角 32/16/10px・字 BIZ UDPゴシック ===== */
 #home{position:absolute;inset:0;display:none;flex-direction:column;background:#fff;overflow:auto;font-family:"BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans","Yu Gothic UI",sans-serif;color:#1d2b40}
@@ -932,7 +932,13 @@ async function onHistoryClick(ev){
 async function doExport(){
   const out={app:'店舗運営管理システム v2',savedAt:new Date().toISOString(),storeId:curStore,stores:stores(),data:{}};
   for(const sys of Object.keys(SYSTEMS)){ if(sys==='uriba'&&!uribaAvailable())continue; const c=await window.V2APP.open(sys); out.data[sys]=c.getState(); }
-  if(out.data.uriba) out.data.tana=await Tana.exportZones(store,out.storeId,out.data.uriba.zones ?? {});
+  if(out.data.uriba && uribaAvailable()){
+    const initial=Uriba.initialMap(stores().find(item=>item.id===out.storeId)?.name);
+    const cells=[...(initial?.cells ?? []), ...(out.data.ws?.amMap?.cells ?? [])]
+      .filter(cell=>Uriba.kindOf(cell)==='cell');
+    const zones={...out.data.uriba.conf?.shelves, ...out.data.uriba.zones};
+    out.data.tana=await Tana.exportZones(store,out.storeId,zones,cells);
+  }
   const d=new Date(), a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));
   a.download=`新システムの控え_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}.json`;

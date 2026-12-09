@@ -361,6 +361,52 @@
     }, true);
   });
 
+  await check('品揃えの名前選びと控え・設定の合言葉・今週の作業棚は見るだけ', () =>
+    withFrame('uriba/index.html?embedded=1&mem=1&today=2026-12-14', async win => {
+      const mock = await until(() => win.uribaMock?.mapView().ready && win.uribaMock);
+      const doc = win.document;
+      const q = selector => doc.querySelector(selector);
+      const actor = q('#actor');
+      win.Uriba.staff.splice(0, win.Uriba.staff.length, 'クルーA');
+      actor.append(new win.Option('クルーA', 'クルーA'));
+      actor.value = '';
+      actor.onchange();
+      const choose = () => {
+        const picker = q('#zone-picker');
+        picker.value = 'sokuseki';
+        picker.dispatchEvent(new win.Event('change'));
+      };
+      q('#assortment')?.click();
+      if (!q('#assortment') || q('#unlock').open) return false;
+      choose();
+      const addRow = () => q('.tana-actions > button').click();
+      await until(() => q('.tana-actions > button'));
+      const before = mock.cloud.writes;
+      addRow();
+      await until(() => q('#tana-actor').open);
+      q('#tana-actor-list button:last-child').click();
+      await until(() => !q('#tana-actor').open && !q('.tana-actions > button').disabled);
+      if (mock.cloud.writes !== before) return false;
+      addRow();
+      await until(() => q('#tana-actor').open);
+      q('#tana-actor-list button').click();
+      await until(() => q('#tana-panel .tana-meta').textContent.includes('クルーA'));
+      if (actor.value !== 'クルーA') return false;
+      addRow();
+      await until(() => q('.tana-history').textContent.includes('クルーA'));
+      q('#settings').click();
+      if (!q('#unlock').open) return false;
+      mock.session.access.unlock = async () => true;
+      mock.session.access.active = () => true;
+      q('#unlock form').requestSubmit();
+      await until(() => q('.settings-fields'));
+      if (q('.settings-fields input[type="number"]') || !q('#tana-panel').hidden) return false;
+      q('#work').click();
+      choose();
+      await until(() => !q('#tana-panel').hidden);
+      return q('#tana-panel').querySelectorAll('button, input, select, textarea').length === 0;
+    }));
+
   window.__results = { total: rows.length, ng: rows.filter(r => !r.ok).length, rows };
   document.getElementById('results').textContent = JSON.stringify(window.__results, null, 2);
 })();

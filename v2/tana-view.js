@@ -19,7 +19,8 @@
     status.setAttribute('aria-live', 'polite');
     const rack = make('div', '', 'tana-rack');
     const controls = make('div', '', 'tana-controls');
-    root.replaceChildren(heading, status, rack, controls);
+    const meta = make('div', '', 'tana-meta');
+    root.replaceChildren(heading, meta, status, rack, controls);
     let drafts = [], listText = '', entryRow = -1, entryName = '', selected = '', highlight = '';
     let pointer, skipClick = false, blocked = false, waiting = false, closed = false, message = '';
     const active = () => !closed && options.editing && options.allowed();
@@ -65,12 +66,16 @@
 
     async function save(operation, done) {
       if (!active() || blocked || waiting) return false;
-      options.touch();
-      if (!active()) return false;
       waiting = true;
-      paintStatus();
+      for (const control of rack.querySelectorAll('button')) control.disabled = true;
+      for (const control of controls.querySelectorAll('button, input, textarea')) control.disabled = true;
       try {
+        if (options.ensureActor && !await options.ensureActor()) return false;
+        if (!active()) return false;
+        paintStatus();
+        options.touch();
         const result = await operation();
+        if (result === true) options.changed?.();
         blocked = result === Tana.conflict;
         message = typeof result === 'string' ? result : '';
         if (result === true) done?.();
@@ -179,6 +184,11 @@
         node.className = 'tana-box';
         node.style.setProperty('--band', ['#b44b3c', '#23678a', '#946114', '#3c7550'][index % 4]);
         node.classList.toggle('tana-new', highlight === box.id);
+        const comparison = shelf.comparison;
+        if (comparison?.added.has(box.id) || comparison?.moved.has(box.id)) {
+          node.classList.add('tana-next-change');
+          node.append(make('small', comparison.added.has(box.id) ? '来週から' : '位置が変わる'));
+        }
         if (active()) {
           node.setAttribute('aria-pressed', String(selected === box.id));
           node.onpointerdown = event => begin(event, node, box, row, index);
@@ -248,8 +258,28 @@
       fit();
     }
 
+    function editorDate(at) {
+      return new Date(at).toLocaleString('ja-JP', {
+        month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+    }
+
     function draw() {
       paintStatus();
+      meta.replaceChildren();
+      const editor = shelf.editor;
+      const editedAt = editor?.editedAt ?? editor?.at;
+      if (options.editing && editor?.by && editedAt) {
+        meta.append(make('p', '最後に変えた人：' + editorDate(editedAt) + ' ' + editor.by));
+      }
+      const comparison = shelf.comparison;
+      if (comparison) {
+        if (!shelf.registered) meta.append(make('p', '今週の写しから 始まります'));
+        meta.append(make('p', '今週とちがう所 ' + comparison.count, 'tana-next-summary'));
+        for (const box of comparison.removed) {
+          meta.append(make('p', '− 外す ' + box.name, 'tana-next-removed'));
+        }
+      }
       drawRack();
       controls.replaceChildren();
       if (!shelf.data || !active()) return;
@@ -309,11 +339,9 @@
       if (!shelf.backups.length) history.append(make('div', '控えは ありません'));
       for (const version of shelf.backups) {
         const data = JSON.parse(version.d);
-        const date = version.at ? new Date(version.at).toLocaleString('ja-JP', {
-          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
-        }) : '日時不明';
+        const date = version.at ? editorDate(version.at) : '日時不明';
         const row = make('div', '', 'tana-actions');
-        row.append(make('span', date + '　' + data.rows.length + '段・' + data.rows.flat().length + '品'),
+        row.append(make('span', date + '　' + (version.by || '名前なし') + '　' + data.rows.length + '段・' + data.rows.flat().length + '品'),
           button('戻す', () => {
             if (!active() || blocked || waiting) return;
             if (confirm(date + ' の棚に戻します。今の棚は控えに残ります。')) {

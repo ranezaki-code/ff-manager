@@ -574,7 +574,7 @@
       const conf = configuration(raw);
       const keys = map.cells.filter(cell => isTarget(cell, conf)).map(cell => String(cell.id));
       const red = await Promise.all(keys.map(async key =>
-        zoneStatus(date, taskRecord(await record(uriba, ui, 'z:' + key)), conf.shelf(key)).red));
+        zoneStatus(date, taskRecord(await record(uriba, ui, 'z:' + key))).red));
       return active() ? red.filter(Boolean).length : null;
     });
   }
@@ -588,12 +588,14 @@
       .map(n => String(n).padStart(2, '0')).join('-');
   }
 
-  function taskStatus(today, entry, limit) {
-    if (!entry) return { red: true, note: '記録なし' };
-    const age = day(today) - day(entry.d);
-    const due = Number.isFinite(day(entry.d)) ? offset(entry.d, Number(limit)) : '';
-    const red = age > limit;
-    return { done: entry.d === today, red, due, limit, note: red ? age + '日' : '' };
+  const weekStart = date => offset(date, -sinceTuesday(date));
+  const nextWeek = date => offset(weekStart(date), 7);
+
+  function taskStatus(today, entry) {
+    if (!entry) return { done: false, red: true, note: '記録なし' };
+    const start = weekStart(today);
+    const done = entry.d >= start && entry.d <= today;
+    return { done, red: !done, note: done ? '今週 済み' : entry.d < start ? '前の週' : '今週 まだ' };
   }
 
   function weeklyStatus(today, entry) {
@@ -631,8 +633,8 @@
     return { zones, tue: { t: { miroku: { d: offset(today, -sinceTuesday(today)), by: staff[1] } } } };
   }
 
-  function zoneStatus(today, record, conf) {
-    const red = Object.keys(tasks).filter(id => taskStatus(today, record.t[id], conf.days[id]).red);
+  function zoneStatus(today, record) {
+    const red = Object.keys(tasks).filter(id => taskStatus(today, record.t[id]).red);
     red.sort((a, b) => (record.t[a]?.d || '').localeCompare(record.t[b]?.d || ''));
     const first = red[0];
     return { red: red.length > 0, first, date: record.t[first]?.d || '' };
@@ -813,7 +815,7 @@
   }
 
   function configuration(raw = {}, sample = false) {
-    const days = { ...defaults.days, ...raw.days };
+    const oldDays = () => ({ ...defaults.days, ...raw.days });
     const shelves = raw.shelves || {};
     function shelf(key) {
       const group = groups.find(group => group.number === raw.placement?.[key]) ||
@@ -823,9 +825,9 @@
       const legacy = legacyOwner || legacyGroup || '';
       const setting = Object.hasOwn(shelves, key) ? shelves[key] : {};
       return { target: setting.target ?? defaultIds.has(key), owner: setting.owner ?? legacy,
-        days: { ...days, ...setting.days }, label: setting.label };
+        get days() { return { ...oldDays(), ...setting.days }; }, label: setting.label };
     }
-    return { days, shelf, shelves };
+    return { get days() { return oldDays(); }, shelf, shelves };
   }
 
   function isTarget(cell, conf) {
@@ -978,10 +980,10 @@
       return String(time).padStart(16, '0') + '-' + crypto.randomUUID();
     }
 
-    // 棚は当日、火曜の作業は直近の火曜から次の火曜の前日まで。
+    // どちらも 直近の火曜から 次の火曜の前日まで。
     function inCurrentRound(key, entry) {
       const now = currentDate();
-      return key === 'w:tue' ? weeklyStatus(now, entry).done : entry?.d === now;
+      return key === 'w:tue' ? weeklyStatus(now, entry).done : taskStatus(now, entry).done;
     }
     function checkboxState(key, id, state) {
       const record = raw(key, state);
@@ -1003,7 +1005,7 @@
         const record = raw(key);
         const { entry } = currentTask(record, id);
         if (entry && !inCurrentRound(key, entry)) {
-          notify(key === 'w:tue' ? '前の週の記録は 外せません' : '前の日の記録は 外せません');
+          notify('前の週の記録は 外せません');
           return 0;
         }
         if (!entry || checkboxState(key, id).stamp !== stamp) {
@@ -1063,6 +1065,7 @@
         undo.delete(token);
         return 0;
       }
+      if (!inCurrentRound(key, record.presses?.[id]?.[stamp])) return 0;
       undo.delete(token);
       if (!record.presses?.[id]?.[stamp] || record.undone?.[stamp]) return 0;
       if (currentTask(record, id).stamp !== stamp) notify('ほかの人が先に記録しました');
@@ -1232,6 +1235,6 @@
     };
   }
 
-  window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, taskStatus, weeklyStatus, zoneStatus, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice,
+  window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, weekStart, nextWeek, taskStatus, weeklyStatus, zoneStatus, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice,
     cleanDay, cleanKinds, cleanPlaces, cleanWeekdays, cleanWeekOrder, cleanRecordKey, cleanToday, readCleaning, readShelfRed };
 })();

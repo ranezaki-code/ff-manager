@@ -16,7 +16,7 @@ function stamp(html, page, readPart = file => fs.readFileSync(path.join(root, fi
       const file = decodeURIComponent(url.pathname.slice(1));
       if (!file.startsWith('v2/') && file !== 'autoupdate.js') return attr;
 
-      const hash = createHash('sha1').update(readPart(file)).digest('hex').slice(0, 8);
+      const hash = createHash('sha1').update(readPart(file).toString('utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
       const pathname = src.split(/[?#]/, 1)[0];
       url.searchParams.set('v', hash);
       return prefix + quote + pathname + url.search + url.hash + quote;
