@@ -191,9 +191,10 @@
           for (const key of [backupId, nextBackupId]) {
             const history = writes[key];
             if (!history) continue;
-            while (history.versions.length > 5 && documentBytes(history) > maxDocumentBytes) {
+            while (history.versions.length > 1 && documentBytes(history) > maxDocumentBytes) {
               history.versions.pop();
             }
+            if (documentBytes(history) > maxDocumentBytes) return { tooLarge: true };
           }
           return { writes, versions: kept, date };
         });

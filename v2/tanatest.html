@@ -243,16 +243,56 @@
     return true;
   });
 
+  await check('2500品の棚を12回保存し、今週と来週の控えは古い版から落とす', async () => {
+    const db = store();
+    const zone = 'very-large-history';
+    const key = prefix => db.id('r', 'tana~sample', prefix + ':' + zone);
+    const rows = [Array.from({ length: 2500 }, (_, i) => ({ id: String(i), name: '試験商品' + '長'.repeat(33) }))];
+    cloud.docs[key('z')] = { rev: 1, d: JSON.stringify({ rows, removed: [] }) };
+    for (const next of [false, true]) {
+      const shelf = Tana.open(db, 'sample', zone, { next });
+      const backupId = key(next ? 'bn' : 'b');
+      await shelf.read();
+      for (let n = 1; n <= 12; n++) {
+        if (await shelf.change('row-add') !== true) return false;
+        const history = cloud.docs[backupId];
+        const latest = next ? n - 1 : n;
+        if (!latest) continue;
+        if (new TextEncoder().encode(JSON.stringify(history)).length > 900000 ||
+            history.versions.length !== Math.min(latest, 2) ||
+            !history.versions.every((version, i) => version.rev === latest - i)) return false;
+      }
+    }
+    return true;
+  });
+
+  await check('控えが1版でも上限を超える時は棚も控えも書かない', async () => {
+    const db = store();
+    const zone = 'oversize-history';
+    const id = db.id('r', 'tana~sample', 'z:' + zone);
+    const backupId = db.id('r', 'tana~sample', 'b:' + zone);
+    const rows = [[{ id: 'large', name: '長'.repeat(290000) }]];
+    const removed = [{ id: 'old', name: '長'.repeat(20000), row: 0, index: 0 }];
+    const d = JSON.stringify({ rows, removed });
+    cloud.docs[id] = { rev: 1, d };
+    const shelf = Tana.open(db, 'sample', zone);
+    await shelf.read();
+    const before = cloud.writes;
+    return await shelf.change('restore', 'old') ===
+      'この棚は大きすぎて保存できません。外した商品を減らしてください' &&
+      cloud.writes === before && cloud.docs[id].d === d && !cloud.docs[backupId];
+  });
+
   await check('大きすぎる棚は増やせず、小さくする保存は通る', async () => {
     const db = store();
     const zone = 'large-shelf';
     const id = db.id('r', 'tana~sample', 'z:' + zone);
     const removed = [{ id: 'old', name: '長'.repeat(20000), row: 0, index: 0 }];
-    const rows = [[{ id: 'large', name: '長'.repeat(290000) }]];
+    const rows = [[{ id: 'large', name: '長'.repeat(279000) }]];
     cloud.docs[id] = { rev: 1, d: JSON.stringify({ rows, removed }) };
     const shelf = Tana.open(db, 'sample', zone);
     await shelf.read();
-    if (await shelf.change('add', 0, '試験商品') !== 'この棚は大きすぎて保存できません。外した商品を減らしてください') return false;
+    if (await shelf.change('add', 0, '長'.repeat(2000)) !== 'この棚は大きすぎて保存できません。外した商品を減らしてください') return false;
     return cloud.docs[id].rev === 1 &&
       await shelf.change('restore', 'old') === true && cloud.docs[id].rev === 2 &&
       cloud.docs[id].d.length < JSON.stringify({ rows, removed }).length;

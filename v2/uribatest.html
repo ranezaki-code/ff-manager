@@ -976,6 +976,55 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       clean.remove();
     }
   }
+  for (const [width, height] of [[1180, 820], [1024, 768], [820, 1180],
+    [768, 1024], [390, 844], [375, 667]]) {
+    await test('売場図の題・棚選び・注が細く折れない ' + width + '×' + height, async () => {
+      const view = document.createElement('iframe');
+      view.style.cssText = 'width:' + width + 'px;height:' + height + 'px;max-width:none';
+      view.src = frame.src;
+      document.body.append(view);
+      try {
+        const win = view.contentWindow;
+        await until(() => win.uribaMock?.mapView().ready);
+        const doc = view.contentDocument;
+        await doc.fonts.ready;
+        const map = doc.querySelector('.map');
+        const caption = map.querySelector('figcaption');
+        const title = [...caption.childNodes].map(node => node.firstChild || node)
+          .find(node => node.textContent.trim() === '売場図');
+        const range = doc.createRange();
+        const picker = map.querySelector('#zone-picker');
+        const canvas = doc.createElement('canvas').getContext('2d');
+        for (const tab of ['作業', '品揃え']) {
+          if (tab === '品揃え') doc.querySelector('#assortment').click();
+          assert(title, tab + 'の題がありません');
+          range.selectNodeContents(title);
+          assert(range.getClientRects().length === 1, tab + 'の題が折れています');
+          const style = win.getComputedStyle(picker);
+          canvas.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+          const label = picker.selectedOptions[0].textContent;
+          const room = picker.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          assert(room >= canvas.measureText(label).width, tab + 'の棚選びが切れています');
+          for (const note of map.querySelectorAll('.map-hint, .legend span')) {
+            if (!note.getClientRects().length) continue;
+            const words = [...note.childNodes].find(node => node.nodeType === 3 && node.textContent.trim());
+            const lines = new Map();
+            for (let i = 0; i < words.length; i++) {
+              if (!words.data[i].trim()) continue;
+              range.setStart(words, i);
+              range.setEnd(words, i + 1);
+              const top = range.getBoundingClientRect().top;
+              lines.set(top, (lines.get(top) || 0) + 1);
+            }
+            assert(lines.size === 1 || [...lines.values()].every(count => count > 2),
+              tab + 'の注が細く折れています: ' + words.data);
+          }
+        }
+      } finally {
+        view.remove();
+      }
+    });
+  }
   const mapLayouts = [];
   for (const [width, height, minimums] of [
     [820, 1180, [475, 310, 475]], [768, 1024, [440, 290, 412]],
@@ -2585,6 +2634,14 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       const draftValue = draft.value;
       const peer = new V2.Store({ backend: mock.cloud.device(), space: 'URIBA', device: 'settings-peer',
         kv: new V2.MemKV(), snapshot: false });
+      const access = Uriba.settingsAccess(async () => true);
+      await access.unlock('test-only');
+      const remote = Uriba.session(await peer.open('uriba', 'uriba'), date, undefined, { access });
+      assert(remote.changeSetting('owner', 'sokuseki', '', [A, B]), '別の端末で担当を外せませんでした');
+      await settle(peer);
+      await until(() => record(mock, 'c:conf').shelves.sokuseki.owner === '');
+      assert(all('.settings-fields select')[1] === draft && draft.value === draftValue &&
+        frame.contentDocument.activeElement === draft, '別の端末の設定保存で打ちかけの欄が変わりました');
       const ws = await peer.open(mock.wsName, 'ws');
       const map = JSON.parse(JSON.stringify(Uriba.initialMap('大町')));
       map.cells.find(cell => cell.id === 'sokuseki').x += 10;

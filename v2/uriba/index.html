@@ -605,8 +605,10 @@ main,main:has(> #tana-panel:not([hidden])),body:is(.cleaning:not(.cleaning-setti
   gap:18px!important;padding:16px 20px 48px!important;overflow:visible!important;align-items:start;min-height:0}
 .map,.panel{border-radius:22px;min-width:0}
 .map{position:sticky;top:12px;height:calc(100dvh - 24px);max-height:900px;background:var(--panel);border:2px solid var(--line)!important;box-shadow:var(--shadow);padding:12px 14px!important;margin:0}
-.map figcaption{color:var(--ink)!important;font-size:19px;padding:0!important}
-.map select{width:auto!important;min-width:0;max-width:60%;font-size:16px;border-radius:999px;padding:0 14px}
+.map figcaption{color:var(--ink)!important;font-size:19px;padding:0!important;flex-wrap:wrap}
+.map-title{white-space:nowrap}
+.map-controls{flex:1 1 auto;min-width:0}
+.map select{width:auto!important;min-width:0;max-width:100%;font-size:16px;border-radius:999px;padding:0 14px}
 .panel,body:is(.cleaning,.shelf-work) .panel{display:block!important;background:none;border:0!important;padding:0!important;overflow:visible!important}
 #detail,body:is(.cleaning,.shelf-work) #detail{overflow:visible!important;scrollbar-gutter:auto!important;min-height:0}
 .note{background:var(--panel);border:2px solid var(--line);border-radius:16px;font-size:16px;color:var(--ink)}
@@ -617,11 +619,12 @@ body.work-overview .note:has(#notice:empty):has(#notice-tr:empty){display:none}
 .map-cell{fill:var(--panel);stroke:#cbbfa9}
 .zone,body.shelf-work .zone:not(.late){fill:var(--run-soft)}
 .zone.late{fill:var(--ren-soft);stroke:var(--ren)}
-.legend{font-size:15px;color:var(--ink2);gap:18px}
+.legend{font-size:15px;color:var(--ink2);gap:18px;flex-wrap:wrap}
+.legend span{white-space:nowrap}
 .swatch,body.shelf-work .swatch:not(.late):not(.off){width:16px;height:16px;border-radius:5px;background:var(--run-soft);border:1px solid #9ccfae}
 .swatch.late{background:var(--ren-soft);border-color:var(--ren)}
 .swatch.off{background:var(--panel);border-color:#cbbfa9}
-.map-hint{font-size:15px;color:var(--ink2)}
+.map-hint{font-size:15px;color:var(--ink2);word-break:keep-all}
 
 /* 作業：大きい1つの数 */
 .look-hero{background:var(--panel);border:2px solid var(--line);border-radius:26px;box-shadow:var(--shadow);padding:16px 26px 18px}
@@ -731,8 +734,6 @@ body.assortment main:has(> #tana-panel:not([hidden])) > #tana-panel{grid-column:
     grid-template-columns:minmax(0,1fr)!important;padding:12px 12px 40px!important;gap:14px!important}
   .map{position:static;height:auto!important;max-height:none}
   .map .drawing{max-height:none!important}
-  .map figcaption{flex-wrap:wrap;word-break:keep-all}
-  .map-controls{flex:1 1 220px!important;min-width:0}
   .weeks:has(.weeks-none){display:block}
   body.shelf-work .map,body.cleaning-settings .map{order:2}
   .look-hero{padding:14px 18px}
@@ -854,7 +855,7 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
 </header>
 <main>
   <figure class="map">
-    <figcaption>売場図 <span class="clean-map-scroll-hint">↕ 地図を 送る</span><div class="map-controls"><button id="map-zoom" type="button" aria-pressed="false">拡大</button><select id="zone-picker" aria-label="棚を選ぶ"><option value="">棚を選ぶ</option></select></div></figcaption>
+    <figcaption><span class="map-title">売場図</span><span class="clean-map-scroll-hint">↕ 地図を 送る</span><div class="map-controls"><button id="map-zoom" type="button" aria-pressed="false">拡大</button><select id="zone-picker" aria-label="棚を選ぶ"><option value="">棚を選ぶ</option></select></div></figcaption>
     <div class="drawing">
       <div class="map-scroll" tabindex="0" aria-label="売場図"><svg id="overlay" aria-label="棚の状態"></svg></div>
       <div id="clean-board" aria-label="清掃の 売場図" hidden></div>
@@ -884,7 +885,7 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
 </dialog>
 <script src="../core.js?v=ad468c1a"></script>
 <script src="../uribaspec.js?v=4453688d"></script>
-<script src="../tana.js?v=1dee939a"></script>
+<script src="../tana.js?v=87ebf66b"></script>
 <script src="../tana-view.js?v=987aed3d"></script>
 <script>
 (async function () {
@@ -2845,11 +2846,14 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
       const end = new DOMPoint(box.right, box.bottom).matrixTransform(inverse);
       return { left:start.x, top:start.y, right:end.x, bottom:end.y };
     });
+    const placed = [];
     const board = overlay.viewBox.baseVal;
     const within = (x, y) => x - safe >= board.x && y - safe >= board.y &&
       x + safe <= board.x + board.width && y + safe <= board.y + board.height;
     const clear = (x, y) => labels.every(label =>
-      x + safe <= label.left || x - safe >= label.right || y + safe <= label.top || y - safe >= label.bottom);
+      x + safe <= label.left || x - safe >= label.right || y + safe <= label.top || y - safe >= label.bottom) &&
+      placed.every(([a,b]) => Math.abs(a - x) >= 2 * safe || Math.abs(b - y) >= 2 * safe);
+    const step = 2 / matrix.a;
     for (const group of layer.children) {
       const cell = zones.get(group.dataset.key);
       const right = cell.x + cell.w;
@@ -2860,12 +2864,20 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
         [cell.x,cell.y], [right,cell.y + cell.h], [cell.x,cell.y + cell.h]];
       let position = nearby.find(([a,b]) => within(a,b) && clear(a,b));
       if (!position) {
-        const ys = labels.flatMap(label => [label.top - safe, label.bottom + safe])
-          .sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
-        const free = ys.find(b => within(right,b) && clear(right,b));
-        position = [right, free ?? y];
+        const bottom = cell.y + cell.h;
+        let best = Infinity;
+        for (let a = cell.x - 3 * safe; a <= right + 3 * safe; a += step) {
+          for (let b = cell.y - 3 * safe; b <= bottom + 3 * safe; b += step) {
+            const gap = Math.hypot(Math.max(cell.x - a, a - right, 0), Math.max(cell.y - b, b - bottom, 0));
+            const score = 2 * gap + Math.hypot(a - x, b - y);
+            if (score >= best || !within(a,b) || !clear(a,b)) continue;
+            best = score;
+            position = [a,b];
+          }
+        }
       }
-      const [cx, cy] = position;
+      const [cx, cy] = position ?? [x,y];
+      placed.push([cx,cy]);
       const [circle, text] = group.children;
       for (const [key,value] of Object.entries({cx,cy,r})) circle.setAttribute(key,value);
       for (const [key,value] of Object.entries({x:cx,y:cy,'font-size':r})) text.setAttribute(key,value);
