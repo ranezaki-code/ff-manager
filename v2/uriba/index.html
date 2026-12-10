@@ -666,8 +666,8 @@ body.past .look-sub span:last-child{color:var(--nb)}
 .task-checkbox[aria-checked=true]::before{background:var(--run-soft)!important;border-color:var(--run)!important;color:var(--run)}
 .clean-item[data-done]{background:var(--run-soft);border-color:var(--run)}
 .clean-item[data-done] .clean-number,.cleaning:not(.cleaning-settings) .clean-pin[data-done] span{background:var(--run)}
-.look-card .owners{display:flex!important;flex-wrap:wrap;gap:8px!important;margin-top:8px}
-.owner-card{display:flex!important;align-items:baseline;gap:10px!important;background:var(--panel2)!important;border:0!important;border-radius:14px!important;padding:8px 14px!important;font-size:16px!important}
+.look-card .owners{gap:8px;margin-top:8px}
+.owner-card{display:flex!important;align-items:baseline;gap:10px!important;background:var(--panel2)!important;border:0!important;border-radius:14px!important;padding:8px 5px!important;font-size:14px!important}
 .owner-card b{color:var(--ren);font-size:20px}
 .owner-zero{font-size:15px!important;color:var(--ink2)!important;align-self:center}
 body.past .task-checkbox{pointer-events:none;opacity:.45}
@@ -827,6 +827,17 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
     width:40%;max-width:40%;
   }
 }
+@media(max-width:820px){
+  body.assortment-shelf main:has(> #tana-panel:not([hidden])){
+    grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto;
+  }
+  body.assortment-shelf main:has(> #tana-panel:not([hidden])) > .map{display:none}
+  body.assortment-shelf main:has(> #tana-panel:not([hidden])) > #tana-panel{grid-area:2 / 1}
+  body.assortment-shelf main > .panel{display:block!important;grid-area:1 / 1}
+  body.assortment-shelf #detail > :not(#shelf-map-return){display:none}
+  #shelf-map-return{min-height:44px}
+  .assortment-shelf .tana-box{word-break:keep-all}
+}
 </style>
 </head>
 <body>
@@ -873,8 +884,8 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
 </dialog>
 <script src="../core.js?v=ad468c1a"></script>
 <script src="../uribaspec.js?v=4453688d"></script>
-<script src="../tana.js?v=52126369"></script>
-<script src="../tana-view.js?v=e2c494e4"></script>
+<script src="../tana.js?v=1dee939a"></script>
+<script src="../tana-view.js?v=987aed3d"></script>
 <script>
 (async function () {
   const $ = id => document.getElementById(id);
@@ -1232,6 +1243,7 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
       if (!fitted) missing.push({ cell, alias });
     }
     if (missing.length) drawCallouts(missing, Math.max(6, minPx), labelLayer, labelArea, labelCells);
+    if (labelLayer === overlay) layoutAssortmentBadges();
   }
 
   function drawCallouts(cells, font, labelLayer, labelArea, labelCells) {
@@ -2820,13 +2832,53 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
     });
   }
 
+  function layoutAssortmentBadges() {
+    const layer = overlay.querySelector('.tana-badges');
+    const matrix = layer?.getScreenCTM();
+    if (!matrix || matrix.a <= 0 || !overlay.clientWidth) return;
+    const r = 9 / matrix.a;
+    const safe = r + 1 / matrix.a;
+    const inverse = matrix.inverse();
+    const labels = [...scroller.querySelectorAll('.map-label,.map-callout')].map(node => {
+      const box = node.getBoundingClientRect();
+      const start = new DOMPoint(box.left, box.top).matrixTransform(inverse);
+      const end = new DOMPoint(box.right, box.bottom).matrixTransform(inverse);
+      return { left:start.x, top:start.y, right:end.x, bottom:end.y };
+    });
+    const board = overlay.viewBox.baseVal;
+    const within = (x, y) => x - safe >= board.x && y - safe >= board.y &&
+      x + safe <= board.x + board.width && y + safe <= board.y + board.height;
+    const clear = (x, y) => labels.every(label =>
+      x + safe <= label.left || x - safe >= label.right || y + safe <= label.top || y - safe >= label.bottom);
+    for (const group of layer.children) {
+      const cell = zones.get(group.dataset.key);
+      const right = cell.x + cell.w;
+      const small = cell.w < 5 * r || cell.h < 4 * r;
+      const x = right - (small ? 0 : r), y = cell.y + (small ? 0 : r);
+      const nearby = [[x,y], [right,cell.y], [right,cell.y - safe], [right + safe,cell.y],
+        [right,cell.y + safe], [right - safe,cell.y],
+        [cell.x,cell.y], [right,cell.y + cell.h], [cell.x,cell.y + cell.h]];
+      let position = nearby.find(([a,b]) => within(a,b) && clear(a,b));
+      if (!position) {
+        const ys = labels.flatMap(label => [label.top - safe, label.bottom + safe])
+          .sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
+        const free = ys.find(b => within(right,b) && clear(right,b));
+        position = [right, free ?? y];
+      }
+      const [cx, cy] = position;
+      const [circle, text] = group.children;
+      for (const [key,value] of Object.entries({cx,cy,r})) circle.setAttribute(key,value);
+      for (const [key,value] of Object.entries({x:cx,y:cy,'font-size':r})) text.setAttribute(key,value);
+    }
+  }
+
   function paintAssortment(all) {
     const wanted = ++badgeLoad;
     overlay.querySelector('.tana-badges')?.remove();
     const layer = svg('g', { class:'tana-badges', 'aria-hidden':'true' });
     const caption = make('h1', nextShelf ? '来週の棚' : '今週の棚');
     const list = make('div', '', 'overdue');
-    const back = button('地図へ戻る', () => choose(''));
+    const back = button('地図へ戻る', () => { choose(''); picker.focus(); });
     back.id = 'shelf-map-return';
     back.hidden = !session.selected;
     updateWork('assortment', caption, back, list);
@@ -2839,33 +2891,23 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
       } catch (_) { return null; }
     })).then(items => {
       if (!assortment || wanted !== badgeLoad || !layer.isConnected) return;
-      const scale = layer.getScreenCTM()?.a || 1;
-      const names = new Map([...overlay.querySelectorAll('.map-label-group')].map(node =>
-        [node.dataset.key, node.getBBox()]));
       for (const item of items.filter(Boolean)) {
         const { key, count, changes } = item;
-        const cell = zones.get(key), r = 9 / scale;
-        const small = cell.w < 5 * r || cell.h < 4 * r;
+        const cell = zones.get(key);
         const cls = changes ? 'tana-next-change' : !count ? 'tana-unregistered' : '';
         const node = zoneNodes.get(key);
         node.classList.toggle('tana-next-change', !!changes);
         node.classList.toggle('tana-unregistered', !count);
-        const group = svg('g', { class: cls }, layer);
-        let cx = cell.x + cell.w - (small ? 0 : r), cy = cell.y + (small ? 0 : r);
-        const label = names.get(key);
-        if (label && cx - r < label.x + label.width && cx + r > label.x &&
-            cy - r < label.y + label.height && cy + r > label.y) {
-          cx = cell.x + cell.w;
-          cy = Math.min(cell.y, label.y - r);
-        }
-        svg('circle', { cx, cy, r }, group);
-        svg('text', { x:cx, y:cy, 'font-size':r, 'text-anchor':'middle', 'dominant-baseline':'central' }, group).textContent = count;
+        const group = svg('g', { class: cls, 'data-key': key }, layer);
+        svg('circle', {}, group);
+        svg('text', { 'text-anchor':'middle', 'dominant-baseline':'central' }, group).textContent = count;
         const name = Uriba.cellName(cell).replace(/\n/g, ' ');
         const text = name + '　' + (count ? count + '品' : '未登録') + (changes ? '　変わる ' + changes : '');
         node.setAttribute('aria-label', text);
         const shelfLabel = name + '　' + (count ? count + '品' : '未登録') + (changes ? '　今週とちがう所 ' + changes : '');
         currentList?.append(button(shelfLabel, () => choose(key), count ? 'registered' : ''));
       }
+      layoutAssortmentBadges();
     });
   }
   function revealTana(choice) {
@@ -2897,6 +2939,7 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
     }), {
       name: Uriba.cellName(cell).replace(/\n/g, ' ') + (assortment ? (nextShelf ? ' 来週の棚' : ' 今週の棚') : ''),
       editing: assortment,
+      minCellWidth: () => assortment && matchMedia('(max-width:820px)').matches ? 88 : undefined,
       allowed: () => assortment && (!host?.uribaVisible || host.uribaVisible(sid)),
       touch: () => {},
       ensureActor: ensureTanaActor,

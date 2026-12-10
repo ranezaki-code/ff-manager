@@ -223,6 +223,41 @@
     return cloud.docs[backupId].versions.map(v => v.rev).join() === Array.from({ length: 30 }, (_, i) => 32 - i).join();
   });
 
+  await check('300品で32回保存し、今週と来週の控えは古い版から落とす', async () => {
+    const db = store();
+    const zone = 'large-history';
+    const key = prefix => db.id('r', 'tana~sample', prefix + ':' + zone);
+    const rows = [Array.from({ length: 300 }, (_, i) => ({ id: String(i), name: '試験商品' + '長'.repeat(43) }))];
+    cloud.docs[key('z')] = { rev: 1, d: JSON.stringify({ rows, removed: [] }) };
+    for (const next of [false, true]) {
+      const shelf = Tana.open(db, 'sample', zone, { next });
+      await shelf.read();
+      for (let i = 0; i < 32; i++) {
+        if (await shelf.change('row-add') !== true) return false;
+      }
+      const versions = cloud.docs[key(next ? 'bn' : 'b')].versions;
+      if (versions.length < 5 || versions.length >= 30 ||
+          new TextEncoder().encode(JSON.stringify({ versions })).length > 900000 ||
+          !versions.every((version, i) => version.rev === (next ? 31 : 32) - i)) return false;
+    }
+    return true;
+  });
+
+  await check('大きすぎる棚は増やせず、小さくする保存は通る', async () => {
+    const db = store();
+    const zone = 'large-shelf';
+    const id = db.id('r', 'tana~sample', 'z:' + zone);
+    const removed = [{ id: 'old', name: '長'.repeat(20000), row: 0, index: 0 }];
+    const rows = [[{ id: 'large', name: '長'.repeat(290000) }]];
+    cloud.docs[id] = { rev: 1, d: JSON.stringify({ rows, removed }) };
+    const shelf = Tana.open(db, 'sample', zone);
+    await shelf.read();
+    if (await shelf.change('add', 0, '試験商品') !== 'この棚は大きすぎて保存できません。外した商品を減らしてください') return false;
+    return cloud.docs[id].rev === 1 &&
+      await shelf.change('restore', 'old') === true && cloud.docs[id].rev === 2 &&
+      cloud.docs[id].d.length < JSON.stringify({ rows, removed }).length;
+  });
+
   await check('前の版に戻す・戻す前の棚も控えに入る', async () => {
     const { shelf, id, backupId } = await fixture('restore');
     const first = cloud.docs[id].d;

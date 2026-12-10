@@ -28,7 +28,7 @@
       for (const grid of rack.querySelectorAll('.tana-grid')) {
         const width = grid.clientWidth;
         const boxes = [...grid.children].filter(box => box.matches('.tana-box, .tana-draft'));
-        const { columns, width: cell } = Tana.layout(boxes.length, width);
+        const { columns, width: cell } = Tana.layout(boxes.length, width, options.minCellWidth?.());
         grid.style.setProperty('--columns', columns);
         grid.style.setProperty('--cell', cell + 'px');
         grid.classList.toggle('has-space', boxes.length < 3);

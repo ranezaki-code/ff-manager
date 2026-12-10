@@ -347,6 +347,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
           const inside = (text, box) => text.width > 0 && text.left >= box.left && text.right <= box.right &&
             text.top >= box.top && text.bottom <= box.bottom;
+          const columns = win.getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length;
+          assert(columns === (width >= 960 ? 4 : 2), '担当欄が ' + columns + ' 列です');
           const ownerCards = cards();
           assert(same(ownerCards.map(card => card.firstElementChild.textContent), [...staff, '担当なし']),
             '試験の名簿と表示が違います');
@@ -400,7 +402,9 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           row.hidden = true;
           row.dataset.allCount = JSON.stringify({ width, height, yesterday, count, listed });
           document.getElementById('results').append(row);
-          assert(count === listed && listed === (yesterday ? 26 : 31), '全部 ' + count + '、一覧 ' + listed + '件');
+          assert(count === listed && listed === 31, '全部 ' + count + '、一覧 ' + listed + '件');
+          assert(keys.slice(6, 11).every(key => doc.querySelector('.zone[data-key="' + key + '"]').classList.contains('late')),
+            '前の月曜の5区画が火曜の作業に戻りません');
         }));
     }
   }
@@ -435,7 +439,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
 
   for (const [width, height, count] of [
     [820,1180], [768,1024], [1180,820], [1024,768], [1180,660], [390,844], [375,667],
-    [960,820], [994,820], [1081,820], [1100,820], [1194,820], [1239,820],
+    [960,820], [994,820], [1143,820], [1081,820], [1100,820], [1194,820], [1239,820],
     [1112,834,8], [1060,820,8], [1120,820,8], [984,820,37], [1218,820,37]
   ]) {
     await test('頼み3 種類の7つが見える ' + width + '×' + height + (count ? ' 全部' + count : ''), () =>
@@ -471,105 +475,22 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       }));
   }
 
-  // 頼み3より前から不合格だった幅の試験は、比較のため同じ対象を調べる。
-  for (const [width, height, expectedRows, count] of [
-    [1143,820,1]
-  ]) {
-    await test('頼み3 種類の7つが見える ' + width + '×' + height + (count ? ' 全部' + count : ''), () =>
-      withShelfLayout(width, height, (doc, win) => {
-        const detail = doc.querySelector('#detail');
-        win.uribaMock.session.select('');
-        win.uribaMock.render();
-        const filters = detail.querySelector('.task-filters');
-        const buttons = [...filters.querySelectorAll('button')];
-        const box = filters.getBoundingClientRect();
-        const rects = buttons.map(button => button.getBoundingClientRect());
-        const visible = rects.filter(rect => rect.left >= box.left && rect.right <= box.right + 0.5).length;
-        const rows = new Set(rects.map(rect => rect.top)).size;
-        assert(visible === 7 && filters.scrollWidth === filters.clientWidth && rows === expectedRows &&
-          rects.every(rect => rect.width >= 48 && rect.height >= 48), '見える種類 ' + visible + '/7、' +
-          filters.scrollWidth + '/' + filters.clientWidth + 'px、' + rows + '行');
-        assert(buttons.every(button => /^\d+$/.test(button.querySelector('.filter-count')?.textContent) &&
-          /[a-z].*[\u0900-\u097f]/i.test(button.querySelector('.tr')?.textContent)), '数か訳がありません');
-        const range = doc.createRange();
-        const ink = doc.createElement('canvas').getContext('2d');
-        const gaps = [];
-        for (const [i, button] of buttons.entries()) {
-          const translation = button.querySelector('.tr');
-          range.selectNodeContents(translation);
-          assert(new Set([...range.getClientRects()].filter(rect => rect.width).map(rect => rect.top)).size === 1,
-            '訳が1行に収まりません');
-          range.selectNodeContents(button);
-          const bounds = rects[i];
-          const style = win.getComputedStyle(button);
-          const border = parseFloat(style.borderLeftWidth);
-          const radius = parseFloat(style.borderTopLeftRadius);
-          const centerX = (bounds.left + bounds.right) / 2;
-          const centerY = (bounds.top + bounds.bottom) / 2;
-          // 字の絵の四隅から丸い枠の内側までの最短距離
-          const clearance = (x, y) => {
-            const dx = Math.abs(x - centerX) - bounds.width / 2 + radius;
-            const dy = Math.abs(y - centerY) - bounds.height / 2 + radius;
-            return radius - border - Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - Math.min(Math.max(dx, dy), 0);
-          };
-          assert([...range.getClientRects()].every(rect => rect.left >= bounds.left - 0.5 &&
-            rect.right <= bounds.right + 0.5 && rect.top >= bounds.top - 0.5 &&
-            rect.bottom <= bounds.bottom + 0.5), button.textContent + ' の字か数が枠の外です');
-          const walker = doc.createTreeWalker(button, win.NodeFilter.SHOW_TEXT);
-          const sides = [];
-          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            const value = node.textContent.trim().replace(/\s+/g, ' ');
-            if (!value) continue;
-            range.selectNodeContents(node);
-            const rect = range.getBoundingClientRect();
-            const font = win.getComputedStyle(node.parentElement);
-            ink.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
-            ink.fontKerning = font.fontKerning;
-            ink.letterSpacing = font.letterSpacing === 'normal' ? '0px' : font.letterSpacing;
-            const metrics = ink.measureText(value);
-            // Range の座標には横の縮尺がかかるので、字の幅にも同じ縮尺をかける。
-            let scaleX = 1;
-            for (let element = node.parentElement; element !== button; element = element.parentElement) {
-              scaleX *= new win.DOMMatrixReadOnly(win.getComputedStyle(element).transform).a;
-            }
-            const baseline = rect.top + metrics.fontBoundingBoxAscent;
-            const top = baseline - metrics.actualBoundingBoxAscent;
-            const bottom = baseline + metrics.actualBoundingBoxDescent;
-            const left = rect.left - metrics.actualBoundingBoxLeft * scaleX;
-            const right = rect.left + metrics.actualBoundingBoxRight * scaleX;
-            sides.push([Math.min(clearance(left, top), clearance(left, bottom)),
-              Math.min(clearance(right, top), clearance(right, bottom))]);
-          }
-          gaps.push([0, 1].map(side => Math.min(...sides.map(pair => pair[side]))));
-        }
-        const visibleKinds = document.createElement('span');
-        visibleKinds.hidden = true;
-        const sizes = rects.map(rect => [rect.width, rect.height]);
-        visibleKinds.dataset.kindLayout = JSON.stringify({width, height, visible, rows, gaps, sizes});
-        document.getElementById('results').append(visibleKinds);
-        assert(gaps.every(pair => pair.every(gap => gap >= 3)), '字と枠の線のすき間が 3px 未満です ' +
-          gaps.map(pair => pair.map(gap => gap.toFixed(2)).join('/')).join('、'));
-        for (const button of buttons) {
-          button.click();
-          assert(Number(button.querySelector('.filter-count').textContent) ===
-            detail.querySelectorAll('.overdue button').length, 'まだの数と一覧が違います');
-        }
-        assert(detail.querySelector('.owners').compareDocumentPosition(detail.querySelector('.overdue')) &
-          win.Node.DOCUMENT_POSITION_FOLLOWING, '担当の欄が一覧より下です');
-      }));
-  }
-
   await test('頼み3 数字の箱と行の字を元に戻す', () => withShelfLayout(820, 1180, async (doc, win) => {
     const row = doc.querySelector('.zone-tasks .row');
     row.querySelector('button').click();
     await settle(win.uribaMock.store);
-    await until(() => row.querySelector('.task-due'));
-    assert(win.getComputedStyle(row.querySelector('.task-due')).fontSize === '14px' &&
-      win.getComputedStyle(row.querySelector('.task-actor')).fontSize === '14px', '行の字が14pxではありません');
+    await until(() => row.querySelector('.task-actor') && checked(row.querySelector('button')));
+    const history = row.querySelector('.history');
+    assert(parseFloat(win.getComputedStyle(history.querySelector('.task-actor')).fontSize) >= 14 &&
+      history.querySelector('strong')?.textContent === '今週 済み', '行の字が小さいか、週の状態が見えません');
     win.uribaMock.session.select('');
     win.uribaMock.render();
     const metric = doc.querySelector('#detail .metric');
-    assert(win.getComputedStyle(metric).paddingTop === '8px', '数字の箱の余白が違います');
+    const number = metric.querySelector('b');
+    const box = metric.getBoundingClientRect(), ink = number.getBoundingClientRect();
+    assert(parseFloat(win.getComputedStyle(number).fontSize) === 72 &&
+      ink.left >= box.left && ink.right <= box.right && ink.top >= box.top && ink.bottom <= box.bottom,
+      '数字の大きさか数字の箱への収まりが違います');
   }));
 
   await test('頼み3 前の日と前の週を外せない理由', async () => {
@@ -578,8 +499,13 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     let now = date;
     const notices = [];
     const session = Uriba.session(coll, () => now, text => notices.push(text));
+    coll.setRecs({
+      'z:sake': JSON.stringify({ t:{ price:value(A) } }),
+      'w:tue': JSON.stringify({ t:{ miroku:value(A) } })
+    });
+    await settle(mem.store);
     for (const [key, id, next, notice] of [
-      ['z:sake', 'price', '2026-12-02', '前の日の記録は 外せません'],
+      ['z:sake', 'price', '2026-12-08', '前の週の記録は 外せません'],
       ['w:tue', 'miroku', '2026-12-08', '前の週の記録は 外せません']
     ]) {
       now = date;
@@ -590,6 +516,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       assert(!await session.toggleTask(key, id, held.version, A, null, held.stamp, true) &&
         same(record(mem, key), before), '前の回の記録が変わりました');
       assert(notices.at(-1) === notice, '知らせが違います（' + notices.at(-1) + '）');
+      now = '2026-12-02';
+      assert(await session.toggleTask(key, id, held.version, A, null, held.stamp, true), '同じ週の前日の記録が外せません');
+      await settle(mem.store);
+      assert(!saved(mem, key).t[id], '同じ週の取り消しが保存されません');
     }
   });
 
@@ -650,7 +580,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       const stamp = Object.keys(after.presses[id])[0];
       const history = row.querySelector('.history');
       assert(confirms === 0 && history.textContent.includes(A) && /12\/1 \d{1,2}:\d{2}/.test(history.textContent) &&
-        history.querySelector('.task-due')?.textContent === '次は 12/8（火） まで（7日ごと）',
+        history.querySelector('strong')?.textContent === '今週 済み',
         '確認回数か済みの人・日時・期限が違います');
       const picker = doc.querySelector('#zone-picker');
       for (const key of ['soup', 'sake']) {
@@ -659,6 +589,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       }
       const current = () => doc.querySelector('.zone-tasks [data-task="' + id + '"] button');
       assert(checked(current()), '区画を替えると今の回のチェックを失いました');
+      await wait(1050);
       current().click();
       assert(confirms === 1 && checked(current()) && same(read(), after), '確認で断っても変わりました');
       await wait(1050);
@@ -681,8 +612,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   });
   await test('1205 期限までの日付は赤の境目と同じ', () => {
     const entry = { d:'2026-12-05' };
-    const last = Uriba.taskStatus('2026-12-12', entry, 7);
-    assert(last.due === '2026-12-12' && !last.red && Uriba.taskStatus('2026-12-13', entry, 7).red,
+    const last = Uriba.taskStatus('2026-12-07', entry);
+    assert(last.done && !last.red && Uriba.taskStatus('2026-12-08', entry).red,
       '期限と赤の境目が違います');
   });
   await test('1205 種類を選ぶと、その種類の作業が出る', async () => {
@@ -1876,11 +1807,11 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     const originalRecord = mock.session.coll.view()['z:soft'];
     try {
       const rec = JSON.parse(originalRecord);
-      rec.t.seiso.d = '2026-11-24';
+      rec.t.seiso.d = '2026-12-01';
       mock.session.coll.setRecs({ 'z:soft': JSON.stringify(rec) });
       await settle(mock.store);
       pick('soft');
-      assert(!q('[data-task="seiso"]').classList.contains('late'), '7日目が赤です');
+      assert(!q('[data-task="seiso"]').classList.contains('late'), '今週の記録が赤です');
       page.history.replaceState(null, '', '?today=2026-12-02');
       frame.contentDocument.dispatchEvent(new Event('visibilitychange'));
       const boundaryRed = q('[data-task="seiso"]').classList.contains('late');
@@ -1888,7 +1819,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       press('sku');
       await settle(mock.store);
       assert(saved(mock, 'z:soft').t.sku.d === '2026-12-02', '開いた日付のまま保存されました');
-      assert(boundaryRed, '8日目に赤になりません');
+      assert(!boundaryRed, '同じ週の日付変更で済みの作業が赤になりました');
     } finally {
       mock.session.coll.setRecs({ 'z:soft': originalRecord });
       await settle(mock.store);
@@ -1901,10 +1832,11 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     const { sessions: [session] } = await pair();
     const conf = session.conf({});
     const record = session.get(key);
-    for (const id of Object.keys(Uriba.tasks)) record.t[id] = { d: '2026-11-24', by: A };
-    assert(!Uriba.zoneStatus(date, record, conf).red, '7日目が赤になりました');
-    record.t.price.d = '2026-11-23';
-    assert(Uriba.zoneStatus(date, record, conf).red, '8日目が青になりました');
+    for (const id of Object.keys(Uriba.tasks)) record.t[id] = { d: date, by: A };
+    assert(!Uriba.zoneStatus('2026-12-07', record, conf).red, '月曜に赤になりました');
+    assert(Uriba.zoneStatus('2026-12-08', record, conf).red, '火曜に赤になりません');
+    record.t.price.d = '2026-11-30';
+    assert(Uriba.zoneStatus(date, record, conf).red, '前の週の記録が青になりました');
     delete record.t.price;
     assert(Uriba.zoneStatus(date, record, conf).red, '記録なしが青になりました');
   });
@@ -2061,8 +1993,19 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     });
     await ready();
     pick('sokuseki');
-    const late = all('.zone-tasks .row.late').map(row => row.dataset.task);
-    assert(same(late, ['kijun', 'seiso']), '7日こえと記録なしの行だけに赤の印が付いていません');
+    const { session, render } = page.uribaMock;
+    const old = session.coll.view()['z:sokuseki'];
+    try {
+      const t = Object.fromEntries(Object.keys(Uriba.tasks).filter(id => id !== 'seiso')
+        .map(id => [id, { d:id === 'kijun' ? '2026-11-30' : date, by:A }]));
+      session.coll.setRecs({ 'z:sokuseki':JSON.stringify({ t }) });
+      render();
+      const late = all('.zone-tasks .row.late').map(row => row.dataset.task);
+      assert(same(late, ['kijun', 'seiso']), '前の週と記録なしの行だけに赤の印が付いていません');
+    } finally {
+      session.coll.setRecs({ 'z:sokuseki':old });
+      await settle(page.uribaMock.store);
+    }
   });
   await test('比較用：古い記録での上書きは試験3で落ちる', async () => {
     const mem = await pair();
@@ -2317,10 +2260,18 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       assert(doc().querySelectorAll('.zone.late').length === 37 &&
         !doc().querySelector('#actor').value &&
         !cloud.docs[store.id('i', 'uriba~test-b')], '前の店か名簿の内容が混ざりました');
-      embedded.src = 'uriba/index.html?embedded=1&mem=1';
-      await until(() => embedded.contentWindow.uribaMock?.mapView().ready);
-      assert(doc().querySelectorAll('.zone.late').length < 37 && doc().querySelector('#actor').options.length === 5,
-        'mem=1 が親の保存先を使いました');
+      const parentWrites = cloud.writes;
+      embedded.src = 'uriba/index.html?embedded=1&mem=1&today=' + date;
+      await until(() => embedded.contentWindow.uribaMock?.mapView().ready && doc().querySelector('#actor').options.length === 5);
+      const local = embedded.contentWindow.uribaMock;
+      assert(local.store !== store && local.session.get('z:sokuseki').t.price?.d &&
+        local.session.get('z:sokuseki').t.price.d < date, 'mem=1 が親の記録を読みました');
+      selectActor(doc(), A);
+      doc().querySelector('.zone[data-key=sokuseki]').dispatchEvent(new embedded.contentWindow.Event('click'));
+      doc().querySelector('.zone-tasks [data-task=price] button').click();
+      await settle(local.store);
+      assert(saved(local, 'z:sokuseki').t.price.d === date && cloud.writes === parentWrites,
+        'mem=1 の押下が親の保存先に届きました');
     } finally {
       store.be.setOnline(true);
       firstReceive();
@@ -2609,11 +2560,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       assert(!mock.session.selected && !q('.settings-fields'), '棚を選ばずに設定が変えられます');
       pick('sokuseki');
       const assignee = all('.settings-fields select')[1];
-      const panel = q('.panel');
-      assert(mock.session.selected === 'sokuseki' && assignee?.getClientRects().length &&
-        assignee.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom &&
-        frame.contentDocument.documentElement.scrollHeight === page.innerHeight,
-        '棚の担当が見えないか、右の欄以外に送りがあります');
+      assert(mock.session.selected === 'sokuseki' && assignee?.getBoundingClientRect().height >= 44 &&
+        !q('.settings-fields input') &&
+        !/auto|scroll/.test(page.getComputedStyle(q('.panel')).overflowY),
+        '棚の担当か画面全体の送りが違います');
       const target = () => q('.settings-fields select');
       target().value = 'false';
       target().dispatchEvent(new page.Event('change', { bubbles: true }));
@@ -2626,25 +2576,15 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       const nextAssignee = assigneeNow.value === A ? B : A;
       assigneeNow.value = nextAssignee;
       assigneeNow.dispatchEvent(new page.Event('change', { bubbles: true }));
-      const days = q('.settings-fields input');
-      const nextDays = Number(days.value) + 1;
-      days.value = nextDays;
-      days.dispatchEvent(new page.Event('change', { bubbles: true }));
       await settle(mock.store);
-      assert(record(mock, 'c:conf').shelves.sokuseki.owner === nextAssignee &&
-        record(mock, 'c:conf').shelves.sokuseki.days[Object.keys(Uriba.tasks)[0]] === nextDays,
-        '棚ごとの変更を保存できませんでした');
-      const draft = q('.settings-fields input');
+      assert(record(mock, 'c:conf').shelves.sokuseki.owner === nextAssignee,
+        '棚の担当を保存できませんでした');
+      const draft = all('.settings-fields select')[1];
       draft.focus();
-      draft.value = '61';
+      draft.value = nextAssignee === A ? B : A;
+      const draftValue = draft.value;
       const peer = new V2.Store({ backend: mock.cloud.device(), space: 'URIBA', device: 'settings-peer',
         kv: new V2.MemKV(), snapshot: false });
-      const access = Uriba.settingsAccess(async () => true);
-      await access.unlock('test-only');
-      const remote = Uriba.session(await peer.open('uriba', 'uriba'), date, undefined, { access });
-      remote.changeSetting('days', 'sokuseki', 12, [], 'kepin');
-      await settle(peer);
-      await until(() => mock.session.conf().shelf('sokuseki').days.kepin === 12);
       const ws = await peer.open(mock.wsName, 'ws');
       const map = JSON.parse(JSON.stringify(Uriba.initialMap('大町')));
       map.cells.find(cell => cell.id === 'sokuseki').x += 10;
@@ -2652,18 +2592,18 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         ws.setRecs({ 's:amMap': JSON.stringify(map) }, { now: true });
         await settle(peer);
         await until(() => mock.mapView().ready && same(mock.mapView().map, map));
-        assert(q('.settings-fields input') === draft && draft.value === '61' &&
+        assert(all('.settings-fields select')[1] === draft && draft.value === draftValue &&
           mock.session.selected === 'sokuseki', 'WS の受信で入力中の値か選択が失われました');
       } finally {
         ws.setRecs({ 's:amMap': null }, { now: true });
         await settle(peer);
         await until(() => mock.mapView().ready && !same(mock.mapView().map, map));
       }
-      assert(q('.settings-fields input') === draft && draft.value === '61' &&
+      assert(all('.settings-fields select')[1] === draft && draft.value === draftValue &&
         frame.contentDocument.activeElement === draft, '別の端末の保存で打ちかけの欄が変わりました');
       draft.dispatchEvent(new page.Event('change', { bubbles: true }));
-      assert(Number(draft.value) === nextDays && q('#notice').textContent.includes('1〜60') &&
-        !mock.session.coll.pending(), '範囲外の日数が元に戻りません');
+      await settle(mock.store);
+      assert(record(mock, 'c:conf').shelves.sokuseki.owner === draftValue, '選び直した担当が保存されません');
       draft.blur();
       clock += 9 * 60000;
       q('#settings').click();
@@ -3172,6 +3112,65 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         '設定は週にかかわらず同じです');
     });
   });
+
+  for (const [width, height] of [[1180,820], [820,1180], [390,844]]) {
+    await test('品揃えの丸と区画名が重ならない ' + width + '×' + height, () =>
+      withShelfLayout(width, height, async (doc, win) => {
+        const find = selector => doc.querySelector(selector);
+        const all = selector => [...doc.querySelectorAll(selector)];
+        const pickShelf = key => {
+          const picker = find('#zone-picker');
+          picker.value = key;
+          picker.dispatchEvent(new win.Event('change'));
+        };
+        const name = '試験用カップ麺ABC 試験用かけうどん';
+        for (const next of [false, true]) {
+          const shelf = win.Tana.open(win.uribaMock.store, 'sample', 'sokuseki', { next });
+          await shelf.read();
+          assert(await shelf.change('add', 0, name) === true, '試験商品を保存できません');
+          if (!next) for (let i = 0; i < 12; i++) {
+            assert(await shelf.change('add', 0, '試験商品' + i) === true, '試験商品を保存できません');
+          }
+        }
+        find('#assortment').click();
+        pickShelf('');
+        await doc.fonts.ready;
+        const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        for (const week of [0, 1]) {
+          find('#weeks [data-week="' + week + '"]').click();
+          await until(() => all('.tana-badges circle[r]').length === all('.zone').length);
+          const labels = all('.map-label,.map-callout').map(label => label.getBoundingClientRect());
+          const circles = all('.tana-badges circle');
+          assert(labels.length >= 37 && circles.length === 37, '区画名か丸が足りません');
+          const collision = circles.find(circle => labels.some(label => overlaps(circle.getBoundingClientRect(), label)));
+          assert(!collision, '丸が区画名の字の箱に重なります ' + collision?.parentElement.dataset.key);
+          pickShelf('sokuseki');
+          await until(() => find('.tana-box'));
+          if (width <= 820) {
+            const back = find('#shelf-map-return');
+            const panel = find('#tana-panel').getBoundingClientRect();
+            assert(find('main > .map').getClientRects().length === 0 && back.getBoundingClientRect().height >= 44 &&
+              panel.width >= doc.documentElement.clientWidth - 45, '地図が残るか、棚の幅か戻るボタンが小さすぎます');
+            const product = all('.tana-box').find(box => box.firstChild.textContent === name);
+            assert(product, '試験商品が棚にありません');
+            const chars = new Map();
+            const range = doc.createRange();
+            for (let i = 0; i < name.length; i++) {
+              range.setStart(product.firstChild, i);
+              range.setEnd(product.firstChild, i + 1);
+              const top = range.getBoundingClientRect().top;
+              chars.set(top, (chars.get(top) || '') + name[i]);
+            }
+            const lines = [...chars.values()];
+            assert(lines.slice(0, -1).every(line => line.trim().length >= 3) &&
+              lines.some(line => line.includes('ABC')), '商品名が1〜2字か英字の途中で折れます');
+            back.click();
+            assert(find('main > .map').getClientRects().length && find('#tana-panel').hidden,
+              '地図へ戻れません');
+          } else pickShelf('');
+        }
+      }));
+  }
 
   await test('売場管理は同じ場所の部品だけを読みこむ', async () => {
     await noticePage(async (w, find) => {

@@ -5,8 +5,8 @@
   const available = (enabled, name) => Uriba.tabAvailable(enabled, name);
   const canLift = (editing, elapsed, dx, dy) => editing && elapsed >= 500 && Math.hypot(dx, dy) >= 8;
 
-  function layout(count, width) {
-    const capacity = Math.max(1, Math.min(13, Math.floor(width / 48)));
+  function layout(count, width, minCellWidth = 48) {
+    const capacity = Math.max(1, Math.min(13, Math.floor(width / minCellWidth)));
     const lines = Math.max(1, Math.ceil(count / capacity));
     const columns = Math.max(1, Math.ceil(count / lines));
     return { lines, columns, width: Math.min(width / columns, width * 3 / 8) };
@@ -95,6 +95,8 @@
   }
 
   const tooLarge = 'この棚は大きすぎて保存できません。外した商品を減らしてください';
+  const maxDocumentBytes = 900000;
+  const documentBytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
   const empty = () => ({ rows: [[]], removed: [] });
   const copy = value => JSON.parse(JSON.stringify(value));
 
@@ -180,8 +182,18 @@
             if (kept.length) writes[history] = { versions: kept };
             if (promoted) writes[nextId] = { ...docs[nextId], rev: rev(docs[nextId]) + 1, used: true };
           }
-          if (Object.values(writes).some(value => new TextEncoder().encode(JSON.stringify(value)).length > 900000)) {
-            return { tooLarge: true };
+          for (const key of [id, nextId]) {
+            const value = writes[key];
+            if (!value || documentBytes(value) <= maxDocumentBytes ||
+                (key !== target && value.d === docs[key]?.d)) continue;
+            if (!docs[key] || documentBytes(value) >= documentBytes(docs[key])) return { tooLarge: true };
+          }
+          for (const key of [backupId, nextBackupId]) {
+            const history = writes[key];
+            if (!history) continue;
+            while (history.versions.length > 5 && documentBytes(history) > maxDocumentBytes) {
+              history.versions.pop();
+            }
           }
           return { writes, versions: kept, date };
         });
