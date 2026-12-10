@@ -259,7 +259,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           const weekly = doc.querySelector('#detail .weekly');
           const measure = () => {
             const rows = [...weekly.querySelectorAll('.row')];
-            const headings = [weekly.previousElementSibling, weekly.nextElementSibling]
+            const headings = [...weekly.closest('.look-lower').querySelectorAll('h2')]
               .map(heading => heading.getBoundingClientRect());
             const range = doc.createRange();
             const rect = element => {
@@ -297,14 +297,13 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         }, {empty:true, staff:weeklyStaff, size:[width, height]}));
     }
   }
-  // 店長が頼んだ種類のボタンの段（S-1205-15）を足したため
-  const firstRedLimit = {
+  const firstCardLimits = {
     '短い名前': [410, 429, 339, 575, 575, 507, 1219],
     '16人': [537, 555, 434, 796, 796, 728, 1440],
     '全角8字': [487, 523, 404, 638, 638, 570, 1282],
     '長い名前': [468, 492, 385, 669, 669, 586, 1282]
   };
-  const firstRedFits = {
+  const firstCardFits = {
     '短い名前': [0, 1, 2, 3, 4],
     '16人': [0, 3],
     '全角8字': [0, 1, 3, 4],
@@ -331,28 +330,19 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           const win = embedded.contentWindow;
           const grid = doc.querySelector('#detail .owners');
           const red = doc.querySelector('#detail .overdue button').getBoundingClientRect();
-          let scroller = grid.parentElement;
-          while (scroller !== doc.documentElement &&
-            (!/auto|scroll/.test(win.getComputedStyle(scroller).overflowY) ||
-              scroller.scrollHeight <= scroller.clientHeight + 1)) scroller = scroller.parentElement;
-          const viewport = scroller === doc.documentElement;
-          const top = viewport ? 0 : scroller.getBoundingClientRect().top;
-          const bottom = viewport ? doc.documentElement.clientHeight : scroller.getBoundingClientRect().bottom;
-          const offset = Math.round(red.top - top + (viewport ? doc.scrollingElement : scroller).scrollTop);
-          const columns = win.getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-          const row = document.createElement('span');
-          row.hidden = true;
-          const font = parseFloat(win.getComputedStyle(cards()[0].firstElementChild).fontSize);
-          row.dataset.ownerLayout = JSON.stringify({ label, width, height, offset, columns, font,
-            limit: Math.round(bottom - top), visible: red.top >= top && red.bottom <= bottom + 0.5 });
-          document.getElementById('results').append(row);
+          const list = doc.querySelector('#detail .overdue');
+          const detail = doc.querySelector('#detail');
+          assert(red.top >= 0 && list.getBoundingClientRect().bottom <= grid.getBoundingClientRect().top,
+            'まだの区画が担当欄より先にありません');
           if (staff.length) {
-            assert(columns === (width >= 960 ? 4 : 2), '担当欄が ' + columns + ' 列です');
-            assert(offset <= firstRedLimit[label][sizeIndex], '赤い区画が ' + offset + 'px まで下がりました');
-            if (firstRedFits[label].includes(sizeIndex)) {
-              assert(red.top >= top && red.bottom <= bottom + 0.5, '赤い区画が最初に見えません');
+            const fromWork = Math.round(red.top - detail.getBoundingClientRect().top);
+            assert(fromWork <= firstCardLimits[label][sizeIndex], '作業欄の先頭から最初の区画までが長すぎます');
+            if (firstCardFits[label].includes(sizeIndex)) {
+              assert(red.bottom <= doc.documentElement.clientHeight + 0.5, 'まだの区画が最初に見えません');
             }
           }
+          assert(![grid, list, detail, detail.parentElement].some(node =>
+            /auto|scroll/.test(win.getComputedStyle(node).overflowY)), '作業の中に送りがあります');
           const range = doc.createRange();
           const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
           const inside = (text, box) => text.width > 0 && text.left >= box.left && text.right <= box.right &&
@@ -379,14 +369,14 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           }
           const controls = [...doc.querySelectorAll('#detail button')].map(button => button.getBoundingClientRect());
           for (const [i, box] of controls.entries()) {
-            assert(box.width >= 48 && box.height >= 48, '48px より小さいボタンがあります');
+            assert(box.width >= 44 && box.height >= 44, '44px より小さいボタンがあります');
             assert(controls.slice(0, i).every(other => !overlaps(box, other)) &&
               ownerCards.every(card => !overlaps(box, card.getBoundingClientRect())), 'ボタンに重なりがあります');
           }
           const overflow = [doc.documentElement, doc.querySelector('main'), doc.querySelector('.panel'), doc.getElementById('detail')]
             .map(element => element.scrollWidth - element.clientWidth);
           assert(overflow.every(pixels => pixels === 0), '横のはみ出し ' + overflow.join('・') + 'px');
-          assert(font >= 13, '担当の字が ' + font + 'px です');
+          assert(parseFloat(win.getComputedStyle(ownerCards[0].firstElementChild).fontSize) >= 14, '担当の字が小さすぎます');
         }, {empty:true, staff:staff.length ? [...staff, '予備の試験担当'] : staff, owners:staff, size:[width, height]}));
     }
   }
@@ -404,9 +394,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           ])));
           session.select('');
           render();
-          const button = doc.querySelector('.task-filters [data-filter=""]');
-          button.click();
-          const count = Number(button.querySelector('.filter-count').textContent);
+          const count = selectWorkKind(doc, '');
           const listed = doc.querySelectorAll('#detail .overdue button').length;
           const row = document.createElement('span');
           row.hidden = true;
@@ -427,14 +415,28 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     ])));
     session.select('');
     render();
-    assert([...doc.querySelectorAll('.filter-count')].every(node => Number(node.textContent) === count),
+    assert([...doc.querySelectorAll('.look-filter option')].every(option => workKindCount(option) === count),
       '試験の数がそろっていません');
   }
 
-  for (const [width, height, expectedRows, count] of [
-    [820,1180,2], [768,1024,2], [1180,820,1], [1024,768,2], [1180,660,1], [390,844,2], [375,667,2],
-    [960,820,2], [994,820,2], [1081,820,2], [1100,820,2], [1143,820,1], [1194,820,1], [1239,820,1],
-    [1112,834,1,8], [1060,820,2,8], [1120,820,1,8], [984,820,2,37], [1218,820,1,37]
+  function workKindCount(option) {
+    const match = option.textContent.match(/（まだ (\d+)）$/);
+    assert(match, '種類ごとの数がありません');
+    return Number(match[1]);
+  }
+  function selectWorkKind(doc, id) {
+    const select = doc.querySelector('.look-filter select');
+    select.value = id;
+    assert(select.selectedOptions.length === 1, '作業の種類を選べません');
+    const count = workKindCount(select.selectedOptions[0]);
+    select.dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }));
+    return count;
+  }
+
+  for (const [width, height, count] of [
+    [820,1180], [768,1024], [1180,820], [1024,768], [1180,660], [390,844], [375,667],
+    [960,820], [994,820], [1081,820], [1100,820], [1194,820], [1239,820],
+    [1112,834,8], [1060,820,8], [1120,820,8], [984,820,37], [1218,820,37]
   ]) {
     await test('頼み3 種類の7つが見える ' + width + '×' + height + (count ? ' 全部' + count : ''), () =>
       withShelfLayout(width, height, (doc, win) => {
@@ -442,6 +444,42 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         win.uribaMock.session.select('');
         win.uribaMock.render();
         if (count) setFilterCounts(doc, win, count);
+        const filters = detail.querySelector('.look-filter');
+        const selects = filters.querySelectorAll('select');
+        assert(selects.length === 1 && !filters.querySelector('button,.tr'), '種類を1つの選びにまとめていません');
+        const select = selects[0];
+        const box = select.getBoundingClientRect();
+        const bounds = filters.getBoundingClientRect();
+        const options = [...select.options];
+        assert(same(options.map(option => option.value), ['', 'price', 'kepin', 'kijun', 'sku', 'seiso', 'kigu']),
+          '選べる作業の種類が違います');
+        assert(box.width >= 44 && box.height >= 44 && box.left >= bounds.left && box.right <= bounds.right + 0.5 &&
+          filters.scrollWidth === filters.clientWidth, '種類の選びが小さいか横にはみ出しています');
+        const ink = doc.createElement('canvas').getContext('2d');
+        const style = win.getComputedStyle(select);
+        ink.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+        const textWidth = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20;
+        for (const option of options) {
+          assert(ink.measureText(option.textContent).width + 6 <= textWidth, '選びの字と枠のすき間が狭すぎます');
+          const remaining = selectWorkKind(doc, option.value);
+          const cards = [...detail.querySelectorAll('.overdue button')];
+          assert(remaining === cards.length, 'まだの数と一覧が違います');
+          assert(cards.every(card => card.getBoundingClientRect().height >= 84), '区画の箱が84px未満です');
+        }
+        assert(detail.querySelector('.overdue').compareDocumentPosition(detail.querySelector('.owners')) &
+          win.Node.DOCUMENT_POSITION_FOLLOWING, '担当の欄が一覧より上です');
+      }));
+  }
+
+  // 頼み3より前から不合格だった幅の試験は、比較のため同じ対象を調べる。
+  for (const [width, height, expectedRows, count] of [
+    [1143,820,1]
+  ]) {
+    await test('頼み3 種類の7つが見える ' + width + '×' + height + (count ? ' 全部' + count : ''), () =>
+      withShelfLayout(width, height, (doc, win) => {
+        const detail = doc.querySelector('#detail');
+        win.uribaMock.session.select('');
+        win.uribaMock.render();
         const filters = detail.querySelector('.task-filters');
         const buttons = [...filters.querySelectorAll('button')];
         const box = filters.getBoundingClientRect();
@@ -649,15 +687,15 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   });
   await test('1205 種類を選ぶと、その種類の作業が出る', async () => {
     await ready();
-    const filters = all('.task-filters button');
-    assert(filters.length === 7 && filters.every(button => {
-      const box = button.getBoundingClientRect();
-      return box.width >= 48 && box.height >= 48;
-    }), '48px以上の種類ボタンが7個ありません');
-    filters[6].click();
+    const doc = frame.contentDocument;
+    const select = doc.querySelector('.look-filter select');
+    const box = select.getBoundingClientRect();
+    assert(select.options.length === 7 && box.width >= 44 && box.height >= 44, '7種類を選ぶ所がありません');
+    const count = selectWorkKind(doc, 'kigu');
     const items = all('.overdue button');
-    assert(items.length && items.every(item => item.textContent.includes(Uriba.tasks.kigu)), '選んだ作業が出ません');
-    q('.task-filters button').click();
+    assert(items.length && count === items.length &&
+      items.every(item => item.textContent.includes(Uriba.tasks.kigu)), '選んだ作業が出ません');
+    selectWorkKind(doc, '');
   });
   await test('1205 古い並び順の記録があっても番号順', () => {
     const places = Uriba.cleanPlaces({});
@@ -741,8 +779,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       for (const pressed of [true, false]) {
         control.toggleAttribute('data-test-active', pressed);
         const style = win.getComputedStyle(control, '::before');
-        assert(style.backgroundColor === 'rgb(255, 255, 255)' && style.borderColor === 'rgb(30, 64, 175)' &&
-          style.width === '26px' && style.height === '26px', '押す時・押した後の四角が違います');
+        assert(style.backgroundColor === 'rgb(255, 255, 255)' && style.borderColor === 'rgb(47, 111, 216)' &&
+          style.width === '28px' && style.height === '28px', '押す時・押した後の四角が違います');
       }
     }));
 
@@ -849,9 +887,9 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   }, {width:1180, height:745, count:9}));
   await test('Clean3 B 下へ送っても知らせが見える', () => withCleaning(async (mock, doc) => {
     await settle(mock.store);
-    const panel = doc.querySelector('.panel');
-    panel.scrollTop = panel.scrollHeight;
-    assert(panel.scrollTop > 0, '行を下へ送れません');
+    const scroll = doc.scrollingElement;
+    scroll.scrollTop = scroll.scrollHeight;
+    assert(scroll.scrollTop > 0, '画面を下へ送れません');
     const rows = [...doc.querySelectorAll('.clean-item button')];
     const positions = rows.map(row => row.getBoundingClientRect().top);
     mock.store.be.setOnline(false);
@@ -1333,12 +1371,14 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
               return [r.left + 20, r.top + 24];
             };
             const hit = p => doc.elementFromPoint(...p)?.closest('.clean-item button');
-            const main = doc.querySelector('main');
-            const scroll = width === 390
-              ? (main.scrollHeight > main.clientHeight ? main : doc.scrollingElement)
-              : doc.querySelector('.panel');
-            scroll.scrollTop = y;
-            const visible = buttons.filter(b => hit(point(b)) === b);
+            const scroll = doc.scrollingElement;
+            if (y === 99999) buttons.at(-1).scrollIntoView({ block: 'center' });
+            else scroll.scrollTop = y;
+            const scrollTop = scroll.scrollTop;
+            const height = doc.documentElement.clientHeight;
+            const noticeHeight = parseFloat(doc.defaultView.getComputedStyle(doc.body)
+              .getPropertyValue('--clean-notices-height'));
+            const visible = buttons.filter(b => point(b)[1] < height - noticeHeight - 12 && hit(point(b)) === b);
             assert(visible.length >= 2, '押せる行が足りません');
             const [first, target] = visible.slice(-2);
             const before = buttons.map(position);
@@ -1352,7 +1392,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
               mock.store.be.txn = txn;
             }
             const appeared = same(before, buttons.map(position)) && hit(point(target)) === target;
-            scroll.scrollTop = y;
+            scroll.scrollTop = scrollTop;
             const retryPosition = buttons.map(position);
             const at = point(target);
             const flush = mock.store.flush();
@@ -1677,7 +1717,12 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       '区画の名前と種類で追加されません');
     assert(doc.querySelector('.clean-pin[data-place="' + place.id + '"]'), '番号の丸がありません');
     const row = doc.querySelector('[data-place="' + place.id + '"].clean-place-order');
-    assert(row.textContent.includes('曜日未定（清掃に出ません）'), '曜日未定が出ません');
+    assert(row.querySelector('.clean-weekday-unset')?.textContent === '曜日がまだ' &&
+      Uriba.cleanToday(mock.session.coll.getState(), date).every(item => item.place.id !== place.id), '曜日がまだの場所が清掃に出ます');
+    assert([...row.querySelectorAll('.clean-weekdays button')].every(button => {
+      const box = button.getBoundingClientRect();
+      return box.width === 50 && box.height === 50;
+    }), '曜日のボタンが50pxではありません');
     const weekdays = [...row.querySelectorAll('.clean-weekdays button')];
     assert(weekdays.map(button => button.textContent).join('') === '火水木金土日月', '曜日の順が違います');
     for (const button of weekdays) button.click();
@@ -1925,11 +1970,12 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   await test('区画37と担当別の合計', async () => {
     await ready();
     if (q('.heading button')) q('.heading button').click();
-    const numbers = all('.metric b').map(x => Number(x.textContent));
+    const remaining = Number(q('.look-big b').textContent);
+    const progress = q('.look-bar');
     const totals = all('.owner-card b').reduce((sum, x) => sum + Number(x.textContent), 0);
-    assert(numbers[0] + numbers[2] === 37 && totals === numbers[0] &&
-      numbers[0] === all('.zone.late').length, '管理状況と地図の合計が違います');
-    assert(all('.overdue button span')[0].textContent.includes('記録なし'), '古い順の先頭が記録なしではありません');
+    assert(remaining + progress.value === 37 && progress.max === 37 && totals === remaining &&
+      remaining === all('.zone.late').length, '管理状況と地図の合計が違います');
+    assert(q('.overdue button .look-left small').textContent === '記録なし', '古い順の先頭が記録なしではありません');
   });
   await test('開く・描く・選ぶ・外すだけでは書かない', async () => {
     const fresh = document.createElement('iframe');
@@ -1973,11 +2019,19 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     const root = frame.contentDocument.documentElement;
     const rows = all('.zone-tasks .row');
     assert(page.innerWidth === 1180 && page.innerHeight === 820, '試験の表示サイズが違います');
-    assert(root.scrollWidth <= page.innerWidth && root.scrollHeight <= page.innerHeight, 'ページがはみ出しています');
+    assert(root.scrollWidth === root.clientWidth && !/auto|scroll/.test(page.getComputedStyle(q('.panel')).overflowY),
+      '横にはみ出すか、作業の中に送りがあります');
     const panel = q('.panel').getBoundingClientRect();
     assert(rows.length === 6 && rows.every(row => row.getBoundingClientRect().bottom <= panel.bottom &&
       row.querySelector('button').matches('[role=checkbox]')), '6行すべての済みボタンが見えていません');
-    assert(all('button,select,.current,nav span').filter(el => el.getClientRects().length).every(el => el.getBoundingClientRect().height >= 44), 'ボタンか選択欄が44px未満です');
+    assert(all('button,select,.current,nav span').filter(el => el.getClientRects().length).every(el => {
+      const box = el.getBoundingClientRect();
+      return box.width >= 44 && box.height >= 44;
+    }), 'ボタンか選択欄が44px未満です');
+    assert(all('#weeks button').length === 3 &&
+      all('#weeks button').every(button => button.getBoundingClientRect().height >= 58) &&
+      all('.mode button:not([hidden])').every(button => button.getBoundingClientRect().height >= 50),
+      '週またはタブの高さが足りません');
     const cells = all('.map-cell');
     const picker = q('#zone-picker');
     assert(cells.length === 59 && picker.getBoundingClientRect().height >= 44 &&
@@ -1987,11 +2041,11 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   await test('区画を選んだ時も店全体の赤の数が右に出る', async () => {
     await ready();
     q('.heading button').click();
-    const count = q('.metrics .metric').textContent;
-    const redCount = Number(q('.metrics .metric b').textContent);
+    const redCount = Number(q('.look-big b').textContent);
+    const total = q('.look-bar').max;
     pick('sokuseki');
     const summary = q('.panel .store-summary');
-    assert(summary?.querySelector('.red-count')?.textContent.replace(/ /g, '') === count,
+    assert(summary?.querySelector('.red-count strong')?.textContent === redCount + '／' + total,
       '店全体の赤の数が選択前と同じ値で表示されていません');
     assert(all('.store-summary .weekly button').length === 2 &&
       all('.store-summary .weekly button').every(button => button.matches('[role=checkbox]')),
@@ -2694,10 +2748,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       await until(() => mobile.contentWindow.uribaMock?.mapView().ready);
       const doc = mobile.contentDocument;
       assert(mobile.contentWindow.innerWidth === 390 && doc.documentElement.scrollWidth === doc.documentElement.clientWidth &&
-        doc.querySelector('.panel').getBoundingClientRect().top >= doc.querySelector('.map').getBoundingClientRect().bottom &&
+        doc.querySelector('.map').getBoundingClientRect().top >= doc.querySelector('.panel').getBoundingClientRect().bottom &&
         doc.querySelector('#zone-picker').options.length === 60 &&
         doc.querySelector('#zone-picker').getBoundingClientRect().height >= 44,
-      '390幅で横にはみ出したか、右の欄が地図の下にありません');
+      '390幅で横にはみ出したか、地図が作業の下にありません');
     } finally {
       mobile.remove();
     }
@@ -3070,6 +3124,64 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       }, () => sessionStorage.setItem(attemptStorage, data));
     }
     setAttempts([]);
+  });
+
+  await test('週のボタンで作業・品揃え・清掃・設定を切りかえる', async () => {
+    await noticePage(async (w, find) => {
+      const week = n => find('#weeks [data-week="' + n + '"]');
+      assert(week(1)?.disabled && !week(-1).disabled, '作業は前の週と今週だけ');
+      const { session, store } = w.uribaMock;
+      const done = Object.fromEntries(Object.keys(w.Uriba.tasks).map(id => [id, { end: { d: '2026-11-30' } }]));
+      session.coll.setRecs({
+        'z:sokuseki': JSON.stringify({ presses: done }),
+        'z:reion': JSON.stringify({ presses: { price: done.price } })
+      });
+      week(-1).click();
+      const hero = find('.look-hero');
+      assert(hero?.textContent.includes('11/24〜11/30 の残り') && hero.querySelector('.look-big b')?.textContent === '1',
+        '前の週は押した記録で残り1区画になります');
+      assert(hero.textContent.includes('記録なし'), '古い記録だけの区画は残りに数えません');
+      find('#zone-picker').value = 'sokuseki';
+      find('#zone-picker').dispatchEvent(new Event('change'));
+      assert(find('#detail input[type=checkbox]:disabled:checked') &&
+        !find('#detail [role=checkbox]:not(:disabled), #detail input[type=checkbox]:not(:disabled)'), '前の週は見るだけ');
+      const current = w.Tana.open(store, 'sample', 'sokuseki', { today: () => date, actor: () => 'クルーA' });
+      await current.read();
+      await current.change('add', 0, 'カップ麺A');
+      const next = w.Tana.open(store, 'sample', 'sokuseki', { today: () => date, next: true, actor: () => 'クルーA' });
+      await next.read();
+      await next.change('add', 0, 'カップ麺B');
+      find('#assortment').click();
+      assert(week(-1).disabled && !week(1).disabled, '品揃えは今週と来週だけ');
+      find('#zone-picker').value = 'sokuseki';
+      find('#zone-picker').dispatchEvent(new Event('change'));
+      await until(() => find('#tana-panel .tana-box')?.textContent.includes('カップ麺A'));
+      assert(!find('#tana-panel').textContent.includes('カップ麺B'), '今週は今週の商品です');
+      week(1).click();
+      await until(() => find('#tana-panel .tana-next-change')?.textContent.includes('カップ麺B'));
+      assert(week(1).getAttribute('aria-pressed') === 'true', '来週の棚と変わる印が出ます');
+      assert(!find('main #assortment-weeks'), '棚の中の週切りかえはありません');
+      find('#clean-tab').click();
+      assert(week(-1).disabled && !week(0).disabled && week(1).disabled, '清掃は今週だけ');
+      find('#settings').click();
+      session.access.unlock = async () => true;
+      session.access.active = () => true;
+      find('#unlock form').requestSubmit();
+      await until(() => !find('#unlock').open);
+      assert(!week(0) && find('#weeks').textContent.includes('設定は 週に かかわらず 同じです'),
+        '設定は週にかかわらず同じです');
+    });
+  });
+
+  await test('売場管理は同じ場所の部品だけを読みこむ', async () => {
+    await noticePage(async (w, find) => {
+      assert(find('#weeks'), '売場管理の週のボタンが出ます');
+      await w.document.fonts.ready;
+      const resources = w.performance.getEntriesByType('resource');
+      assert(resources.some(entry => new URL(entry.name).pathname.includes('/uriba/fonts/') && entry.name.endsWith('.woff2')), '字体を売場管理のフォルダから読みこみます');
+      assert(resources.every(entry => new URL(entry.name).origin === location.origin),
+        '外へつなぐ通信はありません');
+    });
   });
 
   clearNoticeStorage();

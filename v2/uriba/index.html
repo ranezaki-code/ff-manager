@@ -373,10 +373,7 @@ button.tana-box{touch-action:none;user-select:none;-webkit-user-select:none;-web
 .mode button,.mode button.current{border-radius:0}
 .mode button:first-child,.mode button.current:first-child{border-radius:7px 0 0 7px}
 .mode button:last-child,.mode button.current:last-child{border-radius:0 7px 7px 0}
-#assortment-weeks{grid-column:1 / -1;align-items:center;flex-wrap:wrap;gap:6px}
-#assortment-weeks:not([hidden]){display:flex}
-#assortment-weeks button,#tana-actor button,.assortment #tana-panel button,.assortment .mode button{min-height:44px}
-#assortment-weeks .current{background:#104f87;color:white}
+#tana-actor button,.assortment #tana-panel button,.assortment .mode button{min-height:44px}
 #tana-actor-list{display:flex;flex-wrap:wrap;gap:8px}
 #tana-actor{max-width:min(92vw,420px)}
 #tana-actor h2{margin:0 0 12px;font-size:18px}
@@ -564,19 +561,287 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   .clean-settings .clean-place-list{max-height:192px;overflow:auto}
   .clean-settings form{scroll-margin-top:8px}}
 </style>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style id="look">
+:root{--bg:#f6f1e7;--panel:#fffdf8;--panel2:#f1eadc;--line:#e2d8c6;--ink:#2b2621;--ink2:#6d645a;--ink3:#9b9184;
+  --nb:#2f6fd8;--nb-soft:#e3ecfb;--ren:#d9402b;--ren-soft:#fde4df;--run:#1f9d55;--run-soft:#dcf3e5;
+  --blue:#2f6fd8;--red:#d9402b;--pale:#f1eadc;--shadow:0 1px 2px rgba(60,40,20,.08),0 4px 14px rgba(60,40,20,.06);
+  font-family:'Zen Maru Gothic',system-ui,'Yu Gothic UI',sans-serif;color:var(--ink);background:var(--bg)}
+html body,html body:is(.cleaning,.shelf-work,.cleaning-settings){display:block!important;height:auto!important;min-height:100dvh;overflow:visible!important;
+  margin:0;background:var(--bg);font-size:18px;font-weight:500;line-height:1.45;color:var(--ink)}
+button,select,input{font-family:inherit;font-weight:700;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:14px;min-height:44px}
+button:hover,select:hover{background:var(--panel2)}
+button:disabled,select:disabled{background:var(--panel);color:var(--ink3);border-color:var(--line);opacity:.45}
+h1{font-size:24px;color:var(--nb);line-height:1.35}
+h2{font-size:20px;color:var(--ink);margin:0}
+.work-overview .tr,.work-overview button[data-tr]::after{display:none!important}
+
+header > nav{display:none}
+/* 上：週のボタン → タブ。押す人は右上に小さく */
+header{display:flex!important;flex-direction:column;align-items:stretch!important;gap:12px!important;padding:14px 20px 0!important;background:var(--bg)!important;border:0!important}
+.look-top{display:flex;align-items:center;gap:12px}
+.weeks{display:flex;gap:8px;min-width:0}
+.wk{display:grid;justify-items:center;align-content:center;gap:0;min-height:58px;min-width:132px;padding:4px 16px;border-radius:14px;color:var(--ink2)}
+.wk small{display:flex;align-items:center;gap:6px;font-size:14px;line-height:1.2}
+.wk b{font-size:19px;line-height:1.25;font-variant-numeric:tabular-nums}
+.wk.on{background:var(--nb)!important;border-color:var(--nb);color:#fff}
+.wk .td{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--run)}
+.wk.on .td{box-shadow:0 0 0 2px #fff}
+.weeks-none{min-height:58px;display:flex;align-items:center;margin:0;color:var(--ink3);font-size:16px}
+.who-pill{margin-left:auto;display:flex;align-items:center;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:0 4px 0 14px;white-space:nowrap}
+.who-pill .actor{font-size:15px;font-weight:700;color:var(--ink2);padding:0}
+#actor{border:0;background:none;min-height:44px;font-size:16px;max-width:180px;padding:0 6px}
+.tools{display:flex!important;align-items:flex-end;gap:8px!important;border-bottom:2px solid var(--line)}
+.mode{display:flex;gap:6px!important}
+.mode button,.mode .current{min-height:50px;padding:8px 24px 10px!important;margin:0 0 -2px!important;border:2px solid transparent!important;border-radius:14px 14px 0 0!important;
+  background:none!important;color:var(--ink2)!important;font-size:18px}
+.mode #clean-tab{min-height:50px}
+.mode button.current{background:var(--panel)!important;color:var(--ink)!important;border-color:var(--line)!important;border-bottom-color:var(--panel)!important}
+#shelf-return,#clean-return{margin:0 0 6px auto;border-radius:999px;font-size:15px}
+
+/* 中身：画面全体で送る（小さい枠の中の送りは無し） */
+main,main:has(> #tana-panel:not([hidden])),body:is(.cleaning:not(.cleaning-settings),.shelf-work) main,.cleaning-settings main{
+  display:grid!important;grid-template-columns:minmax(0,44fr) minmax(0,56fr)!important;grid-template-rows:auto!important;
+  gap:18px!important;padding:16px 20px 48px!important;overflow:visible!important;align-items:start;min-height:0}
+.map,.panel{border-radius:22px;min-width:0}
+.map{position:sticky;top:12px;height:calc(100dvh - 24px);max-height:900px;background:var(--panel);border:2px solid var(--line)!important;box-shadow:var(--shadow);padding:12px 14px!important;margin:0}
+.map figcaption{color:var(--ink)!important;font-size:19px;padding:0!important}
+.map select{width:auto!important;min-width:0;max-width:60%;font-size:16px;border-radius:999px;padding:0 14px}
+.panel,body:is(.cleaning,.shelf-work) .panel{display:block!important;background:none;border:0!important;padding:0!important;overflow:visible!important}
+#detail,body:is(.cleaning,.shelf-work) #detail{overflow:visible!important;scrollbar-gutter:auto!important;min-height:0}
+.note{background:var(--panel);border:2px solid var(--line);border-radius:16px;font-size:16px;color:var(--ink)}
+body:is(.cleaning,.shelf-work) .note:has(#notice:empty):has(#notice-tr:empty){visibility:hidden}
+body.work-overview .note:has(#notice:empty):has(#notice-tr:empty){display:none}
+
+/* 売場図の色：済み＝うすい緑・まだ＝うすい赤・対象外＝地の色 */
+.map-cell{fill:var(--panel);stroke:#cbbfa9}
+.zone,body.shelf-work .zone:not(.late){fill:var(--run-soft)}
+.zone.late{fill:var(--ren-soft);stroke:var(--ren)}
+.legend{font-size:15px;color:var(--ink2);gap:18px}
+.swatch,body.shelf-work .swatch:not(.late):not(.off){width:16px;height:16px;border-radius:5px;background:var(--run-soft);border:1px solid #9ccfae}
+.swatch.late{background:var(--ren-soft);border-color:var(--ren)}
+.swatch.off{background:var(--panel);border-color:#cbbfa9}
+.map-hint{font-size:15px;color:var(--ink2)}
+
+/* 作業：大きい1つの数 */
+.look-hero{background:var(--panel);border:2px solid var(--line);border-radius:26px;box-shadow:var(--shadow);padding:16px 26px 18px}
+.look-hero.metrics{display:block}
+.look-hero .look-big.metric{background:none!important;border:0!important;padding:0!important}
+.look-big{display:flex;align-items:baseline;gap:10px;margin:0;flex-wrap:wrap}
+.look-hero .look-big.metric small{font-size:22px!important;font-weight:700;color:var(--ink2)}
+.look-big{line-height:1.1}
+.look-big b{font-size:72px;line-height:.95;color:var(--ren);font-variant-numeric:tabular-nums}
+.look-hero .look-big.metric b{font-size:72px!important;color:var(--ren)!important}
+.look-hero.clear .look-big.metric b{color:var(--run)!important}
+.look-big span{font-size:26px;font-weight:700;color:var(--ink2)}
+.look-bar{height:22px;margin:12px 0 8px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.look-sub{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 16px;margin:0;color:var(--ink2);font-size:16px;font-weight:700}
+body.past .look-hero{border-color:var(--nb)}
+body.past .look-sub span:last-child{color:var(--nb)}
+.look-listhead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px;margin:26px 4px 12px}
+.look-filter{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink2);font-weight:700}
+.look-filter select{border-radius:999px;font-size:16px;padding:0 14px;min-height:44px}
+.overdue{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+.overdue button{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;gap:2px 8px;min-height:84px;
+  padding:12px 16px 12px 18px!important;border:2px solid #f2c3b9;border-left:8px solid var(--ren);border-radius:18px;background:var(--panel);text-align:left;box-shadow:var(--shadow)}
+.overdue button b{font-size:20px;line-height:1.3;color:var(--ink)}
+.overdue button .look-left{grid-column:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}
+.overdue button .look-left b{font-size:16px;color:var(--ren)}
+.overdue button .look-left small{font-size:14px;color:var(--ink2);font-weight:700}
+.weekly .row>strong{font-size:18px!important}
+.map{height:max(520px,calc(100dvh - 210px))}
+.cleaning-settings main{grid-template-columns:minmax(0,38fr) minmax(0,62fr)!important}
+.cleaning-settings .clean-pin span,.cleaning-settings .clean-number{background:var(--nb)!important}
+.cleaning-settings .clean-cell[data-clean-status]{border-color:var(--nb)!important}
+.overdue button i{grid-column:2;grid-row:1/3;align-self:center;font-style:normal;font-size:28px;color:var(--ink3)}
+.overdue p{color:var(--ink2)}
+.look-lower{display:grid;gap:16px;margin-top:28px}
+.look-card{background:var(--panel);border:2px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:16px 20px}
+.look-cardhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.look-count{font-size:18px;font-weight:700;color:var(--nb)}
+.weekly .row,.weekly .row:first-child{border:0;border-top:1px solid var(--line)!important;min-height:58px;padding:4px 2px}
+.row>strong{font-size:18px}
+.row .history{font-size:15px;color:var(--ink2)}
+.task-checkbox::before{border:2.5px solid var(--nb)!important;border-radius:9px!important;width:28px!important;height:28px!important}
+.task-checkbox[aria-checked=true]::before{background:var(--run-soft)!important;border-color:var(--run)!important;color:var(--run)}
+.clean-item[data-done]{background:var(--run-soft);border-color:var(--run)}
+.clean-item[data-done] .clean-number,.cleaning:not(.cleaning-settings) .clean-pin[data-done] span{background:var(--run)}
+.look-card .owners{display:flex!important;flex-wrap:wrap;gap:8px!important;margin-top:8px}
+.owner-card{display:flex!important;align-items:baseline;gap:10px!important;background:var(--panel2)!important;border:0!important;border-radius:14px!important;padding:8px 14px!important;font-size:16px!important}
+.owner-card b{color:var(--ren);font-size:20px}
+.owner-zero{font-size:15px!important;color:var(--ink2)!important;align-self:center}
+body.past .task-checkbox{pointer-events:none;opacity:.45}
+
+/* 区画を選んだ時 */
+.heading h1{color:var(--nb)}
+.heading button{border-radius:999px;font-size:15px}
+.zone-tasks{background:var(--panel);border:2px solid var(--line)!important;border-radius:20px!important}
+.zone-tasks .row.late{background:var(--ren-soft)!important}
+.store-summary{background:var(--panel)!important;border:2px solid var(--line)!important;border-radius:22px!important;padding:14px 18px!important}
+.metric{background:var(--panel)!important;border:2px solid var(--line)!important;border-radius:18px!important;padding:10px 14px!important}
+.metric small{font-size:15px!important;color:var(--ink2)!important}
+.metric b{font-size:34px!important;color:var(--nb)!important}
+
+/* 品揃え */
+.metrics{gap:12px!important}
+body.assortment .map-cell.zone{fill:#fff3c4;stroke:#d8b23a}
+body.assortment main:has(> #tana-panel:not([hidden])) > #tana-panel,#tana-panel{background:var(--panel)!important;border:2px solid var(--line)!important;border-radius:22px!important;box-shadow:var(--shadow);padding:16px 18px!important;max-height:none!important;overflow:visible!important}
+body.assortment main:has(> #tana-panel:not([hidden])) > #tana-panel{grid-column:2;grid-row:1}
+.tana-status{background:var(--panel)!important}
+.tana-head h2{font-size:22px;color:var(--nb)}
+
+/* 清掃の設定：1行に1つの場所、曜日は大きいボタン */
+.clean-settings>h1{margin-bottom:8px}
+.clean-settings>button,.clean-settings-columns>div>button{border-radius:999px;font-size:16px;margin:0 8px 8px 0}
+.clean-settings .clean-place-list,.clean-place-list{display:grid;gap:10px!important;max-height:none!important;overflow:visible!important;margin:8px 0;padding:0}
+.clean-place-order{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center;gap:8px 14px!important;
+  background:var(--panel);border:2px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:10px 14px!important}
+.clean-place-order>button{border:0!important;background:none!important;padding:0!important;min-height:48px;text-align:left}
+.clean-place-order>button[aria-pressed=true] .look-place b{color:var(--nb)}
+.look-place{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.look-no{display:inline-grid;place-items:center;min-width:32px;height:32px;padding:0 6px;border-radius:16px;background:var(--panel2);color:var(--ink2);font-style:normal;font-size:16px}
+.look-place b{font-size:19px;color:var(--ink);line-height:1.3}
+.look-place em{font-style:normal;font-size:14px;color:var(--ink2);background:var(--panel2);border-radius:8px;padding:1px 8px}
+.clean-weekday-unset{color:var(--ink3)!important;font-size:14px!important;margin-top:2px}
+.clean-weekday-unset:empty{display:none!important}
+.clean-place-order .clean-weekdays{grid-column:auto!important;display:grid!important;grid-template-columns:repeat(auto-fit,50px);gap:4px!important}
+.clean-weekdays button,.clean-place-order .clean-weekdays button{width:50px!important;min-width:0!important;height:50px!important;border-radius:14px!important;font-size:19px;padding:0!important;background:var(--panel);color:var(--ink2)}
+.clean-place-list .clean-weekdays button[aria-pressed=true]{background:var(--nb)!important;border-color:var(--nb)!important;color:#fff!important}
+.clean-settings form{background:var(--panel);border:2px solid var(--nb)!important;border-radius:20px!important;padding:14px!important}
+.clean-settings-columns{gap:14px!important}
+.cleaning-settings .map{background:var(--panel)}
+
+/* iPad 横より せまい・スマホ */
+@media (max-width:900px){
+  .clean-place-order{grid-template-columns:minmax(0,1fr)!important}
+  .clean-place-order .clean-weekdays{grid-template-columns:repeat(auto-fit,50px)}
+  .clean-weekdays button,.clean-place-order .clean-weekdays button{width:auto!important}
+}
+@media (max-width:640px){
+  html body{font-size:18px}
+  header{padding:10px 12px 0!important;gap:10px!important}
+  .look-top{flex-direction:column;align-items:stretch;gap:8px}
+  .who-pill{margin-left:0;align-self:flex-end;order:-1}
+  .weeks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .wk{min-width:0;padding:4px 6px}
+  .wk b{font-size:17px}
+  .tools{flex-wrap:wrap}
+  .mode button,.mode .current{padding:8px 14px 10px!important;font-size:17px}
+  main,main:has(> #tana-panel:not([hidden])),body:is(.cleaning:not(.cleaning-settings),.shelf-work) main,.cleaning-settings main{
+    grid-template-columns:minmax(0,1fr)!important;padding:12px 12px 40px!important;gap:14px!important}
+  .map{position:static;height:auto!important;max-height:none}
+  .map .drawing{max-height:none!important}
+  .map figcaption{flex-wrap:wrap;word-break:keep-all}
+  .map-controls{flex:1 1 220px!important;min-width:0}
+  .weeks:has(.weeks-none){display:block}
+  body.shelf-work .map,body.cleaning-settings .map{order:2}
+  .look-hero{padding:14px 18px}
+  .look-hero .look-big.metric b{font-size:64px!important}
+  .overdue{grid-template-columns:minmax(0,1fr)!important}
+  .overdue button{min-height:84px}
+}
+
+.mode button.current{color:var(--nb)!important}
+.mode{flex-wrap:wrap}
+.clean-place-order .clean-weekdays{grid-template-columns:none;display:flex!important;flex-wrap:wrap}
+.clean-weekdays button,.clean-place-order .clean-weekdays button{width:50px!important;flex:0 0 50px}
+.drawing,.map-scroll,body.cleaning:not(.cleaning-settings) .drawing{overflow:visible;overscroll-behavior:auto}
+.map{height:max(520px,calc(100dvh - 210px));max-height:900px}
+body:is(.cleaning,.shelf-work) main > .map,body:is(.cleaning,.shelf-work) main > .panel{grid-row:auto}
+body.assortment .overdue button{border:2px solid var(--line);min-height:54px}
+body.assortment .overdue button.registered{background:var(--nb-soft);border-color:var(--nb)}
+.tana-badges g:not(.tana-unregistered,.tana-next-change) circle{fill:var(--nb)}
+body.assortment .map-cell.zone:not(.tana-unregistered,.tana-next-change){fill:var(--nb-soft);stroke:var(--nb)}
+body.assortment-shelf main > .panel{display:none!important}
+body.assortment main:has(> #tana-panel:not([hidden])) > .map{display:grid}
+body.assortment main:has(> #tana-panel:not([hidden])) > #tana-panel{grid-column:2}
+.cleaning .drawing{container-type:normal}
+body.cleaning #clean-board{width:100%}
+body.cleaning .map{height:auto;max-height:none}
+@media (min-width:641px) and (max-width:900px){
+  body.shelf-work #tana-panel{padding-inline:6px!important}
+}
+@media (max-width:640px){
+  body.assortment main > .map{order:3}
+  body.assortment main:has(> #tana-panel:not([hidden])) > #tana-panel{grid-column:1;grid-row:auto}
+  body.shelf-work #tana-panel{order:2}
+}
+.cleaning-settings .clean-pin[data-overlap]{pointer-events:auto}
+body:is(.cleaning,.shelf-work) > #task-notices:not([hidden]){position:sticky;bottom:0;z-index:3;background:var(--panel)}
+.work-overview .look-filter{min-width:0}
+.work-overview .look-filter select{width:208px;min-width:0;max-width:100%}
+.overdue button.no-history{border-color:var(--line);border-left-color:var(--ink3)}
+.overdue button.no-history .look-left b{color:var(--ink2)}
+.legend .past-legend{display:none}
+body.past .legend .past-legend{display:inline-flex}
+.swatch.no-history{background:var(--panel2);border-color:var(--ink3)}
+.map-cell.no-history{fill:var(--panel2);stroke:var(--ink3)}
+progress.look-bar{display:block;width:100%;appearance:none;color:var(--run)}
+progress.look-bar[hidden]{display:none}
+progress.look-bar::-webkit-progress-bar{background:var(--panel2)}
+progress.look-bar::-webkit-progress-value{background:var(--run)}
+progress.look-bar::-moz-progress-bar{background:var(--run)}
+.past-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:4px 0}
+.past-row input{width:44px;height:44px;flex:none;accent-color:var(--run)}
+#shelf-map-return{margin-bottom:8px}
+@media(max-width:900px){.clean-place-order .clean-weekdays{grid-template-columns:none}}
+@media(max-width:640px){
+  body:is(.cleaning,.shelf-work) main > .map{grid-row:auto;grid-column:1;order:3}
+  body:is(.cleaning,.shelf-work) main > .panel{grid-column:1}
+  body.clean-map-first:not(.cleaning-settings) main > .map{order:-1}
+  .map{position:static}
+  .clean-place-order{padding-inline:6px!important}
+  .clean-place-order .clean-weekdays{gap:2px!important}
+}
+.map{height:auto;max-height:none;grid-template-rows:auto auto auto}
+.map .drawing{aspect-ratio:var(--map-ratio,1);max-height:none}
+.cleaning .map .drawing{aspect-ratio:auto}
+body:is(.cleaning,.shelf-work) main > .map{grid-row:1}
+body.cleaning:not(.cleaning-settings) main > .panel{grid-area:1 / 2}
+body.cleaning:not(.cleaning-settings) main > .clean-live,
+body.cleaning:not(.cleaning-settings) > .clean-live{
+  position:sticky;top:0;z-index:3;grid-area:1 / 2;visibility:hidden;
+}
+body.cleaning:not(.cleaning-settings) .clean-live:has(#notice:not(:empty)){visibility:visible}
+body.cleaning:not(.cleaning-settings) main > .panel{padding-top:var(--clean-live-height)!important}
+body:is(.cleaning,.shelf-work) > #task-notices:not([hidden]){
+  position:fixed;inset:auto 8px 4px;margin:0;max-height:var(--clean-notices-height);
+}
+body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-height) + 12px)!important}
+@media(min-width:641px) and (max-width:900px){
+  body:is(.cleaning:not(.cleaning-settings),.shelf-work:not(.work-overview)) main,
+  body.assortment main:has(> #tana-panel:not([hidden])){
+    grid-template-columns:minmax(0,69fr) minmax(0,31fr)!important;
+  }
+  .cleaning-settings main{grid-template-columns:minmax(0,47fr) minmax(0,53fr)!important}
+  .clean-item-history{min-height:3.6em}
+}
+@media(min-width:901px){
+  .cleaning-settings main{grid-template-columns:minmax(0,42fr) minmax(0,58fr)!important}
+}
+@media(max-width:640px){
+  main > .panel{grid-area:auto / 1!important}
+  main > .map,body:is(.cleaning,.shelf-work) main > .map{grid-row:auto;order:3}
+  body.cleaning:not(.cleaning-settings) main > .panel{padding-top:0!important}
+  body.shelf-work #task-notices:not(:has(.clean-failure + ul)) .notice-actions:has(.notice-more-label){
+    width:40%;max-width:40%;
+  }
+}
+</style>
 </head>
 <body>
 <header>
   <nav aria-label="アプリ"><span>FF</span><span>WS</span><span class="active" aria-current="page">売場直し</span></nav>
+  <div class="look-top"><div id="weeks" class="weeks"></div><div class="who-pill">
+    <label class="actor" for="actor">押す人：</label><select id="actor"><option value="">選んでください</option></select>
+  </div></div>
   <div class="tools">
     <div class="mode"><button id="work" class="current" type="button" aria-pressed="true">作業</button><button id="assortment" type="button" aria-pressed="false" hidden>品揃え</button><button id="clean-tab" type="button" aria-pressed="false" hidden>清掃</button><button id="settings" type="button" aria-pressed="false">設定</button></div>
     <button id="shelf-return" type="button" hidden>WS に 戻る</button>
     <button id="clean-return" type="button" hidden>WS に 戻る</button>
-    <label class="actor" for="actor">押す人：</label><select id="actor"><option value="">選んでください</option></select>
   </div>
 </header>
 <main>
-  <div id="assortment-weeks" hidden></div>
   <figure class="map">
     <figcaption>売場図 <span class="clean-map-scroll-hint">↕ 地図を 送る</span><div class="map-controls"><button id="map-zoom" type="button" aria-pressed="false">拡大</button><select id="zone-picker" aria-label="棚を選ぶ"><option value="">棚を選ぶ</option></select></div></figcaption>
     <div class="drawing">
@@ -586,7 +851,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     </div>
     <div class="map-footer">
       <div id="record-age" role="status"></div>
-      <div class="legend"><span><i class="swatch"></i>今週 済み</span><span><i class="swatch late"></i>今週 まだ</span><span><i class="swatch off"></i>対象外</span></div>
+      <div class="legend"><span><i class="swatch"></i>済み</span><span><i class="swatch late"></i>まだ</span><span class="past-legend"><i class="swatch no-history"></i>記録なし</span><span><i class="swatch off"></i>対象外</span></div>
       <p class="map-hint">地図か 選ぶ欄から 棚を選びます</p>
     </div>
   </figure>
@@ -607,7 +872,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   </form>
 </dialog>
 <script src="../core.js?v=ad468c1a"></script>
-<script src="../uribaspec.js?v=050939b0"></script>
+<script src="../uribaspec.js?v=4453688d"></script>
 <script src="../tana.js?v=52126369"></script>
 <script src="../tana-view.js?v=e2c494e4"></script>
 <script>
@@ -848,6 +1113,8 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     }
     const area = scroller.getBoundingClientRect();
     const { clientX: x, clientY: y } = event;
+    // 地図の区画の間と、押した座標を整数に丸めた時の差を含める。
+    const boundaryTolerance = 2;
     const candidates = [];
     for (const [id, other] of zoneNodes) {
       if (!other.classList.contains('zone')) continue;
@@ -858,11 +1125,11 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       const distance = dx <= 0 && dy <= 0 ? Math.max(dx, dy) : Math.hypot(Math.max(dx, 0), Math.max(dy, 0));
       const hit = hitNodes.get(id)?.getBoundingClientRect();
       const inHit = hit && x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom;
-      if (id === key || distance <= 1 || (expanded && inHit)) candidates.push({ id, distance });
+      if (id === key || distance <= boundaryTolerance || (expanded && inHit)) candidates.push({ id, distance });
     }
     candidates.sort((a, b) => a.distance - b.distance);
     const best = candidates[0];
-    const ids = candidates.filter(item => item.distance - best.distance <= 1).map(item => item.id);
+    const ids = candidates.filter(item => item.distance - best.distance <= boundaryTolerance).map(item => item.id);
     if (ids.length === 1) {
       choose(best.id);
       return;
@@ -1330,106 +1597,106 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   const filterInk = document.createElement('canvas').getContext('2d');
   const filterRange = document.createRange();
 
-  function fitTaskFilters() {
-    const buttons = [...detail.querySelectorAll('.task-filters button')];
-    for (const button of buttons) button.style.removeProperty('--filter-scale');
-    const scales = buttons.map(button => {
-      const box = button.getBoundingClientRect();
-      const style = getComputedStyle(button);
-      const inset = parseFloat(style.borderLeftWidth) + 3;
-      const radius = parseFloat(style.borderTopLeftRadius);
-      const arc = Math.max(0, radius - inset);
-      let scale = 1;
-      for (const line of button.children) {
-        const lineBox = line.getBoundingClientRect();
-        const center = (lineBox.left + lineBox.right) / 2;
-        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const value = node.textContent.trim().replace(/\s+/g, ' ');
-          if (!value) continue;
-          filterRange.selectNodeContents(node);
-          const rect = filterRange.getBoundingClientRect();
-          const font = getComputedStyle(node.parentElement);
-          filterInk.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
-          filterInk.fontKerning = font.fontKerning;
-          filterInk.letterSpacing = font.letterSpacing === 'normal' ? '0px' : font.letterSpacing;
-          const ink = filterInk.measureText(value);
-          const baseline = rect.top + ink.fontBoundingBoxAscent;
-          const top = baseline - ink.actualBoundingBoxAscent;
-          const bottom = baseline + ink.actualBoundingBoxDescent;
-          // 丸い枠からも 3px あくよう、字の上下の端で使える幅を見る。
-          const dy = Math.max(0, box.top + radius - top, bottom - box.bottom + radius);
-          const edge = dy > 0 ? Math.max(inset, radius - Math.sqrt(Math.max(0, arc ** 2 - dy ** 2))) : inset;
-          const left = center - rect.left + ink.actualBoundingBoxLeft;
-          const right = rect.left + ink.actualBoundingBoxRight - center;
-          if (left > 0) scale = Math.min(scale, (center - box.left - edge) / left);
-          if (right > 0) scale = Math.min(scale, (box.right - edge - center) / right);
-        }
-      }
-      // 描画時の丸めで 3px を割らないよう、ごく小さく切り下げる。
-      return scale < 1 ? Math.max(0.8, Math.floor((scale - 0.00001) * 100000) / 100000) : 1;
-    });
-    buttons.forEach((button, i) => {
-      if (scales[i] < 1) button.style.setProperty('--filter-scale', scales[i]);
-    });
+  function workProgress(label, remaining, done, unknown = 0) {
+    const hero = make('section', '', 'look-hero metrics' + (remaining ? '' : ' clear'));
+    const big = make('h1', '', 'look-big metric');
+    big.append(make('small', label));
+    if (remaining || done || !unknown) big.append(make('b', String(remaining)), make('span', '区画'));
+    const bar = make('progress', '', 'look-bar');
+    bar.max = remaining + done || 1;
+    bar.value = done;
+    bar.setAttribute('aria-label', '済みの区画');
+    bar.hidden = !!unknown && !remaining && !done;
+    const sub = make('p', '', 'look-sub');
+    if (remaining || done || !unknown) sub.append(make('span', (remaining + done) + ' 区画のうち ' + done + ' 済み'));
+    if (unknown) sub.append(make('span', '記録なし ' + unknown + ' 区画'));
+    hero.append(big, bar, sub);
+    return hero;
   }
 
-  window.addEventListener('resize', fitTaskFilters);
-  document.fonts?.ready.then(fitTaskFilters);
+  function workCard(key, message, note, className) {
+    const item = button('', () => choose(key), className);
+    item.dataset.zone = key;
+    const line = make('span', '', 'look-left');
+    line.append(make('b', message), make('small', note));
+    item.append(make('b', Uriba.cellName(zones.get(key)).replace(/\n/g, ' ')), line, make('i', '›'));
+    return item;
+  }
 
   function showOverview(red, all, state) {
-    const total = all.length;
-    const heading = make('div', '', 'heading');
-    heading.append(make('h1', '店全体の管理状況'), make('span', displayDate(), 'date'));
-    const metrics = make('div', '', 'metrics');
     const { weekly, done } = weeklyRows(state);
-    for (const [label, count, suffix, style] of [
-      ['赤の区画', red.length, '／' + total, red.length ? 'red' : ''],
-      ['火曜の2つ', done, '／2 済み', ''],
-      ['白の区画', total - red.length, '／' + total, '']
-    ]) {
-      const metric = make('div', '', 'metric');
-      metric.append(make('small', label), make('b', count.toString(), style), make('span', suffix));
-      metrics.append(metric);
-    }
-    const filters = make('div', '', 'task-filters');
-    filters.setAttribute('role', 'group');
-    filters.setAttribute('aria-label', '作業の種類');
+    const filters = make('label', '種類で しぼる', 'look-filter');
+    const select = make('select');
+    select.setAttribute('aria-label', '作業の種類');
     const tasksByShelf = all.map(({ key }) => ({ key, tasks: session.get('z:' + key, state).t }));
     const stillToDo = (tasks, id) => Uriba.taskStatus(date, tasks[id]).red;
-    for (const [id, [label, en, ne]] of Object.entries(taskFilterLabels)) {
+    for (const [id, [label]] of Object.entries(taskFilterLabels)) {
       const count = id ? tasksByShelf.filter(({ tasks }) => stillToDo(tasks, id)).length : red.length;
-      const filter = button('', () => {
-        taskFilter = id;
-        render();
-      });
-      const caption = make('span', label, 'filter-label');
-      caption.append(make('b', String(count), 'filter-count'));
-      const tr = make('span', en + ' ' + ne, 'tr');
-      filter.append(caption, tr);
-      filter.dataset.filter = id;
-      filter.setAttribute('aria-pressed', String(id === taskFilter));
-      filters.append(filter);
+      select.add(new Option(label + '（まだ ' + count + '）', id));
     }
+    select.value = taskFilter;
+    select.onchange = () => {
+      taskFilter = select.value;
+      render();
+      detail.querySelector('.look-filter select')?.focus({ preventScroll: true });
+    };
+    filters.append(select);
+    const listHead = make('div', '', 'look-listhead');
+    listHead.append(make('h2', 'まだの 区画（古い順）'), filters);
     const overdue = make('div', '', 'overdue');
-    const items = taskFilter ? tasksByShelf.filter(({ tasks }) => stillToDo(tasks, taskFilter)).map(({ key, tasks }) => ({
-      key, first: taskFilter, entry: tasks[taskFilter]
-    }))
-      .sort((a, b) => (a.entry?.d || '').localeCompare(b.entry?.d || '')) : red;
-    for (const { key, first } of items) {
-      const status = Uriba.taskStatus(date, session.get('z:' + key, state).t[first]);
-      const item = button('', () => choose(key));
-      item.dataset.zone = key;
-      const extra = make('span', Uriba.tasks[first] + '　', status.red ? 'red' : '');
-      extra.append(make('em', status.note));
-      item.append(make('b', Uriba.cellName(zones.get(key))), extra, make('i', '›'));
-      overdue.append(item);
+    const items = taskFilter ? tasksByShelf.filter(({ tasks }) => stillToDo(tasks, taskFilter))
+      .sort((a, b) => (a.tasks[taskFilter]?.d || '').localeCompare(b.tasks[taskFilter]?.d || ''))
+      : red.map(({ key, first }) => ({ key, first, tasks: session.get('z:' + key, state).t }));
+    for (const { key, first, tasks } of items) {
+      const left = Object.keys(Uriba.tasks).filter(id => stillToDo(tasks, id)).length;
+      const last = tasks[taskFilter || first]?.d;
+      overdue.append(workCard(key, taskFilter ? Uriba.tasks[taskFilter] + ' が まだ' : 'まだ ' + left + 'つ',
+        last ? '最後に 押した日 ' + md(last) : '記録なし'));
     }
-    if (!items.length) overdue.append(make('p', taskFilter ? 'まだの棚なし' : '赤い区画なし'));
-    updateWork('overview', heading, filters, metrics, make('h2', '火曜の2つ（店全体で1回ずつ）'), weekly,
-      make('h2', '担当ごとの赤の区画'), ownerCounts(red),
-      make('h2', taskFilter ? 'まだの棚（古い順）' : '赤い区画（古い順）'), overdue);
-    fitTaskFilters();
+    if (!items.length) overdue.append(make('p', 'まだの 区画なし'));
+    const lower = make('div', '', 'look-lower');
+    const tue = make('section', '', 'look-card');
+    const tueHead = make('div', '', 'look-cardhead');
+    tueHead.append(make('h2', '火曜の2つ'), make('span', done + '／2 済み', 'look-count'));
+    tue.append(tueHead, weekly);
+    const owners = make('section', '', 'look-card');
+    owners.append(make('h2', '担当ごとの まだ'), ownerCounts(red));
+    lower.append(tue, owners);
+    updateWork('overview', workProgress('今週 あと', red.length, all.length - red.length), listHead, overdue, lower);
+  }
+
+  function previousRows(status, labels) {
+    const rows = make('div', '', 'look-card');
+    for (const [id, label] of Object.entries(labels)) {
+      const item = status.tasks[id];
+      const row = make('label', label, 'past-row');
+      const check = make('input');
+      check.type = 'checkbox';
+      check.defaultChecked = !!item.entry;
+      check.disabled = true;
+      if (item.unknown) row.append(make('small', '記録なし'));
+      else row.append(check);
+      rows.append(row);
+    }
+    return rows;
+  }
+
+  function showPreviousZone(cell, status) {
+    const heading = make('div', '', 'heading');
+    heading.append(make('h1', Uriba.cellName(cell)), button('× 外す', () => choose('')));
+    updateWork('previous:' + status.key, heading, previousRows(status, Uriba.tasks));
+  }
+
+  function showPreviousOverview(all, state) {
+    const remaining = all.filter(item => item.red);
+    const unknown = all.filter(item => item.unknown);
+    const overdue = make('div', '', 'overdue');
+    overdue.append(...remaining.map(({ key, left }) => workCard(key, 'まだ ' + left + 'つ', '')),
+      ...unknown.map(({ key }) => workCard(key, '記録なし', '', 'no-history')));
+    const weekly = Uriba.previousZoneStatus(date, state.tue || {}, Object.keys(Uriba.weekly));
+    updateWork('previous-overview', workProgress(weekRange(-1).join('〜') + ' の残り',
+      remaining.length, all.length - remaining.length - unknown.length, unknown.length),
+      make('h2', '前の週の 記録（見るだけ）'), overdue, make('h2', '火曜の2つ'), previousRows(weekly, Uriba.weekly));
   }
   let shelfLayoutAt = -Infinity;
   const shelfRowMoved = new WeakMap();
@@ -1797,7 +2064,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   const cleanMain = cleanBoard.closest('main');
   cleanResize.observe(cleanMain);
   const cleanMobile = matchMedia('(max-width:640px)');
-  const shelfNoticeInMap = matchMedia('(min-width:641px) and (max-height:450px), (min-width:960px) and (max-width:1100px)');
+  const shelfNoticeInMap = matchMedia('(min-width:641px) and (max-height:450px), (min-width:641px) and (max-width:820px), (min-width:960px) and (max-width:1100px)');
   function placeLiveNotice() {
     const main = detail.closest('main');
     const reserved = cleaning || inShelfWork();
@@ -2289,7 +2556,11 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       const days = Uriba.cleanWeekdays(place);
       const select = button('', () => editCleaningPlace(place));
       select.id = 'clean-place-' + place.id;
-      select.append(make('span', label), make('small', days.length ? '' : '曜日未定（清掃に出ません）', 'clean-weekday-unset'));
+      select.setAttribute('aria-label', label);
+      const placeLabel = make('span', '', 'look-place');
+      placeLabel.append(make('i', place.number, 'look-no'), make('b', place.name), make('em', place.type));
+      if (!place.active) placeLabel.append(make('em', 'しまう'));
+      select.append(placeLabel, make('small', days.length ? '' : '曜日がまだ', 'clean-weekday-unset'));
       select.setAttribute('aria-pressed', String(cleanDraft?.id === place.id));
       const row = make('div', '', 'clean-place-order');
       row.dataset.place = place.id;
@@ -2430,8 +2701,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
           const oldButton = oldButtons[i], nextButton = nextButtons[i];
           if (i === 0) {
             for (const [j, child] of [...oldButton.children].entries()) {
-              const text = nextButton.children[j].textContent;
-              if (child.textContent !== text) child.textContent = text;
+              if (!child.isEqualNode(nextButton.children[j])) child.replaceWith(nextButton.children[j].cloneNode(true));
             }
           }
           oldButton.onclick = nextButton.onclick;
@@ -2482,7 +2752,56 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   const tanaMain = tanaPanel.parentElement;
   let tanaKey, tanaMode, closeTana, tanaReveal;
   let badgeLoad = 0;
-  const weekBar = $('assortment-weeks');
+  let pastWeek = false;
+  const viewedPast = () => pastWeek && !assortment && !cleaning && !cleaningSettings && !editing;
+  const weekRange = shift => {
+    const start = Uriba.offset(Uriba.weekStart(date), shift * 7);
+    return [md(start), md(Uriba.offset(start, 6))];
+  };
+
+  function paintWeeks() {
+    const box = $('weeks');
+    const tab = editing && !cleaning || cleaningSettings || $('unlock').open ? 'settings'
+      : cleaning ? 'cleaning' : assortment ? 'assortment' : 'work';
+    document.body.classList.toggle('past', viewedPast());
+    const available = Uriba.viewWeeks(tab);
+    if (!available.length) {
+      const note = make('p', '設定は 週に かかわらず 同じです', 'weeks-none');
+      if (!box.firstChild?.isEqualNode(note)) box.replaceChildren(note);
+      return;
+    }
+    const active = tab === 'assortment' && nextShelf ? 1 : tab === 'work' && pastWeek ? -1 : 0;
+    const controls = [-1, 0, 1].map((shift, index) => {
+      const control = button('', () => {
+        if (tab === 'assortment') nextShelf = shift === 1;
+        if (tab === 'work') {
+          pastWeek = shift === -1;
+          choose('');
+          return;
+        }
+        render();
+      }, 'wk' + (shift === active ? ' on' : ''));
+      control.dataset.week = shift;
+      control.dataset.tab = tab;
+      control.disabled = !available.includes(shift);
+      control.setAttribute('aria-pressed', String(shift === active));
+      const label = make('small', ['前の週', '今週', '来週'][index]);
+      if (shift === 0) label.append(make('i', '', 'td'));
+      const [start, end] = weekRange(shift);
+      const endLabel = start.split('/')[0] === end.split('/')[0] ? end.split('/')[1] : end;
+      control.append(label, make('b', start + '〜' + endLabel));
+      return control;
+    });
+    for (const [index, control] of controls.entries()) {
+      const old = box.children[index];
+      if (!old?.matches('button')) { box.replaceChildren(...controls); break; }
+      if (!old.isEqualNode(control)) {
+        const focused = old === document.activeElement;
+        old.replaceWith(control);
+        if (focused) control.focus({ preventScroll: true });
+      }
+    }
+  }
   const actorDialog = $('tana-actor');
 
   function ensureTanaActor() {
@@ -2503,24 +2822,14 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
 
   function paintAssortment(all) {
     const wanted = ++badgeLoad;
-    weekBar.replaceChildren();
-    for (const next of [false, true]) {
-      const toggle = button(next ? '来週の棚' : '今週の棚', () => {
-        nextShelf = next;
-        render();
-      });
-      toggle.className = nextShelf === next ? 'current' : '';
-      toggle.setAttribute('aria-pressed', String(nextShelf === next));
-      weekBar.append(toggle);
-    }
-    if (session.selected) weekBar.append(button('地図へ戻る', () => choose('')));
-    const start = nextShelf ? Uriba.nextWeek(date) : Uriba.weekStart(date);
-    weekBar.append(make('span', md(start) + '（火）から'));
     overlay.querySelector('.tana-badges')?.remove();
     const layer = svg('g', { class:'tana-badges', 'aria-hidden':'true' });
     const caption = make('h1', nextShelf ? '来週の棚' : '今週の棚');
     const list = make('div', '', 'overdue');
-    updateWork('assortment', caption, list);
+    const back = button('地図へ戻る', () => choose(''));
+    back.id = 'shelf-map-return';
+    back.hidden = !session.selected;
+    updateWork('assortment', caption, back, list);
     const currentList = detail.querySelector('.overdue');
     Promise.all(all.map(async ({ key }) => {
       const shelf = Tana.open(store, sid ?? 'sample', key, { next: nextShelf });
@@ -2554,7 +2863,8 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
         const name = Uriba.cellName(cell).replace(/\n/g, ' ');
         const text = name + '　' + (count ? count + '品' : '未登録') + (changes ? '　変わる ' + changes : '');
         node.setAttribute('aria-label', text);
-        currentList?.append(button(text, () => choose(key)));
+        const shelfLabel = name + '　' + (count ? count + '品' : '未登録') + (changes ? '　今週とちがう所 ' + changes : '');
+        currentList?.append(button(shelfLabel, () => choose(key), count ? 'registered' : ''));
       }
     });
   }
@@ -2622,16 +2932,17 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     }
     paintMode();
     document.body.classList.toggle('assortment', assortment);
-    weekBar.hidden = !assortment;
+    paintWeeks();
     if (!assortment) overlay.querySelector('.tana-badges')?.remove();
     const clean = cleaning || cleaningSettings;
+    document.body.classList.remove('work-overview');
     cleanBoard.hidden = !clean;
     $('shelf-return').hidden = !shelfFromWs || clean;
     if (clean) showTana('');
     document.body.classList.toggle('cleaning', clean);
     document.body.classList.toggle('cleaning-settings', cleaningSettings);
     if (!cleaningSettings) addedCleanPlace = null;
-    document.body.classList.toggle('shelf-work', inShelfWork());
+    document.body.classList.toggle('shelf-work', !viewedPast() && inShelfWork());
     placeLiveNotice();
     const reserved = cleaning || inShelfWork();
     if (reserved && taskNotices.parentElement === detail.parentElement) detail.closest('main').after(taskNotices);
@@ -2667,14 +2978,17 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       buildMap(map);
       drawnMap = map;
     }
+    const past = viewedPast();
     const all = [];
     for (const [key, cell] of zones) {
       const shelf = conf.shelf(key);
       const target = Uriba.isTarget(cell, conf) && !mapView.duplicates.has(key);
-      const status = target ? Uriba.zoneStatus(date, session.get('z:' + key, state)) : {};
+      const record = past ? state.zones[key] || {} : session.get('z:' + key, state);
+      const status = !target ? {} : past ? Uriba.previousZoneStatus(date, record) : Uriba.zoneStatus(date, record);
       const node = zoneNodes.get(key);
       node.classList.toggle('zone', target);
       hitNodes.get(key)?.classList.toggle('active', target);
+      node.classList.toggle('no-history', !!status.unknown);
       node.classList.toggle('late', !assortment && !!status.red);
       if (!assortment) node.setAttribute('aria-label', Uriba.cellName(cell));
       node.setAttribute('aria-pressed', String(key === session.selected));
@@ -2683,12 +2997,14 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     overlay.querySelector('.chosen')?.remove();
     const key = session.selected;
     const selected = all.find(item => item.key === key);
-    showTana(!mapView.duplicates.has(key) ? key : '', zones.get(key));
+    showTana(!past && !mapView.duplicates.has(key) ? key : '', zones.get(key));
+    document.body.classList.toggle('work-overview', !key && !editing && !assortment);
     const red = all.filter(item => item.red).sort((a, b) => a.date.localeCompare(b.date));
     if (key) {
       const cell = zones.get(key);
       svg('rect', { ...rect(cell), rx: Uriba.kindOf(cell) === 'pin' ? Math.min(cell.w, cell.h) / 2 : 2,
         class: 'chosen', fill: 'none', stroke: '#ca9000', 'stroke-width': 4 });
+      if (past && selected) { showPreviousZone(cell, selected); return; }
       if (!editing && !assortment && selected) showZone(key, selected.by, state, red, all.length);
       if (!editing && !assortment && !selected) {
         const heading = make('div', '', 'heading');
@@ -2696,7 +3012,8 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
         updateWork('off:' + key, heading, make('p', '売場直しの 対象外'));
       }
     } else if (!editing && !assortment) {
-      if (map) showOverview(red, all, state);
+      if (map && past) showPreviousOverview(all, state);
+      else if (map) showOverview(red, all, state);
       else updateWork('no-map', make('p', mapView.error ? '地図を 読めません' : mapView.loaded ? 'この店の 地図は ありません' : '地図を 読みこみ中'));
     }
     if (assortment) paintAssortment(all);
@@ -2714,6 +3031,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
       message = '';
     }
     assortment = false;
+    pastWeek = false;
     editing = on;
     cleaning = false;
     cleaningSettings = false;
@@ -2832,6 +3150,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
   });
   picker.onchange = () => choose(picker.value);
   const dialog = $('unlock');
+  dialog.addEventListener('close', paintWeeks);
   $('settings').onclick = () => {
     if (editing && session.access.active()) {
       if (cleaning) openCleaningSettings();
@@ -2839,6 +3158,7 @@ button.clean-cell{min-width:0;min-height:0;padding:0;border-radius:0}
     }
     $('unlock-error').textContent = '';
     dialog.showModal();
+    paintWeeks();
   };
   $('assortment').hidden = !Tana.available(shelfEnabled, storeName);
   $('assortment').onclick = () => {

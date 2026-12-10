@@ -210,17 +210,17 @@
     return { db, shelf, id, backupId };
   }
 
-  await check('初版の前は控えなし・保存のたびに控えを足す・最大10版', async () => {
+  await check('初版の前は控えなし・保存のたびに控えを足す・最大30版', async () => {
     const { shelf, id, backupId } = await fixture('limit');
     if (cloud.docs[backupId]) return false;
-    for (let n = 1; n <= 12; n++) {
+    for (let n = 1; n <= 32; n++) {
       const before = cloud.docs[id];
       await shelf.change('row-add');
       const versions = cloud.docs[backupId]?.versions;
-      if (versions?.length !== Math.min(n, 10) || versions[0].rev !== n ||
+      if (versions?.length !== Math.min(n, 30) || versions[0].rev !== n ||
           versions[0].at !== before.at || versions[0].d !== before.d) return false;
     }
-    return cloud.docs[backupId].versions.map(v => v.rev).join() === '12,11,10,9,8,7,6,5,4,3';
+    return cloud.docs[backupId].versions.map(v => v.rev).join() === Array.from({ length: 30 }, (_, i) => 32 - i).join();
   });
 
   await check('前の版に戻す・戻す前の棚も控えに入る', async () => {
@@ -342,6 +342,9 @@
     return withFrame('<!doctype html>' + dom.documentElement.outerHTML, async entry => {
       const { shelf, db, id, backupId } = await fixture('export');
       await shelf.change('row-add');
+      const mapShelf = Tana.open(db, 'sample', 'sokuseki');
+      await mapShelf.read();
+      await mapShelf.change('row-add');
       entry.testStore = db;
       entry.Uriba = Uriba;
       entry.eval("store = testStore; curStore = 'sample'; meta = { getState: () => ({ stores: [{ id: 'sample', name: '大町' }, { id: 'other', name: '新村' }] }) };");
@@ -357,7 +360,7 @@
       return data.tana?.export.shelf.rev === cloud.docs[id].rev &&
         data.tana.export.shelf.d === cloud.docs[id].d &&
         JSON.stringify(data.tana.export.backups) === JSON.stringify(cloud.docs[backupId].versions) &&
-        Object.keys(data.tana).length === 1 && data.ws && !('tana' in other);
+        Object.keys(data.tana).length === 2 && data.tana.sokuseki.shelf && Array.isArray(data.tana.sokuseki.backups) && data.ws && !('tana' in other);
     }, true);
   });
 

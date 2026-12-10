@@ -139,3 +139,23 @@ test('a completion can be undone until Monday and survives attempted undo on Tue
   assert.equal(await session.revert(task), 0);
   assert.equal(session.get(key).t[task].d, '2026-12-14');
 });
+
+test('previous week uses Tuesday to Monday presses and excludes undone and legacy-only records', () => {
+  const { Uriba } = app();
+  const presses = Object.fromEntries(Object.keys(Uriba.tasks).map(id => [id, {
+    start: { d: '2026-12-08' },
+    end: { d: '2026-12-14' },
+    outside: { d: '2026-12-15' }
+  }]));
+  assert.equal(Uriba.previousZoneStatus('2026-12-15', { presses }).red, false);
+  assert.equal(Uriba.previousZoneStatus('2026-12-15', { presses, undone: { start: true, end: true } }).red, true);
+  assert.equal(Uriba.previousZoneStatus('2026-12-15', { t: { price: { d: '2026-12-14' } } }).unknown, true);
+  assert.equal(Uriba.previousZoneStatus('2026-12-15', { prior: { price: { d: '2026-12-14' } } }).unknown, true);
+});
+
+test('week buttons allow only the weeks for each tab', () => {
+  const { Uriba } = app();
+  for (const [tab, expected] of Object.entries({
+    work: [-1, 0], assortment: [0, 1], cleaning: [0], settings: []
+  })) assert.equal(String(Uriba.viewWeeks(tab)), String(expected));
+});

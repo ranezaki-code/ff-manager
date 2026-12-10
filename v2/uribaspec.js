@@ -640,6 +640,25 @@
     return { red: red.length > 0, first, date: record.t[first]?.d || '' };
   }
 
+  const viewWeeks = tab => ({ work: [-1, 0], assortment: [0, 1], cleaning: [0], settings: [] })[tab];
+
+  function previousZoneStatus(today, record, ids = Object.keys(tasks)) {
+    const end = weekStart(today);
+    const start = offset(end, -7);
+    const result = {};
+    for (const id of ids) {
+      const presses = record.presses?.[id];
+      const history = Object.entries(presses || {});
+      const entry = history.sort(([a], [b]) => b.localeCompare(a))
+        .find(([stamp, item]) => !record.undone?.[stamp] && item.d >= start && item.d < end)?.[1];
+      const legacy = presses ? record.prior?.[id] : record.t?.[id] || record.prior?.[id];
+      result[id] = { entry, unknown: !entry && !!legacy && (!history.length || legacy.d >= start) };
+    }
+    const unknown = ids.some(id => result[id].unknown);
+    const left = ids.filter(id => !result[id].entry && !result[id].unknown).length;
+    return { unknown, red: !unknown && left > 0, left, tasks: result, date: '' };
+  }
+
   const receiptKey = Symbol.for('v2.uriba.receipts');
   function receipt(store, name) {
     return store[receiptKey]?.get(store.id('i', name));
@@ -1235,6 +1254,6 @@
     };
   }
 
-  window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, weekStart, nextWeek, taskStatus, weeklyStatus, zoneStatus, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice,
+  window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, weekStart, nextWeek, taskStatus, weeklyStatus, zoneStatus, previousZoneStatus, viewWeeks, offset, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice,
     cleanDay, cleanKinds, cleanPlaces, cleanWeekdays, cleanWeekOrder, cleanRecordKey, cleanToday, readCleaning, readShelfRed };
 })();
