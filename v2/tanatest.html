@@ -159,6 +159,60 @@
       root.remove();
     }
   });
+  await check('まとめて足した全品に黄色い枠・元に戻すと消える', async () => {
+    const shelf = Tana.open(store(), 'sample', 'batch-highlight');
+    await shelf.read();
+    await shelf.change('add', 0, '商品A');
+    const root = document.body.appendChild(document.createElement('section'));
+    const close = Tana.mount(root, shelf, {
+      name: '棚A', editing: true, allowed: () => true, touch() {}, show() {}
+    });
+    try {
+      (await until(() => root.querySelector('.tana-label button'))).click();
+      const area = root.querySelector('.tana-entry textarea');
+      area.value = '商品B\n商品C';
+      area.dispatchEvent(new Event('input'));
+      root.querySelector('.tana-entry-submit').click();
+      await until(() => !root.querySelector('.tana-entry'));
+      const marked = [...root.querySelectorAll('.tana-new')].map(box => box.textContent);
+      [...root.querySelectorAll('button')].find(node => node.textContent === '元に戻す').click();
+      await until(() => root.querySelectorAll('.tana-box').length === 1);
+      return marked.join() === '商品B,商品C' && !root.querySelector('.tana-new');
+    } finally {
+      close();
+      root.remove();
+    }
+  });
+  await check('段と入力の箱の上端が貼り付く帯に隠れない', () =>
+    withFrame('uriba/index.html?embedded=1&mem=1', async win => {
+      const mock = await until(() => win.uribaMock);
+      const shelf = win.Tana.open(mock.store, 'sample', 'scroll-test');
+      await shelf.read();
+      await shelf.change('row-add');
+      const doc = win.document;
+      const root = doc.body.appendChild(doc.createElement('section'));
+      root.style.cssText = 'position:fixed;inset:0;overflow:auto;background:white';
+      const close = win.Tana.mount(root, shelf, {
+        name: '棚A', editing: true, allowed: () => true, touch() {}, show() {}
+      });
+      try {
+        const plus = () => root.querySelector('[aria-label="段2 に 商品を足す"]');
+        await until(plus);
+        for (const [height, target, outline] of [[920, '.tana-entry-row', 1], [440, '.tana-entry', 0]]) {
+          win.frameElement.style.height = height + 'px';
+          root.scrollTop = 0;
+          plus().click();
+          const top = root.querySelector(target).getBoundingClientRect().top;
+          const bottom = root.querySelector('.tana-status').getBoundingClientRect().bottom;
+          if (Math.abs(top - outline - bottom) > 1) return false;
+          plus().click();
+        }
+        return true;
+      } finally {
+        close();
+        root.remove();
+      }
+    }));
   await check('来週の段を減らしても入力先が合う・保存失敗と読み直しで入力を保つ', async () => {
     const db = store();
     const states = [];
@@ -269,6 +323,38 @@
       entry.renderStatus({ state: 'off', pending: 0 });
       if (!sync.classList.contains('err') || message() !== '棚を 保存できていません' ||
           sync.dataset.short !== '棚 保存エラー') return false;
+      await check('棚の保存失敗は700pxで文言が切りかわり、赤字と赤枠で見切れない', () => {
+        const frame = entry.frameElement;
+        const initialWidth = frame.style.width;
+        const tabs = entry.document.querySelector('nav.tabs');
+        const settings = entry.document.getElementById('settings-btn');
+        const text = entry.document.getElementById('sync-text');
+        const redContrast = color => {
+          const [r, g, b] = color.match(/\d+/g).map(Number);
+          const linear = value => value <= 10 ? value / 3294.6 : ((value / 255 + .055) / 1.055) ** 2.4;
+          return r > g && r > b && 1.05 / (.05 + .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b)) >= 4.5;
+        };
+        try {
+          for (const width of [1180, 820, 700, 699, 390]) {
+            frame.style.width = width + 'px';
+            const short = entry.getComputedStyle(text).display === 'none';
+            const shown = short ? JSON.parse(entry.getComputedStyle(sync, '::after').content) : message();
+            const style = entry.getComputedStyle(sync);
+            if (shown !== (width < 700 ? '棚 保存エラー' : '棚を 保存できていません'))
+              throw Error(width + 'px の表示：' + shown);
+            if (!redContrast(style.color) || !redContrast(style.borderTopColor))
+              throw Error(width + 'px の色：' + style.color + ' / ' + style.borderTopColor);
+            if (style.whiteSpace !== 'nowrap' || tabs.scrollWidth > tabs.clientWidth + 1)
+              throw Error(width + 'px のタブ幅：' + tabs.clientWidth + ' / ' + tabs.scrollWidth);
+            const gear = settings.getBoundingClientRect();
+            if (gear.right > width || gear.width < 38 || sync.getBoundingClientRect().right > gear.left)
+              throw Error(width + 'px の設定ボタンの幅：' + gear.width);
+          }
+          return true;
+        } finally {
+          frame.style.width = initialWidth;
+        }
+      });
       entry.renderStatus({ state: 'err', error: '受信エラー', pending: 0 });
       if (message() !== '受信エラー') return false;
       for (const sys of ['ff', 'ws', 'cal', 'home']) {

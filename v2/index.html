@@ -206,6 +206,20 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 @media (min-width:521px) and (max-width:900px){ body.ws-compact .tab{padding:0 8px;font-size:12px;gap:4px} body.ws-compact .tab .emoji{font-size:14px} body.ws-compact .store-switcher{max-width:190px} body.ws-compact .sync span.txt{display:none} body.ws-compact .sync{padding:0 8px;min-width:40px;justify-content:center}
   body.ws-compact .sync[data-short]:not(.has):not(.err)::after{display:none}
 }   /* ホーム（10/27）：744〜810 幅で「👤 名前」が 保存の印の下に 隠れない */
+.sync.err.shelf-error{flex-shrink:0;background:#fff;border-color:#b42318;color:#b42318}
+.sync.err.shelf-error .dot{background:currentColor}
+@media (min-width:700px){
+  body.ws-compact .sync.shelf-error[data-short] span.txt{display:inline}
+  body.ws-compact .sync.shelf-error[data-short]::after{content:none}
+}
+@media (max-width:1023px){
+  body.ws-compact:has(.sync.shelf-error) .sync{margin-left:auto}
+  body.ws-compact:has(.sync.shelf-error) nav.tabs{order:4;flex:0 0 100%;justify-content:center}
+  body.ws-compact:has(.sync.shelf-error) main{order:5;height:calc(100% - 80px)}
+}
+@media (min-width:521px) and (max-width:640px){
+  body.ws-compact:has(.sync.shelf-error) .tab{padding-inline:4px;gap:2px}
+}
 .hm-sw::before{content:"";position:absolute;inset:-6px -2px}   /* 「出す」の切りかえ：見た目は そのまま、押せる所を 44px に */
 .settings-row .btn{min-height:44px}.settings-row .desc{font-size:13px}   /* △（10/27 テス）：⚙ の ボタン 44px・説明の字 13px */
 /* 🏳 諦めるボタンの 設定（10/27） */
@@ -809,7 +823,7 @@ function renderStatus(s){
   const shelfError=s.state!=='err'&&shelf==='failed';
   const shelfSaving=s.state==='ok'&&shelf==='saving';
   const state=shelfError?'err':shelfSaving?'saving':s.state;
-  const el=$('sync'); el.className='sync '+state+(s.pending||shelfSaving?' has':'');
+  const el=$('sync'); el.className='sync '+state+(s.pending||shelfSaving?' has':'')+(shelfError?' shelf-error':'');
   $('sync-text').textContent = s.state==='err' ? (s.error||'保存できません')
     : shelfError ? '棚を 保存できていません'
     : s.state==='off' ? (s.pending?`ネットなし・未送信 ${s.pending}件（つながると送ります）`:'ネットなし（見るだけ）')

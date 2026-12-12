@@ -21,7 +21,8 @@
     const controls = make('div', '', 'tana-controls');
     const meta = make('div', '', 'tana-meta');
     root.replaceChildren(heading, meta, status, rack, controls);
-    let entryRow = -1, entryName = '', selected = '', highlight = '';
+    let entryRow = -1, entryName = '', selected = '';
+    let highlights = new Set();
     let pointer, skipClick = false, blocked = false, waiting = false, closed = false, message = '';
     const active = () => !closed && options.editing && options.allowed();
     const fit = () => {
@@ -52,7 +53,8 @@
         if (!closed && options.editing) options.saveStatus?.('saved');
         blocked = false;
         message = '';
-        selected = highlight = '';
+        selected = '';
+        highlights.clear();
       } catch (_) {
         message = '棚を 読めませんでした';
         blocked = true;
@@ -137,7 +139,7 @@
         event.preventDefault();
         const products = names();
         if (products.length) save(() => shelf.change('add-many', row, products), () => {
-          highlight = shelf.data.rows[row].at(-1).id;
+          highlights = new Set(shelf.data.rows[row].slice(-products.length).map(box => box.id));
           closeEntry();
         });
       };
@@ -234,7 +236,7 @@
         }) : make('div', box.name);
         node.className = 'tana-box';
         node.style.setProperty('--band', ['#b44b3c', '#23678a', '#946114', '#3c7550'][index % 4]);
-        node.classList.toggle('tana-new', highlight === box.id);
+        node.classList.toggle('tana-new', highlights.has(box.id));
         const comparison = shelf.comparison;
         if (comparison?.added.has(box.id) || comparison?.moved.has(box.id)) {
           node.classList.add('tana-next-change');
@@ -291,7 +293,7 @@
       shelf.data.rows.forEach((boxes, row) => {
         const current = rack.children[row];
         const state = JSON.stringify([boxes, active(), entryRow === row, boxes.find(box => box.id === selected)?.id,
-          boxes.find(box => box.id === highlight)?.id]);
+          boxes.filter(box => highlights.has(box.id)).map(box => box.id)]);
         if (current?.dataset.state === state) return;
         const next = drawRow(boxes, row);
         next.dataset.state = state;
@@ -331,7 +333,8 @@
       const actions = make('div', '', 'tana-actions');
       actions.append(button('＋ 段を足す', () => save(() => shelf.change('row-add'))));
       if (shelf.undoable) actions.append(button('元に戻す', () => save(() => shelf.undo(), () => {
-        selected = highlight = '';
+        selected = '';
+        highlights.clear();
         closeEntry();
       })));
       const selectedBox = shelf.data.rows.flat().find(box => box.id === selected);
@@ -363,7 +366,8 @@
             if (!active() || blocked || waiting) return;
             if (confirm(date + ' の棚に戻します。今の棚は控えに残ります。')) {
               save(() => shelf.restoreVersion(version.rev), () => {
-                selected = highlight = '';
+                selected = '';
+                highlights.clear();
                 closeEntry();
               });
             }
