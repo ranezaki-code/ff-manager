@@ -145,7 +145,7 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 <script id="core-script" src="core.js?v=15e9ff96"></script>
 <script src="ffspec.js?v=02c660b1"></script>
 <script src="wsspec.js?v=e18d49d3"></script>
-<script src="tana.js?v=87ebf66b"></script>
+<script src="tana.js?v=4419be9b"></script>
 <template id="uriba-loader"><script src="uribaspec.js?v=4453688d"></script></template>
 <style>
 /* ===== ホーム（線画・2026-10-26 店長「これで作ろう」）。見本帳：白い地・青 #1f5fbf・線 1.5px #d6e2f2・面 #f5f8fd・角 32/16/10px・字 BIZ UDPゴシック ===== */
@@ -307,6 +307,7 @@ const URIBA_SHELF_ENABLED=true;
 const SYSTEMS={ ff:{url:'./ff/index.html',label:'FF管理',spec:'ff'}, ws:{url:'./ws/index.html',label:'ワークスケジュール',spec:'ws'}, cal:{url:'./cal/index.html',label:'カレンダー',spec:'cal'}, uriba:{url:'./uriba/index.html',label:'売場直し',spec:'uriba'} };
 const BUILD=Date.now();
 const frames={};
+let shelfSaveState='';
 let store=null, meta=null, activeSys='ff', curStore='', ffStartOk={};
 const $=id=>document.getElementById(id);
 function escapeHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -318,6 +319,11 @@ function ls(k,v){ try{ if(v===undefined)return localStorage.getItem(k); if(v===n
 window.V2APP={
   storeId:()=>curStore,
   uribaVisible:id=>activeSys==='uriba'&&curStore===id,
+  shelfSaveStatus:(doc,id,state)=>{
+    if(!store||id!==curStore||frames.uriba?.contentDocument!==doc)return;
+    if(state!=='saving'||shelfSaveState!=='failed') shelfSaveState=state;
+    renderStatus(store.status());
+  },
   cleanEnabled:()=>cleanAvailable(),
   shelfEnabled:()=>shelfAvailable(),
   cleaningAvailable:()=>activeSys==='ws' && !document.hidden && cleanAvailable(),
@@ -730,7 +736,11 @@ function cleaningCount(id,day){
 }
 function renderSwitcher(){
   const list=stores();
-  if(!curStore||!list.find(s=>s.id===curStore))curStore=(list[0]||{}).id||'';
+  if(!curStore||!list.find(s=>s.id===curStore)){
+    const id=(list[0]||{}).id||'';
+    if(curStore!==id)shelfSaveState='';
+    curStore=id;
+  }
   const uribaTab=$('uriba-tab');
   uribaTab.hidden=!shelfAvailable(); uribaTab.style.display=uribaTab.hidden?'none':'';
   if(!uribaAvailable()&&activeSys==='uriba') showSystem('home');
@@ -758,6 +768,7 @@ function showSystem(sys, fromCleaning=false){
   window.dispatchEvent(new Event('uriba-visibilitychange'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.sys===sys));
   Object.values(frames).forEach(f=>f.classList.remove('active'));
+  if(store)renderStatus(store.status());
   const hb=$('home'); if(hb) hb.classList.toggle('on',sys==='home');   // ホーム：中の画面は 消さずに 隠すだけ
   if(sys==='home'){ $('frame-loading').style.display='none'; hmRender(); hmEnsureWs(); return; }
   if(!curStore){ $('frame-loading').style.display='flex'; $('frame-loading').innerHTML='店舗がまだありません。<br>左上の「▼」から「＋ 店舗を追加」を押すか、⚙️ →「古いアプリのデータを写す」で写してください。'; return; }
@@ -790,16 +801,21 @@ function showSystem(sys, fromCleaning=false){
     else refresh();
   }
 }
-function reloadFrames(){ window.dispatchEvent(new Event('uriba-visibilitychange')); Object.keys(frames).forEach(k=>{ frames[k].remove(); delete frames[k]; }); showSystem(activeSys); }
+function reloadFrames(){ shelfSaveState=''; window.dispatchEvent(new Event('uriba-visibilitychange')); Object.keys(frames).forEach(k=>{ frames[k].remove(); delete frames[k]; }); showSystem(activeSys); }
 
 // ---------- 保存の状態 ----------
 function renderStatus(s){
-  const el=$('sync'); el.className='sync '+s.state+(s.pending?' has':'');
+  const shelf=activeSys==='uriba' ? shelfSaveState : '';
+  const shelfError=s.state!=='err'&&shelf==='failed';
+  const shelfSaving=s.state==='ok'&&shelf==='saving';
+  const state=shelfError?'err':shelfSaving?'saving':s.state;
+  const el=$('sync'); el.className='sync '+state+(s.pending||shelfSaving?' has':'');
   $('sync-text').textContent = s.state==='err' ? (s.error||'保存できません')
+    : shelfError ? '棚を 保存できていません'
     : s.state==='off' ? (s.pending?`ネットなし・未送信 ${s.pending}件（つながると送ります）`:'ネットなし（見るだけ）')
-    : s.state==='saving' ? `保存中…${s.pending?` ${s.pending}件`:''}` : '保存済み';
+    : state==='saving' ? `保存中…${s.pending?` ${s.pending}件`:''}` : '保存済み';
   // 5.11（点検 r3 の P3）：ワークスケジュールの細い見出し（body.ws-compact）だけが読む 短い言い方。上の文字は そのまま（FF管理・カレンダーの見た目には 出ない）
-  const sh = s.state==='err' ? (/受信/.test(s.error||'')?'受信エラー':'保存エラー') : s.state==='off' ? (s.pending?`未送信 ${s.pending}件`:'ネットなし') : s.state==='saving' ? `保存中${s.pending?` ${s.pending}件`:''}` : '';
+  const sh = shelfError ? '棚 保存エラー' : s.state==='err' ? (/受信/.test(s.error||'')?'受信エラー':'保存エラー') : s.state==='off' ? (s.pending?`未送信 ${s.pending}件`:'ネットなし') : state==='saving' ? `保存中${s.pending?` ${s.pending}件`:''}` : '';
   if(sh) el.setAttribute('data-short',sh); else el.removeAttribute('data-short');
 }
 

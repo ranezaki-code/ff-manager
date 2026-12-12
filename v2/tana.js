@@ -12,18 +12,6 @@
     return { lines, columns, width: Math.min(width / columns, width * 3 / 8) };
   }
 
-  function paste(text, rowCount) {
-    if (!rowCount) return [];
-    return text.split(/\r?\n/).flatMap(line => {
-      const name = line.trim();
-      if (!name) return [];
-      const marked = name.match(/^(?:段\s*)?(\d+)(?:\s*[:：.、]\s*|\s+)(.+)$/);
-      if (!marked) return [{ row: 0, name }];
-      const row = Number(marked[1]) - 1;
-      return [{ row: row >= 0 && row < rowCount ? row : 0, name: row >= 0 && row < rowCount ? marked[2].trim() : name }];
-    });
-  }
-
   function findBox(rows, id) {
     for (const [row, boxes] of rows.entries()) {
       const index = boxes.findIndex(box => box.id === id);
@@ -40,6 +28,13 @@
         if (!rows[first] || !second.trim()) return false;
         rows[first].push({ id: crypto.randomUUID(), name: second.trim() });
         return true;
+      case 'add-many': {
+        if (!rows[first]) return false;
+        const names = second.map(name => name.trim()).filter(Boolean);
+        if (!names.length) return false;
+        for (const name of names) rows[first].push({ id: crypto.randomUUID(), name });
+        return true;
+      }
       case 'row-add':
         rows.push([]);
         return true;
@@ -147,6 +142,7 @@
       next = { ...next, removed: next.removed.slice(-60) };
       busy = true;
       try {
+        options.saving?.();
         const result = await store.be.txn(readIds, docs => {
           const date = today();
           const changedWeek = current.from !== Uriba.nextWeek(date);
@@ -254,5 +250,5 @@
     return { added, removed, moved, count: added.size + removed.length + moved.size + Math.abs(before.length - after.length) };
   }
 
-  window.Tana = { available, layout, paste, canLift, open, exportZones, conflict };
+  window.Tana = { available, layout, canLift, open, exportZones, conflict, tooLarge };
 })();

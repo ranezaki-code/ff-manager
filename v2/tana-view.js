@@ -21,13 +21,13 @@
     const controls = make('div', '', 'tana-controls');
     const meta = make('div', '', 'tana-meta');
     root.replaceChildren(heading, meta, status, rack, controls);
-    let drafts = [], listText = '', entryRow = -1, entryName = '', selected = '', highlight = '';
+    let entryRow = -1, entryName = '', selected = '', highlight = '';
     let pointer, skipClick = false, blocked = false, waiting = false, closed = false, message = '';
     const active = () => !closed && options.editing && options.allowed();
     const fit = () => {
       for (const grid of rack.querySelectorAll('.tana-grid')) {
         const width = grid.clientWidth;
-        const boxes = [...grid.children].filter(box => box.matches('.tana-box, .tana-draft'));
+        const boxes = [...grid.children].filter(box => box.matches('.tana-box'));
         const { columns, width: cell } = Tana.layout(boxes.length, width, options.minCellWidth?.());
         grid.style.setProperty('--columns', columns);
         grid.style.setProperty('--cell', cell + 'px');
@@ -48,7 +48,8 @@
       waiting = true;
       paintStatus();
       try {
-        await shelf.read(active());
+        if (!await shelf.read(active())) return;
+        if (!closed && options.editing) options.saveStatus?.('saved');
         blocked = false;
         message = '';
         selected = highlight = '';
@@ -67,7 +68,7 @@
     async function save(operation, done) {
       if (!active() || blocked || waiting) return false;
       waiting = true;
-      for (const control of rack.querySelectorAll('button')) control.disabled = true;
+      for (const control of rack.querySelectorAll('button, textarea')) control.disabled = true;
       for (const control of controls.querySelectorAll('button, input, textarea')) control.disabled = true;
       try {
         if (options.ensureActor && !await options.ensureActor()) return false;
@@ -75,12 +76,18 @@
         paintStatus();
         options.touch();
         const result = await operation();
-        if (result === true) options.changed?.();
+        if (result === true) {
+          options.saveStatus?.('saved');
+          options.changed?.();
+        } else if (result === Tana.conflict || result === Tana.tooLarge) {
+          options.saveStatus?.('failed');
+        }
         blocked = result === Tana.conflict;
         message = typeof result === 'string' ? result : '';
         if (result === true) done?.();
         return result === true;
       } catch (_) {
+        options.saveStatus?.('failed');
         message = '棚を 保存できませんでした';
         return false;
       } finally {
@@ -89,11 +96,55 @@
       }
     }
 
-    function add(row, name, done) {
-      return save(() => shelf.change('add', row, name), () => {
-        highlight = shelf.data.rows[row].at(-1).id;
-        done?.();
-      });
+    function closeEntry() {
+      entryRow = -1;
+      entryName = '';
+    }
+
+    function openEntry(row) {
+      entryRow = entryRow === row ? -1 : row;
+      draw();
+      if (entryRow < 0) return;
+      const section = rack.children[row].querySelector('.tana-row');
+      const form = rack.children[row].querySelector('.tana-entry');
+      form.querySelector('textarea').focus({ preventScroll: true });
+      const height = document.documentElement.clientHeight;
+      const together = form.getBoundingClientRect().bottom - section.getBoundingClientRect().top;
+      (together <= height / 2 ? section : form).scrollIntoView({ block: 'start', inline: 'nearest' });
+    }
+
+    function drawEntry(row) {
+      const form = make('form', '', 'tana-entry');
+      const label = make('label', '段' + (row + 1) + ' に 足す');
+      const area = make('textarea');
+      area.rows = 5;
+      area.value = entryName;
+      area.placeholder = '商品名（1行に 1品。まとめて貼れます）';
+      label.append(area);
+      const actions = make('div', '', 'tana-actions');
+      const submit = make('button', '', 'tana-entry-submit');
+      const names = () => entryName.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      function paintSubmit() {
+        const count = names().length;
+        submit.textContent = (count ? count + '品を ' : '') + '段' + (row + 1) + 'に 入れる';
+        submit.disabled = !count || blocked || waiting;
+      }
+      area.oninput = () => {
+        entryName = area.value;
+        paintSubmit();
+      };
+      form.onsubmit = event => {
+        event.preventDefault();
+        const products = names();
+        if (products.length) save(() => shelf.change('add-many', row, products), () => {
+          highlight = shelf.data.rows[row].at(-1).id;
+          closeEntry();
+        });
+      };
+      actions.append(submit, button('閉じる', () => { closeEntry(); draw(); }));
+      form.append(label, actions);
+      paintSubmit();
+      return form;
     }
 
     function begin(event, node, box, row, index) {
@@ -199,34 +250,21 @@
         }
         grid.append(node);
       }
-      if (active()) for (const draft of drafts.filter(item => item.row === row)) {
-        const preview = make('div', '', 'tana-draft');
-        const confirmBox = button('確かめて入れる', () => add(row, draft.name, () => {
-          drafts = drafts.filter(item => item !== draft);
-          listText = drafts.map(item => (item.row + 1) + ' ' + item.name).join('\n');
-        }));
-        preview.append(make('span', draft.name), confirmBox);
-        grid.append(preview);
-      }
       grid.append(make('span', '空き', 'tana-space'));
       const label = make('div', '', 'tana-label');
       label.append(make('strong', '段' + (row + 1)));
       if (active()) {
-        const plus = button('＋', () => {
-          if (entryRow !== row) entryName = '';
-          entryRow = row;
-          draw();
-          controls.querySelector('input')?.focus();
-        });
+        const plus = button('＋', () => openEntry(row));
         plus.setAttribute('aria-label', '段' + (row + 1) + ' に 商品を足す');
+        plus.setAttribute('aria-expanded', String(entryRow === row));
         const minus = button('−', () => {
           if (boxes.length) {
             message = '先に商品を動かしてください';
             paintStatus();
           } else if (confirm('段' + (row + 1) + ' を減らしますか？')) {
             save(() => shelf.change('row-remove', row), () => {
-              entryRow = -1;
-              drafts = drafts.map(item => ({ ...item, row: item.row > row ? item.row - 1 : Math.max(0, Math.min(item.row, shelf.data.rows.length - 1)) }));
+              if (entryRow === row) closeEntry();
+              else if (entryRow > row) entryRow--;
             });
           }
         });
@@ -235,20 +273,26 @@
         label.append(plus, minus);
       }
       section.append(label, grid);
-      return section;
+      const entry = make('div', '', 'tana-tier');
+      entry.append(section);
+      if (active() && entryRow === row) {
+        section.classList.add('tana-entry-row');
+        entry.append(drawEntry(row));
+      }
+      return entry;
     }
 
     function drawRack() {
+      root.classList.toggle('tana-entry-open', active() && !!shelf.data?.rows[entryRow]);
       if (!shelf.data?.rows.length) {
         rack.replaceChildren(...(shelf.data ? [make('p', '段がありません')] : []));
         return;
       }
       shelf.data.rows.forEach((boxes, row) => {
         const current = rack.children[row];
-        const state = JSON.stringify([boxes, active(), boxes.find(box => box.id === selected)?.id,
+        const state = JSON.stringify([boxes, active(), entryRow === row, boxes.find(box => box.id === selected)?.id,
           boxes.find(box => box.id === highlight)?.id]);
-        const hasDraft = active() && drafts.some(item => item.row === row);
-        if (current?.dataset.state === state && !hasDraft && !current.querySelector('.tana-draft')) return;
+        if (current?.dataset.state === state) return;
         const next = drawRow(boxes, row);
         next.dataset.state = state;
         if (current) current.replaceWith(next);
@@ -288,7 +332,7 @@
       actions.append(button('＋ 段を足す', () => save(() => shelf.change('row-add'))));
       if (shelf.undoable) actions.append(button('元に戻す', () => save(() => shelf.undo(), () => {
         selected = highlight = '';
-        entryRow = -1;
+        closeEntry();
       })));
       const selectedBox = shelf.data.rows.flat().find(box => box.id === selected);
       if (selectedBox) actions.append(button('棚から外す', () => {
@@ -297,33 +341,6 @@
         }
       }));
       controls.append(actions);
-      if (shelf.data.rows[entryRow]) {
-        const form = make('form', '', 'tana-actions');
-        const input = make('input');
-        input.required = true;
-        input.value = entryName;
-        input.oninput = () => { entryName = input.value; };
-        input.placeholder = '商品名';
-        input.setAttribute('aria-label', '段' + (entryRow + 1) + ' の商品名');
-        const submit = make('button', '足す');
-        form.onsubmit = event => {
-          event.preventDefault();
-          add(entryRow, input.value, () => { entryRow = -1; entryName = ''; });
-        };
-        form.append(input, submit, button('閉じる', () => { entryRow = -1; entryName = ''; draw(); }));
-        controls.append(form);
-      }
-      const list = make('label', '一覧を貼る');
-      const textarea = make('textarea');
-      textarea.value = listText;
-      textarea.placeholder = '1行1品。段の番号を先頭に付けられます';
-      textarea.oninput = () => {
-        listText = textarea.value;
-        drafts = Tana.paste(listText, shelf.data.rows.length);
-        drawRack();
-      };
-      list.append(textarea);
-      controls.append(list);
       const archive = make('section', '', 'tana-archive');
       archive.append(make('h3', '外した商品'));
       if (!shelf.data.removed.length) archive.append(make('div', 'なし'));
@@ -346,9 +363,8 @@
             if (!active() || blocked || waiting) return;
             if (confirm(date + ' の棚に戻します。今の棚は控えに残ります。')) {
               save(() => shelf.restoreVersion(version.rev), () => {
-                selected = highlight = entryName = listText = '';
-                drafts = [];
-                entryRow = -1;
+                selected = highlight = '';
+                closeEntry();
               });
             }
           }));
@@ -356,7 +372,9 @@
       }
       controls.append(history);
       for (const node of root.querySelectorAll('button, input, textarea')) {
-        if (!status.contains(node)) node.disabled = blocked || waiting;
+        if (!status.contains(node)) {
+          node.disabled = blocked || waiting || (node.matches('.tana-entry-submit') && !entryName.trim());
+        }
       }
     }
 
@@ -365,6 +383,7 @@
       closed = true;
       stop();
       observer.disconnect();
+      root.classList.remove('tana-entry-open');
       root.replaceChildren();
     };
   }

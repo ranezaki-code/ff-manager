@@ -57,14 +57,6 @@
       shelf.data.removed.some(box => box.id === id && box.removedOn === '2026-12-08') &&
       await shelf.change('restore', id) && shelf.data.rows.flat().some(box => box.id === id);
   });
-  await check('一覧の空欄は消さない・確かめる1回で1品', async () => {
-    const shelf = await make();
-    const count = shelf.data.rows.flat().length;
-    const list = Tana.paste('\n2 焼そばB\n\nうどんA', 2);
-    return Tana.paste('\n ', 2).length === 0 && list.length === 2 && list[0].row === 1 &&
-      await shelf.change('add', list[0].row, list[0].name) &&
-      shelf.data.rows.flat().length === count + 1;
-  });
   await check('2台の同時保存・読み直す・lostなし', async () => {
     const a = await make(), b = await make();
     const id = store().id('r', 'tana~sample', 'z:sokuseki');
@@ -118,6 +110,190 @@
     try { return await run(frame.contentWindow); }
     finally { frame.remove(); }
   }
+
+  await check('段の＋でまとめて足す・入力を保ったまま段を移る・1回で元に戻す', async () => {
+    const states = [];
+    const shelf = Tana.open(store(), 'sample', 'batch', { saving: () => states.push('saving') });
+    await shelf.read();
+    await shelf.change('row-add');
+    states.length = 0;
+    const row = shelf.data.rows.length - 1;
+    const root = document.body.appendChild(document.createElement('section'));
+    let actor = false;
+    const close = Tana.mount(root, shelf, {
+      name: '棚A', editing: true, allowed: () => true, touch() {}, show() {},
+      ensureActor: async () => actor, saveStatus: state => states.push(state)
+    });
+    const plus = index => root.querySelector('.tana-row[data-row="' + index + '"] .tana-label button');
+    const area = () => root.querySelector('.tana-entry textarea');
+    const submit = () => root.querySelector('.tana-entry button');
+    try {
+      await until(() => plus(row));
+      plus(row).click();
+      if (!area() || !submit().disabled || area().rows !== 5 || document.activeElement !== area()) return false;
+      area().value = '  ２ カップ麺Ａ\n\n  カップ麺B ';
+      area().dispatchEvent(new Event('input'));
+      plus(0).click();
+      plus(row).click();
+      if (submit().textContent !== '2品を 段' + (row + 1) + 'に 入れる') return false;
+      plus(row).click();
+      if (area()) return false;
+      plus(row).click();
+      submit().click();
+      await until(() => !submit().disabled);
+      if (!area().value || states.length !== 1) return false;
+      const versions = shelf.backups.length;
+      actor = true;
+      const go = submit();
+      go.click();
+      go.click();
+      await until(() => !area());
+      if (shelf.backups.length !== versions + 1 ||
+          shelf.data.rows[row].map(box => box.name).join('|') !== '２ カップ麺Ａ|カップ麺B' ||
+          states.join() !== 'saved,saving,saved') return false;
+      [...root.querySelectorAll('button')].find(node => node.textContent === '元に戻す').click();
+      await until(() => shelf.data.rows[row].length === 0);
+      return !root.querySelector('.tana-draft') && !root.textContent.includes('一覧を貼る');
+    } finally {
+      close();
+      root.remove();
+    }
+  });
+  await check('来週の段を減らしても入力先が合う・保存失敗と読み直しで入力を保つ', async () => {
+    const db = store();
+    const states = [];
+    const open = options => Tana.open(db, 'sample', 'batch-next', { next: true, ...options });
+    const shelf = open({ saving: () => states.push('saving') });
+    await shelf.read();
+    await shelf.change('row-add');
+    const root = document.body.appendChild(document.createElement('section'));
+    const confirmBefore = window.confirm;
+    const { txn, get } = db.be;
+    const close = Tana.mount(root, shelf, {
+      name: '来週の棚', editing: true, allowed: () => true, touch() {}, show() {},
+      saveStatus: state => states.push(state)
+    });
+    const q = selector => root.querySelector(selector);
+    const area = () => q('.tana-entry textarea');
+    const click = label => q('[aria-label="' + label + '"]').click();
+    const submit = () => q('.tana-entry-submit');
+    const retry = () => q('.tana-status button').click();
+    const input = value => {
+      area().value = value;
+      area().dispatchEvent(new Event('input'));
+    };
+    try {
+      window.confirm = () => true;
+      await until(() => q('.tana-history'));
+      click('段2 に 商品を足す');
+      input('カップ麺A');
+      click('段1 を減らす');
+      await until(() => submit()?.textContent === '1品を 段1に 入れる');
+      click('段1 を減らす');
+      await until(() => !area());
+      q('.tana-actions > button').click();
+      await until(() => q('.tana-row .tana-label button'));
+      click('段1 に 商品を足す');
+
+      const failure = async (value, localMessage) => {
+        input(value);
+        states.length = 0;
+        submit().click();
+        await until(() => q('.tana-status').textContent.includes(localMessage));
+        return area().value === value && states.join() === 'saving,failed';
+      };
+
+      db.be.txn = async () => { throw Error('test transaction'); };
+      if (!await failure('カップ麺A', '棚を 保存できませんでした')) return false;
+      db.be.txn = txn;
+      if (!await failure('A'.repeat(1024 * 1024), 'この棚は大きすぎて保存できません')) return false;
+
+      const other = open();
+      await other.read();
+      await other.change('row-add');
+      if (!await failure('カップ麺B', 'ほかの端末が変えました。')) return false;
+      await other.read();
+      if (states.join() !== 'saving,failed') return false;
+      db.be.get = async () => { throw Error('test read'); };
+      retry();
+      await until(() => q('.tana-status').textContent.includes('棚を 読めませんでした'));
+      if (area().value !== 'カップ麺B' || states.join() !== 'saving,failed') return false;
+      db.be.get = get;
+      retry();
+      await until(() => !submit()?.disabled);
+      if (area().value !== 'カップ麺B' || states.at(-1) !== 'saved') return false;
+      submit().click();
+      await until(() => !area());
+      states.length = 0;
+      click('段1 を減らす');
+      return states.length === 0 && shelf.data.rows[0][0].name === 'カップ麺B' &&
+        q('.tana-status').textContent === '先に商品を動かしてください';
+    } finally {
+      db.be.txn = txn;
+      db.be.get = get;
+      window.confirm = confirmBefore;
+      close();
+      root.remove();
+    }
+  });
+
+
+  await check('棚の保存表示は売場だけ・優先順・店と枠を切りかえると消える', async () => {
+    const dom = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html');
+    for (const script of dom.querySelectorAll('script[src^="https:"],script[src^="../autoupdate.js"]')) script.remove();
+    const boot = [...dom.scripts].find(script => script.textContent.includes('function uribaAvailable'));
+    boot.textContent = boot.textContent.replace('  boot();', '');
+    const base = dom.createElement('base');
+    base.href = location.href;
+    dom.head.prepend(base);
+    return withFrame('<!doctype html>' + dom.documentElement.outerHTML, async entry => {
+      const mem = new entry.V2.MemoryCloud();
+      const db = new entry.V2.Store({ backend: mem.device(), kv: new entry.V2.MemKV(), snapshot: false });
+      const id = 'status-test';
+      (await db.open('meta', 'meta')).setState({ stores: [{ id, name: '大町' }, { id: 'other', name: '大町' }] });
+      await db.settle();
+      entry.V2.connect = async () => db;
+      await entry.start('');
+      entry.setCurrent(id);
+      entry.showSystem('uriba');
+      const frame = entry.eval('frames.uriba');
+      const doc = await until(() => frame.contentDocument?.getElementById('tana-panel') && frame.contentDocument);
+      const sync = entry.document.getElementById('sync');
+      const message = () => entry.document.getElementById('sync-text').textContent;
+      const notify = state => entry.V2APP.shelfSaveStatus(doc, id, state);
+      notify('saving');
+      if (message() !== '保存中…' || sync.dataset.short !== '保存中') return false;
+      entry.renderStatus({ state: 'off', pending: 0 });
+      if (message() !== 'ネットなし（見るだけ）') return false;
+      notify('failed');
+      entry.renderStatus({ state: 'off', pending: 0 });
+      if (!sync.classList.contains('err') || message() !== '棚を 保存できていません' ||
+          sync.dataset.short !== '棚 保存エラー') return false;
+      entry.renderStatus({ state: 'err', error: '受信エラー', pending: 0 });
+      if (message() !== '受信エラー') return false;
+      for (const sys of ['ff', 'ws', 'cal', 'home']) {
+        entry.showSystem(sys);
+        if (message() !== '保存済み') return false;
+        entry.showSystem('uriba');
+        if (message() !== '棚を 保存できていません') return false;
+      }
+      notify('saving');
+      if (message() !== '棚を 保存できていません') return false;
+      notify('saved');
+      if (message() !== '保存済み') return false;
+      notify('failed');
+      entry.reloadFrames();
+      notify('failed');
+      if (message() !== '保存済み') return false;
+      const replacement = entry.eval('frames.uriba');
+      const current = await until(() => replacement.contentDocument?.getElementById('tana-panel') && replacement.contentDocument);
+      entry.V2APP.shelfSaveStatus(current, id, 'failed');
+      entry.setCurrent('other');
+      entry.V2APP.shelfSaveStatus(current, id, 'failed');
+      return message() === '保存済み';
+    }, true);
+  });
+
 
   await check('実画面の幅・折り返し・作業の箱に操作なし', () =>
     withFrame('uriba/index.html?embedded=1&mem=1', async win => {
@@ -350,12 +526,12 @@
       if (root.textContent.includes('前の版に戻す')) return false;
       close();
       close = Tana.mount(root, shelf, { ...options, editing: true });
-      await until(() => root.querySelector('textarea'));
+      await until(() => root.querySelector('.tana-history'));
       if (!root.textContent.includes('外した商品') || !root.textContent.includes('なし')) return false;
       close();
       await shelf.change('remove', shelf.data.rows[0][0].id, '2026-12-08');
       close = Tana.mount(root, shelf, { ...options, editing: true });
-      await until(() => root.querySelector('textarea'));
+      await until(() => root.querySelector('.tana-history'));
       const buttons = [...root.querySelectorAll('button')];
       if (root.querySelector('details') || !root.textContent.includes('前の版に戻す') ||
           !root.textContent.includes('カップ麺A　2026-12-08') ||

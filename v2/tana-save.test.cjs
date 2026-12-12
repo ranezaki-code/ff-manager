@@ -118,3 +118,29 @@ test('transaction leaves the iframe input untouched', async () => {
   assert.equal(await run('backend.txn([], () => changes)'), state);
   assert.equal(JSON.stringify(state), before);
 });
+
+test('two batch saves preserve names, order, backups and one-step undo across iframe realms', async () => {
+  const open = setup()(`next => Tana.open(
+    new V2.Store({ backend, kv: new V2.MemKV(), space: 'test' }), 'sample', 'a',
+    { next, today: () => '2026-12-14', actor: () => 'クルーA' }
+  )`);
+  for (const next of [false, true]) {
+    const shelf = open(next);
+    await shelf.read();
+    assert.equal(await shelf.change('row-add'), true);
+    const row = shelf.data.rows.length - 1;
+    const first = ['２ カップ麺Ａ', '1 カップ麺B'];
+    const second = ['カップ麺C', 'カップ麺D'];
+    const versions = shelf.backups.length;
+    assert.equal(await shelf.change('add-many', row, first), true);
+    assert.equal(await shelf.change('add-many', row, second), true);
+    const reader = open(next);
+    await reader.read();
+    const names = s => Array.from(s.data.rows[row], box => box.name);
+    assert.deepEqual(names(reader), [...first, ...second]);
+    assert.equal(reader.backups.length, versions + 2);
+    assert.equal(await shelf.undo(), true);
+    await reader.read();
+    assert.deepEqual(names(reader), first);
+  }
+});

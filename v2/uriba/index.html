@@ -341,15 +341,20 @@ body.shelf-work .row[data-task] .reason .tr{display:block}
 .tana-status button{margin-left:8px}
 .tana-rack{padding:6px;border:4px solid #68737f;border-radius:5px;background:#b6bec6}
 .tana-row{display:grid;grid-template-columns:52px minmax(0,1fr);border-bottom:5px solid #586572;background:#fff;padding-bottom:4px}
-.tana-row+.tana-row{margin-top:5px}
+.tana-tier+.tana-tier{margin-top:5px}
 .tana-grid{display:grid;position:relative;grid-template-columns:repeat(var(--columns,1),minmax(0,var(--cell,100%)));min-height:72px;background:#e7ebef}
 .tana-grid.has-space{grid-template-columns:repeat(var(--columns,1),minmax(0,var(--cell,37.5%))) minmax(0,1fr)}
-.tana-box,.tana-draft,.tana-ghost{min-width:0;min-height:48px;padding:5px 3px;border:1px solid #a8b5c1;border-top:7px solid var(--band,#436b8e);border-radius:3px;color:#213243;background:#fff;font-size:14px;line-height:1.3;text-align:center;display:grid;align-content:center;overflow-wrap:anywhere;white-space:normal}
+.tana-box,.tana-ghost{min-width:0;min-height:48px;padding:5px 3px;border:1px solid #a8b5c1;border-top:7px solid var(--band,#436b8e);border-radius:3px;color:#213243;background:#fff;font-size:14px;line-height:1.3;text-align:center;display:grid;align-content:center;overflow-wrap:anywhere;white-space:normal}
 button.tana-box{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 .tana-box[aria-pressed=true]{background:#dceefd}
 .tana-box.tana-new{box-shadow:inset 0 0 0 3px #fac529}
-.tana-draft{border:2px dashed #718598;background:#f8fbfd}
-.tana-draft button{min-width:0;padding:2px;font-size:14px;margin-top:3px;overflow-wrap:anywhere}
+.tana-entry-row{outline:3px solid #2b6bd3;outline-offset:-2px}
+.tana-entry{min-width:0;margin-top:5px;padding:10px;border:2px solid #2b6bd3;border-radius:14px;background:#e8f0ff;color:#2058b1;font-size:16px}
+.tana-entry label{display:block;font-weight:bold}
+.tana-entry textarea{box-sizing:border-box;display:block;width:100%;min-width:0;margin-top:5px;padding:8px 10px;border:1px solid #9fb5d2;border-radius:10px;background:white;color:#213243;font:inherit;font-weight:normal;line-height:1.4;resize:vertical}
+.tana-entry button{min-height:44px;font-size:16px;white-space:normal}
+.tana-entry .tana-entry-submit{background:#2b6bd3;border-color:#2b6bd3;color:white;font-weight:bold}
+.tana-entry-open::after{content:"";display:block;height:100dvh}
 .tana-space{display:none;color:#465667;text-align:center;align-self:center;font-size:14px}
 .has-space .tana-space{display:grid;place-items:center;align-self:stretch;grid-column:-2;border:1px dashed #a1aebb}
 .has-space.is-empty .tana-space{grid-column:1 / -1}
@@ -361,9 +366,6 @@ button.tana-box{touch-action:none;user-select:none;-webkit-user-select:none;-web
 .tana-mark{position:absolute;width:4px;background:#1462a6;pointer-events:none}
 .tana-ghost{position:fixed;z-index:10000;transform:translate(-50%,-100%);width:min(128px,35vw);box-shadow:0 4px 12px #0004;pointer-events:none}
 .tana-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px;overflow-wrap:anywhere}
-.tana-controls label{display:block;margin-top:8px}
-.tana-controls textarea,.tana-controls input{font:inherit;min-height:48px;width:min(100%,320px);border:1px solid #a8c9e4;border-radius:5px;padding:5px}
-.tana-controls textarea{display:block}
 .tana-controls :is(.tana-archive,.tana-history){margin-top:8px}
 .tana-controls h3{margin:0;font-size:inherit}
 @media(max-width:640px){
@@ -885,8 +887,8 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
 </dialog>
 <script src="../core.js?v=15e9ff96"></script>
 <script src="../uribaspec.js?v=4453688d"></script>
-<script src="../tana.js?v=87ebf66b"></script>
-<script src="../tana-view.js?v=987aed3d"></script>
+<script src="../tana.js?v=4419be9b"></script>
+<script src="../tana-view.js?v=4394e61a"></script>
 <script>
 (async function () {
   const $ = id => document.getElementById(id);
@@ -2946,7 +2948,9 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
     tanaMode = mode;
     tanaPanel.hidden = !visible || !assortment;
     document.body.classList.toggle('assortment-shelf', !!visible && assortment);
+    const saveStatus = state => host?.shelfSaveStatus?.(document, sid, state);
     if (visible) closeTana = Tana.mount(tanaPanel, Tana.open(store, sid ?? 'sample', key, {
+      saving: () => saveStatus('saving'),
       next: assortment && nextShelf, actor: assortment ? actorName : undefined
     }), {
       name: Uriba.cellName(cell).replace(/\n/g, ' ') + (assortment ? (nextShelf ? ' 来週の棚' : ' 今週の棚') : ''),
@@ -2955,6 +2959,7 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
       allowed: () => assortment && (!host?.uribaVisible || host.uribaVisible(sid)),
       touch: () => {},
       ensureActor: ensureTanaActor,
+      saveStatus,
       changed: () => render(),
       show: registered => {
         tanaPanel.hidden = !assortment && !registered;
