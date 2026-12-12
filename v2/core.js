@@ -219,7 +219,7 @@
         var docs = {}; snaps.forEach(function (s, i) { docs[readIds[i]] = s.exists ? strip(s.data()) : null; });
         self.reads += readIds.length;
         out = fn(docs) || {}; var w = out.writes || {}; nw = Object.keys(w).length;
-        Object.keys(w).forEach(function (id) { var d = Object.assign({}, w[id]); d.at = firebase.firestore.FieldValue.serverTimestamp(); tx.set(col.doc(id), d); });
+        Object.keys(w).forEach(function (id) { var d = clone(w[id]); d.at = firebase.firestore.FieldValue.serverTimestamp(); tx.set(col.doc(id), d); });
       });
     }).then(function () { self.writes += nw; return out; })
       .catch(function (e) { if (fsOffline(e)) e.offline = true; throw e; });
