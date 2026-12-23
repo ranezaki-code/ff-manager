@@ -51,15 +51,17 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
       const waitFor=async fn=>{for(let i=0;i<50;i++){if(fn())return true;await sleep(100);}return false;};
       const click=(d,id)=>d.ev('document.getElementById('+J('mi-edit-'+id)+').click()');
       const admin=(d,ok)=>d.ev('isAdmin='+ok+';applyAdminMode();');
-      const open=()=>{admin(X,true);X.ev("document.getElementById('tab-list').click()");click(X,'open');};
+      const appearance=`document.getElementById('tab-db').click();[...document.querySelectorAll('.wsk-root nav button')].find(b=>b.textContent==='身だしなみの項目').click();`;
+      const open=(d=X)=>{admin(d,true);d.ev(appearance+"document.querySelector('#wsk-body button').click()");};
       const items=[{ja:'試験の点検',en:'Example check',ne:'नमुना जाँच'},{ja:'試験の追加',en:'',ne:''}];
       await run('default','未保存は 初めの5つと 同じ',()=>X.ev(`JSON.stringify(amPrePairItems())===JSON.stringify(AM_PRE_PAIR_ITEMS)&&AM_PRE_PAIR_ITEMS.length===5&&AM_PRE_PAIR_ITEMS.every(x=>x.ja&&x.en&&x.ne)&&!('amPrePairItems' in state)`));
       await run('admin','編集は 管理者だけ',()=>X.ev(`(()=>{
         setView('tasklist');amPrePairEditOpen();
         const b=document.getElementById('mi-edit-open');
         const denied=b.getClientRects().length===0&&amSheetName()!=='mi-edit';
-        isAdmin=true;applyAdminMode();document.getElementById('tab-list').click();
-        b.click();const allowed=b.getClientRects().length>0&&!!document.getElementById('mi-edit-rows');
+        isAdmin=true;applyAdminMode();${appearance}
+        const edit=document.querySelector('#wsk-body button'), visible=edit.getClientRects().length>0;
+        edit.click();const allowed=visible&&!!document.getElementById('mi-edit-rows');
         isAdmin=false;applyAdminMode();
         return denied&&allowed&&amSheetName()!=='mi-edit';
       })()`));
@@ -124,7 +126,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
       });
       await run('conflict','2台で開いた編集は 先の保存と 後の入力を守る',async()=>{
         open();
-        admin(Y,true);Y.ev("document.getElementById('tab-list').click()");click(Y,'open');
+        open(Y);
         click(X,'add');
         X.ev("[...document.querySelectorAll('[data-mi-lang=ja]')].at(-1).value='試験の追加'");
         Y.ev("document.querySelector('[data-mi-lang=ja]').value='試験の入力'");
@@ -744,7 +746,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           await sleep(250);
         };
         for(const [d,i] of [[X,0],[Y,1]]) d.ev('window.hoNow=Date.now(); state.amHere={test:{n:'+J(crew[i])+',at:new Date(hoNow).toISOString()}};setView("handover")');
-        check('5452-ui','タブ・くわしく・注意書きの表示',X.ev(`document.getElementById('tab-handover').textContent.includes('引き継ぎ事項') &&
+        check('5452-ui','タブ・くわしく・注意書きの表示',X.ev(`document.querySelector('#tab-handover>span').textContent==='引き継ぎ' &&
           !!document.getElementById('ho-details') && !document.getElementById('ho-privacy')`));
         check('5452-words','私がやります、名前の敬称',X.ev(`AM_HO_WORDS.got[0]==='私がやります' &&
           amHoDoer('見本さん')==='見本さん' && amHoDoer('')==='名前なし'`));
@@ -947,7 +949,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           compose.querySelector('textarea').value='';
           amHoRender();
           const badge=document.getElementById('tab-handover-late'), style=getComputedStyle(badge);
-          const overdue=!badge.hidden&&badge.textContent==='1'&&style.backgroundColor==='rgb(184, 33, 44)'&&style.color==='rgb(255, 255, 255)'&&badge.parentElement.ariaLabel==='引き継ぎ事項、過ぎた1件';
+          const overdue=!badge.hidden&&badge.textContent==='1'&&style.backgroundColor==='rgb(237, 241, 246)'&&style.color==='rgb(91, 107, 130)'&&badge.parentElement.ariaLabel==='引き継ぎ事項、過ぎた1件';
           return {blank,past,textOnly,overdue};
         }+')()');
         check('ho22','日を 選ばないと 追加しない',dueChecks.blank,J(dueChecks));
@@ -1000,6 +1002,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         X.ev('state.amHere={a:{n:"テストA",at:new Date().toISOString()}};setView("handover");');
         const p1=X.ev(`(()=>{
           const input=document.getElementById('ho-draft');
+          const compose=input.closest('details'); if(!compose.open) compose.querySelector('summary').click();
           input.focus(); input.value='P1 見本';
           input.dispatchEvent(new Event('input',{bubbles:true}));
           input.form.requestSubmit();
@@ -2341,16 +2344,16 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           try{
             state={requestTasks:['2026-12-01','2026-12-02','2026-12-05',''].map((dueDate,i)=>({id:'style'+i,text:'見本',dueDate}))};
             requestStripOpen=true;
-            panel.innerHTML=requestStripHtml(new Date(2026,11,2,12).getTime());
+            panel.id='nx-wrap'; panel.innerHTML=requestStripHtml(new Date(2026,11,2,12).getTime());
             document.body.append(panel);
             const band=panel.querySelector('.request-strip'), start=band.querySelector('button');
             const dates=[...band.querySelectorAll('.request-strip-row small span')].map(n=>n.textContent).join('|');
-            return band.textContent.includes('📌')&&band.textContent.includes('依頼 4')&&
+            return band.textContent.includes('手が 空いたら')&&band.textContent.includes('依頼 4')&&
               dates==='12/1 まで（切れ）|今日まで|12/5 まで|期限なし'&&
-              getComputedStyle(band).borderTopWidth==='3px'&&getComputedStyle(start).backgroundColor==='rgb(47, 95, 224)';
+              getComputedStyle(band).borderTopWidth==='1px'&&getComputedStyle(start).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(start).color==='rgb(29, 78, 216)';
           }finally{ panel.remove();state=saved;requestStripOpen=expanded; }
         })()`);
-        check('544-r3-style','📌 と件数、期限の4表示、3pxの枠と青い取りかかるボタン',stripStyle);
+        check('544-r3-style','手が 空いたら と件数、期限の4表示、1pxの枠と白地に青字の取りかかるボタン',stripStyle);
         for(const width of [390,768,1180]){
           $('rq-a').style.width=width+'px';
           $('rq-a').style.height='844px';
@@ -2372,8 +2375,8 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
             const style=getComputedStyle(band), urgent=band.querySelector('.request-due-urgent');
             return !!before&&current?.nextElementSibling===band&&band.nextElementSibling===later&&
               band.getBoundingClientRect().bottom<=col.getBoundingClientRect().bottom&&
-              style.borderTopColor==='rgb(47, 95, 224)'&&style.backgroundColor==='rgb(255, 255, 255)'&&
-              urgent&&getComputedStyle(urgent).color==='rgb(185, 28, 28)';
+              style.borderTopColor==='rgb(220, 227, 236)'&&style.backgroundColor==='rgb(255, 255, 255)'&&
+              urgent&&getComputedStyle(urgent).color==='rgb(201, 42, 42)';
           }finally{
             Date.now=clock; state.amWorks=original; delete state.requestTasks.find(r=>r.id==='rq-none').dueDate; renderMapView();
           }
@@ -3107,13 +3110,13 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
       const tot=()=>A.ev(`Object.keys(state.areaChecks||{}).reduce((n,k)=>n+(state.areaChecks[k]||[]).length,0)`), sheet=()=>A.ev('amSheetName()');
       const anon=()=>A.ev(`(()=>{ const b=Array.prototype.filter.call(document.querySelectorAll('#am-sheet button'),x=>/名前なしで/.test(x.textContent))[0]; if(b) b.click(); return !!b; })()`);
       const row=()=>A.ev(`(()=>{ const r=document.querySelectorAll('#amf-col .amf-r')[0]; r.click(); return amSheetName(); })()`);
-      const adminBtn=()=>A.ev(`(()=>{ const b=document.querySelector('#map-view .am-adminbar .am-cfgbtn'); if(!b) return 'none'; b.click(); return amSheetName(); })()`);
+      const adminBtn=()=>A.ev(`(()=>{ const b=document.querySelector('#map-view .am-adminbar .am-cfgbtn'); if(!b) return 'none'; b.click(); const opened=currentView==='dashboard'&&document.querySelector('.wsk-root nav button')?.getClientRects().length; setView('map'); return opened?'dashboard':'none'; })()`);
       const t0=tot(), o={};
       A.ev(`setView('map'); _amPatrol='all'; amFToggle(true); renderMapView(); window.__h0=AM_HOLD_MS+'/'+AM_GUARD_MS;`); o.ms=A.ev('window.__h0');
       /* (a) 開いた直後の守り：0.2秒・0.45秒の名前のボタンは受けない。0.55秒なら受ける（受けなかった押しで のばさない） */
       o.a0=row(); await sleep(200); anon(); o.a1=[sheet(),tot()-t0]; await sleep(250); anon(); o.a2=[sheet(),tot()-t0]; await sleep(120); anon(); o.a3=[sheet(),tot()-t0];
       A.ev(`(()=>{ const b=document.querySelector('#am-snack button'); if(b) b.click(); })()`); o.a4=tot()-t0;
-      /* (b) 閉じた直後の守り：行は受けない（0.2秒）。管理者の 📝 は受ける（0.25秒）。行は 0.6秒なら受ける（のばさない） */
+      /* (b) 閉じた直後の守り：行は受けない（0.2秒）。管理者の「管理をひらく」は受ける（0.25秒）。行は 0.6秒なら受ける（のばさない） */
       await sleep(650); o.b0=row(); await sleep(600); anon(); o.b1=[sheet(),tot()-t0];
       await sleep(200); o.b2=row(); A.ev(`amCloseSheet()`); o.b3=adminBtn(); A.ev(`amCloseSheet()`); await sleep(350); o.b4=row();
       await sleep(600); A.ev(`amCloseSheet()`); A.ev(`(()=>{ const b=document.querySelector('#am-snack button'); if(b) b.click(); })()`); o.b5=tot()-t0;
@@ -3129,7 +3132,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
       await sync(); A.ev(`amUndoLast(); setView('map');`); await sync();
       check('64','守り（5.7）：開いた直後 0.5秒は 名前のボタンを受けない（0.2秒・0.45秒 → 記録 0）。受けなかった押しで のばさない（0.55秒で 1回で記録）。閉じた直後 0.5秒は 列の行を受けないが、管理者の 📝 は受ける。0.6秒なら 行は受ける。数字 → 数字 は すぐ押せる（守りを入れ直さない）。最後の数字で 名前のボタンが出た直後 0.5秒は 名前を受けない。数字をえらぶまで 名前のボタンは出ない（低い足）',
         o.ms==='500/500'&&o.a0==='card'&&J(o.a1)==='["card",0]'&&J(o.a2)==='["card",0]'&&J(o.a3)==='["",1]'&&o.a4===0
-        &&o.b0==='card'&&J(o.b1)==='["",1]'&&o.b2===''&&o.b3==='works'&&o.b4==='card'&&o.b5===0
+        &&o.b0==='card'&&J(o.b1)==='["",1]'&&o.b2===''&&o.b3==='dashboard'&&o.b4==='card'&&o.b5===0
         &&J(o.c0)==='["card",true,0]'&&J(o.c1)==='[1,"card",true]'&&J(o.c2)==='[2,"card",false,true]'&&J(o.c3)==='["card",0]'&&J(o.c4)==='["",1]'&&tot()===t0&&same(),   // 最後の記録は取り消しているので、数は元のまま
         `開いた直後 ${J(o.a1)}→${J(o.a2)}→${J(o.a3)}／閉じた直後 行「${o.b2}」📝「${o.b3}」0.6秒後「${o.b4}」／数字→数字→名前 ${J(o.c1)}→${J(o.c2)}→${J(o.c3)}→ひと息おいて ${J(o.c4)}`); }
     { // refreshCurrentView（5.7）：売場以外の画面のまま ほかの端末の中身が届いても、render()（繰り返しタスクの作成・保存）を呼ばない
@@ -4046,9 +4049,9 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         const data=map.cells.map(c=>[c.x,c.y,c.w,c.h].join(',')), svg=document.querySelector('#map-view svg.am-svg'), rot=document.querySelectorAll('#map-view svg [transform*="rotate"]').length;
         return JSON.stringify({n:map.cells.length, nd:g.length, same:drawn.join('|')===data.join('|'), drawn:drawn.join('|'), frame:map.frame?[map.frame.x,map.frame.y,map.frame.w,map.frame.h].join(','):null, rot, ver:APP_VERSION, hasM5:!!window.__m5}); })()`));
       check('96a','地図の形と位置（5.11）：マスは 59個・描いた四角 x,y,w,h が 登録の中身と 1つも ちがわない・5.10 の描き（59マスの並び）と同じ・店の枠（登録の中身）は 0,0,878,1803・回していない・虫めがね／「拡大する」は出ない',
-        o.n===59&&o.nd===59&&o.same&&dj(o.drawn)===3659921090&&o.frame==='0,0,878,1803'&&o.rot===0&&o.ver==='5.46.2'&&o.hasM5&&A.ev(`(()=>{ const b=document.querySelector('.am-zoombtn'); return !b||getComputedStyle(b).display==='none'; })()`)===true&&A.ev(`!document.getElementById('mm-lens')`)===true,
+        o.n===59&&o.nd===59&&o.same&&dj(o.drawn)===3659921090&&o.frame==='0,0,878,1803'&&o.rot===0&&o.ver==='5.48.0'&&o.hasM5&&A.ev(`(()=>{ const b=document.querySelector('.am-zoombtn'); return !b||getComputedStyle(b).display==='none'; })()`)===true&&A.ev(`!document.getElementById('mm-lens')`)===true,
         `マス ${o.n}/${o.nd}・同じ ${o.same}・並びの数 ${dj(o.drawn)}・枠 ${o.frame}・回転 ${o.rot}・版 ${o.ver}`);
-      const t=JSON.parse(A.ev(`(()=>{ renderMapView(); const s=window.__m5.S.s, svg=document.querySelector('#map-view svg.am-svg'), tx=[].slice.call(svg.querySelectorAll('text')), px=tx.map(t=>(parseFloat(t.getAttribute('font-size'))||0)*(t.getScreenCTM()?Math.hypot(t.getScreenCTM().a,t.getScreenCTM().b):s)).filter(Boolean).sort((a,b)=>a-b); const inf=window.__m5.info().cells||[]; return JSON.stringify({n:px.length, min:px.length?Math.round(px[0]*100)/100:null, scale:s, wkSmall:inf.filter(x=>x.wk&&x.fs>0&&x.fs<9.9).length, wkN:inf.filter(x=>x.wk).length, lost:inf.filter(x=>x.mode==='lost').length}); })()`));
+      await A.ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))'); const t=JSON.parse(A.ev(`(()=>{ renderMapView(); const s=window.__m5.S.s, svg=document.querySelector('#map-view svg.am-svg'), tx=[].slice.call(svg.querySelectorAll('text')), px=tx.map(t=>(parseFloat(t.getAttribute('font-size'))||0)*(t.getScreenCTM()?Math.hypot(t.getScreenCTM().a,t.getScreenCTM().b):s)).filter(Boolean).sort((a,b)=>a-b); const inf=window.__m5.info().cells||[]; return JSON.stringify({n:px.length, min:px.length?Math.round(px[0]*100)/100:null, scale:s, wkSmall:inf.filter(x=>x.wk&&x.fs>0&&x.fs<9.9).length, wkN:inf.filter(x=>x.wk).length, lost:inf.filter(x=>x.mode==='lost').length}); })()`));
       check('96b','作業のあるマスの字（5.11・5.29）：画面にかいた字は ぜんぶ 読める 下限（10px）以上・地図 全体で 1つの 大きさ（5.29：札と 線は 出さない。入らない マスは 字を 出さない）',
         t.wkSmall===0&&t.wkN>0&&(t.n>0?t.min>=9.9:t.scale<0.15), /* 5.29：地図が とても 小さい（1単位 0.15px 未満）枠では 下限の 字が どの マスにも 入らない＝字を 出さない（外の 札は 出さない） */`字 ${t.n}個・いちばん小さい ${t.min}px・作業のあるマス ${t.wkN}（11px未満 ${t.wkSmall}・置けなかった札 ${t.lost}）・縮尺 ${t.scale}`);
       /* 入口（v2/index.html）の読み取りだけ（入口そのものは 開かない＝本物の保存先に つながない）。FF管理・カレンダーの時の上の形は 1字も変えない＝「<style> の中で 5.11 のたたみの部分を除いた物」が 5.10 の物と同じ */
@@ -4106,8 +4109,8 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         const lastIn=last.right<=tr.right+1; tabs.scrollLeft=0; tabs.style.scrollBehavior="";
         return JSON.stringify({n:vb.length,o0,o1,lastIn,hit:hit===g('admin-toggle')||g('admin-toggle').contains(hit),ts:Math.round(g('top-stack').getBoundingClientRect().height)}); })()`;
       const p2=[]; for(const w of [640,700,768,820,900,990]){ for(const adm of [true,false]){ Q.f.style.width=w+'px'; await sleep(400); Q.ev(`isAdmin=${adm}; applyAdminMode(); setView('map')`); await sleep(450); const r=JSON.parse(Q.ev(hdrJs)); r.w=w; r.adm=adm; p2.push(r); } }
-      const bad2=p2.filter(r=>r.o0!==0||r.o1!==0||!r.lastIn||!r.hit||r.n!==(r.adm?6:4));   // 5.40：引継ぎを 1つ 足した（管理者 6・従業員 4）
-      check('96f','管理者モード・従業員で、右上の 2つ（管理者／同期）が タブに かぶらない（点検 r3 の P2。幅 640〜990 の 6通り×2）：タブの見えている所と かさならない・タブを いちばん右まで送ると 最後のタブが 2つの手前に出る・管理者ボタンが 押せる・タブの数（管理者 6・従業員 4）',
+      const bad2=p2.filter(r=>r.o0!==0||r.o1!==0||!r.lastIn||!r.hit||r.n!==(r.adm?5:4));   // 5.48：管理を1つにまとめた
+      check('96f','管理者モード・従業員で、右上の 2つ（管理者／同期）が タブに かぶらない（点検 r3 の P2。幅 640〜990 の 6通り×2）：タブの見えている所と かさならない・タブを いちばん右まで送ると 最後のタブが 2つの手前に出る・管理者ボタンが 押せる・タブの数（管理者 5・従業員 4）',
         p2.length===12&&bad2.length===0,`12通り中 ずれ ${bad2.length}：${bad2.map(r=>r.w+(r.adm?'管':'従')+'(かさなり '+r.o0+'/'+r.o1+(r.lastIn?'':'・最後のタブが出ない')+(r.hit?'':'・押せない')+')').join(' ')||'なし'}｜上の帯の高さ ${p2.map(r=>r.ts).filter((x,i,a)=>a.indexOf(x)===i).join('/')}px`);
       Q.close();
       /* P3：入口の保存の印の短い言い方（細い見出しで 件数とエラーが 読めるように）。入口は 開かない（本物の保存先に つながない）。入口の文字から renderStatus だけを取り出して、にせの部品で 動かす。長い文字は 前と同じ・短い言い方は data-short に入る。CSS は body.ws-compact の時だけ短い言い方を出す */
@@ -4171,7 +4174,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
       const kz=JSON.parse(K.ev(`JSON.stringify({u:amIsoFig('（無い文）'),e:amIsoFig(''),n:amIsoFig(null),sp:amIsoFig(' 棚の奥まで補充されている ').length>0,keys:Object.keys(AM_ISO_BY_TEXT).length,ver:APP_VERSION})`));
       const okFig=k=>k.n===3&&k.fig.every(f=>f&&f[0]===1&&f[1]===1&&f[2]>60)&&k.order.every(o=>/^am-it>am-iso>am-ng$/.test(o))&&k.same;
       check('96q','作業カードの確認の絵（5.14）：品出し（赤・青）のカードの 3つの確認に、○と✕の立体の絵が1枚ずつ（確認の文 → 絵 → NG時アクションの順）。床・トイレのカードには 絵が出ない・文が合わない時は 空・カードを開いても データ（state）は変わらない',
-        okFig(k1)&&okFig(k2)&&k3.fig.every(f=>f===null)&&k4.fig.every(f=>f===null)&&k3.same&&k4.same&&kz.u===''&&kz.e===''&&kz.n===''&&kz.sp&&kz.keys===3&&kz.ver==='5.46.2',
+        okFig(k1)&&okFig(k2)&&k3.fig.every(f=>f===null)&&k4.fig.every(f=>f===null)&&k3.same&&k4.same&&kz.u===''&&kz.e===''&&kz.n===''&&kz.sp&&kz.keys===3&&kz.ver==='5.48.0',
         `品出し赤 ${JSON.stringify(k1.fig)}・青 ${JSON.stringify(k2.fig)}・床 ${k3.n}行で絵 ${k3.fig.filter(Boolean).length}・トイレ ${k4.n}行で絵 ${k4.fig.filter(Boolean).length}・合わない文 '${kz.u}'・データ同じ ${k1.same&&k2.same&&k3.same&&k4.same}`);
       /* 登録で 確認の文を直した店（state の作業の items が ちがう文）では、その行の絵は出ない（こわれない）。直した文は 試験の中で 別の入れ物にだけ入れ、元に戻す */
       const k5=JSON.parse(K.ev(`(()=>{ const bk=state.amWorks; try{ const ws=JSON.parse(JSON.stringify(amWorks())); const w=ws.find(x=>x.id==='stock_red'); w.items=[['棚の奥まで しっかり補充','奥まで'],w.items[1],w.items[2]]; state.amWorks=ws;
@@ -4429,17 +4432,17 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         n1.length===16&&n1bad.length===0,`16通り中 だめ ${n1bad.length}：${n1bad.map(r=>r.k+'（置けない '+r.lost+'＞r3 '+r.r3+'・最小 '+r.min+'px）').join(' ')||'なし'}｜置けない札の合計 ${n1.reduce((a,r)=>a+r.lost,0)}（r3 は ${n1.reduce((a,r)=>a+r.r3,0)}）`);
 
       /* N2：従業員の画面で 幅 700 でも、最後のタブ「引継ぎ」が 切れない（右の予約 152→135px）。右上の「従業員」・同期の 2つと かぶらない。管理者モードは 今までの 152px */
-      const T=await mk2(700,768); const hdrN=`(()=>{ const g=id=>document.getElementById(id), tabs=g('view-tabs'), tr=tabs.getBoundingClientRect(), vb=[].slice.call(tabs.querySelectorAll('button')).filter(b=>{ const r=b.getBoundingClientRect(); return r.width>0&&r.height>0; }), last=vb[vb.length-1].getBoundingClientRect(), a=g('admin-toggle').getBoundingClientRect();
-        tabs.style.scrollBehavior='auto'; tabs.scrollLeft=99999; const e=vb[vb.length-1].getBoundingClientRect().right-tabs.getBoundingClientRect().right; tabs.scrollLeft=0; tabs.style.scrollBehavior='';
+      const T=await mk2(700,768); const hdrN=`(()=>{ const g=id=>document.getElementById(id), tabs=g('view-tabs'), tr=tabs.getBoundingClientRect(), vb=[].slice.call(tabs.querySelectorAll('button')).filter(b=>{ const r=b.getBoundingClientRect(); return r.width>0&&r.height>0; }), last={right:Math.max(...vb.map(b=>b.getBoundingClientRect().right))}, a=g('sync-indicator').getBoundingClientRect();
+        tabs.style.scrollBehavior='auto'; tabs.scrollLeft=99999; const e=Math.max(...vb.map(b=>b.getBoundingClientRect().right))-tabs.getBoundingClientRect().right; tabs.scrollLeft=0; tabs.style.scrollBehavior='';
         return JSON.stringify({clip:Math.round((last.right-tr.right)*10)/10,clipEnd:Math.round(e*10)/10,gap:Math.round((a.left-tr.right)*10)/10,mr:getComputedStyle(tabs).marginRight,n:vb.length,txt:vb[vb.length-1].textContent.replace(/\\s+/g,' ').trim()}); })()`;
       /* タブの 自然な幅（横に送らずに 全部 見える 幅）は、作り物のデータの 印（🔥の数・依頼の数）で 変わる。だから 幅は「自然な幅＋右の予約」で 決める：予約が 135px なら その幅で ちょうど 切れず、152px だと 約17px 切れる */
       T.f.style.width='621px'; await sleep(350); T.ev(`isAdmin=false; applyAdminMode(); setView('map')`); await sleep(450);
       const nat=Math.ceil(JSON.parse(T.ev(`(()=>{const tabs=document.getElementById('view-tabs'),css=getComputedStyle(tabs),buttons=Array.from(tabs.children).filter(b=>b.offsetWidth);return JSON.stringify({sw:buttons.reduce((n,b)=>n+b.getBoundingClientRect().width,0)+Math.max(0,buttons.length-1)*(parseFloat(css.columnGap)||0)+(parseFloat(css.paddingLeft)||0)+(parseFloat(css.paddingRight)||0)});})()`)).sw), mrE=T.ev(`getComputedStyle(document.getElementById('view-tabs')).marginRight`);
       const n2=[]; for(const [lab,w] of [['ちょうど（自然な幅＋135）',nat+135+1],['それより 30px せまい',nat+135+1-30],['それより 60px せまい',nat+135+1-60],['広い（＋40）',nat+135+41]]){ T.f.style.width=w+'px'; await sleep(350); T.ev(`isAdmin=false; applyAdminMode(); setView('map')`); await sleep(400); const e=JSON.parse(T.ev(hdrN)); e.w=w; e.lab=lab; n2.push(e); }
       T.f.style.width=(nat+135+1)+'px'; await sleep(300); T.ev(`isAdmin=true; applyAdminMode(); setView('map')`); await sleep(400); const n2a=JSON.parse(T.ev(hdrN));
-      const n2bad=n2.filter(e=>e.gap<0||e.gap>6||e.clipEnd>0.5||e.n!==4||e.mr!=='135px') /* 5.40：引継ぎを 1つ 足した（従業員の タブは 4つ） */, n2fit=n2[0].clip<=0.5&&n2[3].clip<=0.5;
-      check('96p','【N2】従業員の画面で、タブの自然な幅＋右の予約（135px）の幅なら 最後のタブ「引継ぎ」が 切れずに 見える（予約が 152px の前の版は 約17px 切れる）・それより せまくても 横に送れば 最後まで 見える・右上の「従業員」・同期の 2つと かぶらない（すき間 0〜6px）・右の予約は 135px。管理者モードは 今までの 152px',
-        n2.length===4&&n2bad.length===0&&n2fit&&mrE==='135px'&&n2a.mr==='152px'&&n2a.gap>=0&&n2a.clipEnd<=0.5,`自然な幅 ${nat}px・予約 ${mrE}｜従業員 ${n2.map(e=>e.lab+' '+e.w+'px：切れ '+e.clip+'・送ると '+e.clipEnd+'・すき間 '+e.gap).join('｜')}｜管理者（${nat+136}px）：予約 ${n2a.mr}・すき間 ${n2a.gap}・送ると ${n2a.clipEnd}`);
+      const n2bad=n2.filter(e=>e.gap<0||e.gap>6||e.clipEnd>0.5||e.n!==4||e.mr!=='122px') /* 5.40：引継ぎを 1つ 足した（従業員の タブは 4つ） */, n2fit=n2[0].clip<=0.5&&n2[3].clip<=0.5;
+      check('96p','【N2】従業員の画面で、タブの自然な幅＋右の予約（135px）の幅なら 右端のタブが 切れずに 見える（予約が 152px の前の版は 約17px 切れる）・それより せまくても 横に送れば 最後まで 見える・右上の「従業員」・同期の 2つと かぶらない（すき間 0〜6px）・621幅の予約は210px、狭い画面は管理者も122px',
+        n2.length===4&&n2bad.length===0&&n2fit&&mrE==='210px'&&n2a.mr==='122px'&&n2a.n===5&&n2a.gap>=0&&n2a.clipEnd<=0.5,`自然な幅 ${nat}px・予約 ${mrE}｜従業員 ${n2.map(e=>e.lab+' '+e.w+'px：切れ '+e.clip+'・送ると '+e.clipEnd+'・すき間 '+e.gap).join('｜')}｜管理者（${nat+136}px）：予約 ${n2a.mr}・すき間 ${n2a.gap}・送ると ${n2a.clipEnd}`);
       T.close();
     }
     /* ---- 5.15（店長 10/19「厨房の表」「DFは30分後に1回のみ…何回にするか設定」「温度の数字が OK の外なら自動で再チェック」「作ってよい」）：
@@ -5564,7 +5567,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.same2=[wsj(O5)===wsj(P),wsj(O4)===wsj(P)];
         } finally { for(const d of [P,O5,O4]){ try{ d.ev('amCloseSheet()'); }catch(_){} } }
         checkL7('97l','【古い版（5.14・5.15）の端末と まざる】新しい画面で 足した作業が 古い画面にも 同じ中身で 届く（保存の形は 同じ）・古い画面で 開いて 保存しても 変わらない・同じ作業の 別の欄（説明・名前・締切）を 3台が 同時に 直しても 全部 残る・新しい画面の ＋ と 古い画面の □ は 同じ書き方（sch7 と sch）で 3台が そろう',[
-            ['1:版',o.v[0]==='5.46.2'&&/^5\.1[56]$/.test(o.v[1])&&o.v[2]==='5.14'],   // 新しい画面／1つ前の画面（5.15 か 5.16）／5.14
+            ['1:版',o.v[0]==='5.48.0'&&/^5\.1[56]$/.test(o.v[1])&&o.v[2]==='5.14'],   // 新しい画面／1つ前の画面（5.15 か 5.16）／5.14
             ['2:はじめ そろう',J(o.seed)===J([true,true])],
             ['3:作業が 届く',J(o.arrive)===J([true,true,true,true])],
             ['4:開いて保存＝変わらない',J(o.noop)===J([true,true,true])],
@@ -6044,7 +6047,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.errs=errN8()-e0;
         } finally { for(const d of D){ try{ d.ev('isAdmin=false; amCloseSheet()'); }catch(_){} } }
         checkL8('97y','【見本「ぜんぶ」・2台と 古い版】A：Q（5.19）が 切れている 間に 回数を 直し 自分の 作業を 足す・P は つながった まま 40件 足す → Q が あとから つながっても、P の 40件・Q の 作業と 回数・今の 作業 21件が 全部 残り、4台（5.19×2・5.14・5.18）の 中身が 同じ。B：P が 切れている 間に 残り 5件を 足し、その間に Q・5.14・5.17 が それぞれ 回数を 直す → P が あとから つながっても 全部 残る（45件・3台の 回数・Q の 作業）。負けた 入力 0。古い版でも 登録の表が 開ける（5.18 は 見本の 一覧が 3つの まま）',[
-            ['1:版',o.v[0]==='5.46.2'&&o.v[1]==='5.46.2'&&o.v[2]==='5.14'&&o.v[3]==='5.18'&&o.seed.every(x=>x===true)],
+            ['1:版',o.v[0]==='5.48.0'&&o.v[1]==='5.48.0'&&o.v[2]==='5.14'&&o.v[3]==='5.18'&&o.seed.every(x=>x===true)],
             ['2:A 4台 同じ',o.A[0].every(x=>x===true)],
             ['3:A 全部 残る',o.addA===40&&o.A[1]===true&&o.A[2]===true&&o.A[3]===40&&o.A[4]===true],
             ['4:B 4台 同じ',o.B[0].every(x=>x===true)],
@@ -6326,7 +6329,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.lost=lost9(cl); o.errs=errN9()-e0;
         } finally { for(const d of D){ try{ d.ev('isAdmin=false; amCloseSheet()'); }catch(_){} } }
         checkL9('98g','【古い版と まざる】5.20・5.19・5.14 の 3台。5.20 で 種類を 足し（名前を 直し・英語）・前陳を 隠し・作業に「温度」「値引」を 付ける → 古い版にも 種類の 入れ物が そのまま 届く。古い版で 回数を 直す・5.19 で「温度」の 作業を 開くと 札は「温度」（鍵の まま）・選びも「温度」で 選ばれた まま → 何も 変えずに 保存しても kind は 変わらない（「値引」も 同じ）。そのあと 5.20 で 種類を 足しても 消えない・3台の 種類と 作業が 同じ・負けた 入力 0',[
-            ['1:版',o.v[0]==='5.46.2'&&o.v[1]==='5.19'&&o.v[2]==='5.14'],
+            ['1:版',o.v[0]==='5.48.0'&&o.v[1]==='5.19'&&o.v[2]==='5.14'],
             ['2:古い版に 届く',o.got[0]===true&&o.got[1]===true&&o.got[2]==='温度'&&o.got[3]==='値引'],
             ['3:古い版の 札と 選び',o.oCard==='温度'&&J(o.oSel)===J(['温度'])&&J(o.oSel1)===J(['値引'])],
             ['4:3台 同じ',o.end[0].every(x=>x===true)&&o.end[1].every(x=>x===true)],
@@ -6404,7 +6407,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.ver=E9(P,'APP_VERSION');
         } finally { P.ev('isAdmin=false; amCloseSheet()'); }
         checkL9('97z1','【🎯 目標の分】登録の窓 ③ に 欄が 出る（売場以外では 出ない）・12 を入れると goal だけ 足される・まとめの行に 出る・まちがった字は 保存しない・全角も 読む・空で 項目ごと 消える・全部の作業を 開いて 何も変えずに 保存しても 1字も 変わらず 何も 書かない',[
-            ['1:版 5.27.1',o.ver==='5.46.2'],
+            ['1:版 5.27.1',o.ver==='5.48.0'],
             ['2:全部 開いて 保存 → 同じ・書かない',o.same[0]===true&&o.same[1]===true&&o.same[2]>=10],
             ['3:欄が 出る・はじめは 空',o.box[0]===1&&o.box[1]!=='none'&&o.box[2]===''],
             ['4:まとめの行',/目標 12分/.test(o.sum)],
@@ -6590,7 +6593,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           mkDone('uS1','見本 花子',8); mkDone('uS2','見本 太郎',14); mkDone('uS3','見本 花子',0.5);
           put9(P,'uN1',{w:g1,s:iso9(now-50*M9),by:'見本 太郎',d:'dv'}); put9(P,'uN2',{w:g1,s:iso9(now-45*M9),by:'見本 太郎',d:'dv'}); P.ev('amRunSettle(); amSave();');
           await sync9([P]);
-          P.ev(`isAdmin=true; applyAdminMode(); setView('dashboard');`); await sleep(150);
+          P.ev(`isAdmin=true; applyAdminMode(); setView('dashboard'); wskGo(1); wskDay(0);`); await sleep(150);
           o.card=qn9(P,'#who-view .aw-time');
           o.row=qt9(P,'#who-view .aw-tw-row');
           o.pp=jp9(E9(P,`JSON.stringify(Array.from(document.querySelectorAll('#who-view .aw-tp-row')).map(e=>e.textContent.replace(/\\s+/g,' ').trim()))`),[]);
@@ -6680,7 +6683,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.lost=lostN(cl);
         } finally { for(const d of D){ try{ d.ev('isAdmin=false; amCloseSheet()'); }catch(_){} } }
         checkL9('97z9','【古い版と まざる】5.19・5.16・5.14 の 端末：目標が 届く・古い端末の カードは 今までどおり（▶ なし）・P が 始めた 作業中に 古い端末が 記録・作業の名前を 直しても 印・目標が 残る・P が 終わると 古い端末も 済・古い端末の 記録は s なし・押し忘れは 古い端末でも 済に 数えない・4台 同じ・負けた入力 0',[
-            ['1:版',o.v[0]==='5.46.2'&&o.v[1]==='5.19'&&o.v[2]==='5.16'&&o.v[3]==='5.14'],['2:目標が 届く',o.goal.every(x=>x===10)],['3:古い カード',o.oc[0]===0&&o.oc[1]===true],
+            ['1:版',o.v[0]==='5.48.0'&&o.v[1]==='5.19'&&o.v[2]==='5.16'&&o.v[3]==='5.14'],['2:目標が 届く',o.goal.every(x=>x===10)],['3:古い カード',o.oc[0]===0&&o.oc[1]===true],
             ['4:古い 保存で 消えない',o.keep[0]===1&&o.keep[1]===10&&o.keep[2]==='古い版で 直した名前'&&o.keep[3].every(Boolean)],
             ['5:終わる → 古い端末も 済',o.end[0]===1&&o.end[1]==='done'&&o.end[2]===1],['6:古い端末の 記録',o.oldRec[0]===2&&o.oldRec[1]>=1],
             ['7:押し忘れは 済に しない',o.nf[0]===1&&o.nf[1]===true&&o.nf[2]===true],['8:印が 残る・4台 同じ',o.run[0]==='1,1,1,1'&&o.run[1]===true],['9:負けた入力 0',o.lost===0]],
@@ -6743,7 +6746,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           B.be.setOnline(true); await syncA([A,B]); await syncA([A,B]);
           const L=logsA(A).filter(r=>r.id==='x'+k||r.id==='f'+k).map(r=>r.id[0]).sort().join('');
           const T=jpA(EA(A,`JSON.stringify(amTimeRecs(Date.now()-86400000,Date.now()+7200000))`),{done:[],nf:[]});
-          A.ev(`isAdmin=true; applyAdminMode(); setView('dashboard');`); await sleep(150);
+          A.ev(`isAdmin=true; applyAdminMode(); setView('dashboard'); wskGo(1); wskDay(0);`); await sleep(150);
           o.pp=String(EA(A,`Array.from(document.querySelectorAll('#who-view .aw-tp-row')).map(e=>e.textContent.replace(/\\s+/g,' ')).join('｜')`));
           o.r=[o.saw, L, T.done.filter(r=>r.w===g1).length, T.nf.length, nzA(A.ev('JSON.stringify(state)'))===nzA(B.ev('JSON.stringify(state)'))];
         } finally { A.ev('isAdmin=false; setView("map")'); }
@@ -6763,7 +6766,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.x=jpA(EA(P,`(()=>{ const r=document.querySelector('#am-sheet .am-run-x').getBoundingClientRect(); return JSON.stringify([Math.round(r.width),Math.round(r.height)]); })()`),[0,0]);
           o.tr=[String(EA(P,`(document.querySelector('#am-sheet .am-goal')||{}).textContent||''`)), String(EA(P,`(document.querySelector('#am-sheet .am-run-i')||{}).textContent||''`))];
           P.ev(`amRunEnd(${J(k)}); amCloseSheet();`); await syncA([P]);
-          P.ev(`isAdmin=true; applyAdminMode(); setView('dashboard');`); await sleep(150);
+          P.ev(`isAdmin=true; applyAdminMode(); setView('dashboard'); wskGo(1); wskDay(0);`); await sleep(150);
           o.pp=jpA(EA(P,`JSON.stringify(Array.from(document.querySelectorAll('#who-view .aw-tp-row')).map(e=>Math.round(e.getBoundingClientRect().height)))`),[]);
         } finally { P.ev('isAdmin=false; setView("map"); amCloseSheet()'); }
         checkLA('97z12','【押す所 44px・英語/ネパール語】作業中の カードの「取り消す」が 幅も 高さも 44px 以上・📊 の 人の行が 44px 以上（768）・目標の札に Goal と लक्ष्य・作業中の 分に min と मिनेट',[
@@ -6841,7 +6844,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.nw=[Number(EG(P,'amWorks().length'))-n0, EG(P,`('gap' in amWorks().find(w=>w.name==='見本の 新しい 作業'))`), EG(P,`amWorks().find(w=>w.name==='見本の 新しい 作業2').gap`)];
         } finally { P.ev('isAdmin=false; amCloseSheet()'); }
         checkLG('97zg1','【あける 時間・登録の窓】「くわしく」に 1行（はじめは なし）・45分で まとめの行と たたんだ 見出しに 出る・保存は gap だけ 足す・カードの 予定に 出る・開いて 保存しても 書かない・枠より 長いと ⚠ で えらべない・なしで 項目ごと 消える（元と 1字 同じ）・時刻の 間 30分 → 30分から 上は えらべない・新しい 作業・全部の 作業を 開いて 保存しても 1字も 変わらない',[
-            ['1:版 5.27.1',o.ver==='5.46.2'],
+            ['1:版 5.27.1',o.ver==='5.48.0'],
             ['2:全部 開いて 保存 → 同じ・書かない・gap 0件',o.same[0]===true&&o.same[1]===true&&o.same[2]>=10&&o.same[3]===0],
             ['3:欄（くわしくの中・なし・8つ・えらべる）',o.box[0]===1&&o.box[1]==='0'&&o.box[2]==='0,5,10,15,20,30,45,60'],
             ['4:まとめ・見出し・⚠なし',/前の 記録から 45分 あける/.test(o.sum[0])&&/あける 45分/.test(o.sum[1])&&o.sum[2]==='none'],
@@ -7015,7 +7018,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           await syncG(D); o.same=sameAll();
         } finally { for(const d of D){ try{ d.ev('isAdmin=false; amCloseSheet()'); }catch(_){} } }
         checkLG('97zg7','【古い版と まざる】5.19・5.14 の 端末に gap が 届く・古い端末で 作業の 名前を 直して 保存・全部 開いて 保存しても gap が 残る・古い端末は 止まらない（7:29・7:31 と 記録できる）・P では 7:31 の 記録から 止まる（⏳ 8:16）・3台 同じ',[
-            ['1:版',o.v[0]==='5.46.2'&&o.v[1]==='5.19'&&o.v[2]==='5.14'],['2:届く',o.gap.every(x=>x===45)],
+            ['1:版',o.v[0]==='5.48.0'&&o.v[1]==='5.19'&&o.v[2]==='5.14'],['2:届く',o.gap.every(x=>x===45)],
             ['3:古い 保存で 消えない',o.keep[0]===45&&o.keep[1]===15&&o.keep[2]==='古い版で 直した 名前'&&o.keep[3].every(Boolean)],
             ['4:古い端末は 止まらない',o.old[0]===2&&o.old[1]===2],['5:P は 止まる',o.cp.n>=2&&o.cp.dis===o.cp.n&&/8:16 から/.test(o.cp.gap)],['6:3台 同じ',o.same.every(Boolean)]],
           `版 ${J(o.v)}｜届く ${J(o.gap)}｜保存 ${J(o.keep)}｜古い記録 ${J(o.old)}｜P ${J(o.cp)}｜同じ ${J(o.same)}`);
@@ -7178,7 +7181,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         } finally { P.ev('isAdmin=false; amCloseSheet()'); }
         const w=o.w1||{};
         checkLT('97zt1','【売場の作業も 時刻で 決める・登録の窓】新しい作業＝はじめは 時間帯・決め方の 箱が 出る・何分前から のはじめは 0（0・5・10 を 足した）／前からの作業は 時間帯のまま・lead の 無い 作業は 30 と 出る → 時刻に して 保存＝how:"time"・times・lead 0・grace 60（決めていない時の 値と 同じなら 書かない）・sch7＝時刻の 帯に 1回ずつ（夕方・夜）・ほかの欄は そのまま・番号の 作業のまま（売場以外に ならない）・開いて 保存しても 書かない',[
-            ['1:版 5.27.1',o.ver==='5.46.2'],
+            ['1:版 5.27.1',o.ver==='5.48.0'],
             ['2:新しい作業＝時間帯・0分',o.nw[0]==='band'&&o.nw[1]!=='none'&&o.nw[2]==='0'&&o.nw[3]==='0,5,10,15,30,45,60,90,120'&&o.nw[4]==='none'],
             ['3:前からの作業＝時間帯・30',o.ed0[0]==='band'&&o.ed0[1]!=='none'&&o.ed0[2]==='30'],
             ['4:時刻に した 窓',o.ed1[0]!=='none'&&o.ed1[1]==='none'&&o.ed1[2]!=='none'&&/17:00・19:30/.test(o.ed1[3])&&/時刻ちょうどから 押せる/.test(o.ed1[3])&&/押せる 時刻〜60分後/.test(o.ed1[4])],
@@ -7324,7 +7327,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         } finally { for(const d of D){ try{ d.ev('isAdmin=false; amCloseSheet()'); }catch(_){} } }
         const w=o.w||{};
         checkLT('97zt7','【古い版（5.22）と まざる】how・times・lead 0 が 古い端末にも 届く・古い端末では 夕方の 時間帯の 作業として 列と 地図に 出る（消えない。lead 0 は 30 と 読む）・古い端末で 名前と 回数を 直す・全部 開いて 保存しても how・times・lead 0 が 残る（新しい端末は 時刻の作業の まま）・記録は 3台に 届く・3台 同じ',[
-            ['1:版',o.v[0]==='5.46.2'&&o.v[1]==='5.22'&&o.v[2]==='5.46.2'],['2:届く',o.got.every(x=>x==='time|["17:00","19:30"]|0')],
+            ['1:版',o.v[0]==='5.48.0'&&o.v[1]==='5.22'&&o.v[2]==='5.48.0'],['2:届く',o.got.every(x=>x==='time|["17:00","19:30"]|0')],
             ['3:古い端末で 消えない',(o.old[0]==='soon'||o.old[0]==='fire'||o.old[0]==='todo')&&o.old[1]===1&&(FIRE.includes(o.old[2])||SOON.includes(o.old[2]))&&o.old[3]===30],
             ['4:新しい端末は 時刻の前…でなく 🟡',o.nw[0]==='soon'],
             ['5:古い 保存で 消えない',w.name==='古い版で 直した 名前'&&w.how==='time'&&J(w.times)===J(['17:00','19:30'])&&w.lead===0&&w.grace===60&&o.tm[0]===true&&o.tm[1]===true],
@@ -7455,7 +7458,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         } finally { P.ev('isAdmin=false; amCloseSheet()'); }
         const w=o.w1||{};
         checkLT('97ck1','【登録の窓 ④】いちばん上に オン／オフ（はじめは オフ）・オンで 保存 → ck:1 だけ 増え ほかの 欄は 1字も 同じ・窓を 開いている間に もう1台が 直した 項目を 戻さない・開いて 保存しても 書かない・オフ → ck が 消える・項目 0行の 作業には 書かない・項目を 全部 消すと ck も 消える・登録の表に ☑',[
-            ['1:版 5.27.1',o.ver==='5.46.2'],
+            ['1:版 5.27.1',o.ver==='5.48.0'],
             ['2:④ の いちばん上・はじめは オフ',o.box&&o.box[0]===true&&o.box[1]==='0'&&o.box[2]===true],
             ['3:オンで 変更あり・まとめの 行',o.dirty[0]===false&&o.dirty[1]===true&&o.on1==='1'&&/1行ずつ ✓/.test(o.sum)],
             ['4:ck:1 だけ・項目は もう1台の 3行',w.ck===1&&o.keep&&o.items!==0&&(w.items||[]).length===3],
@@ -7603,7 +7606,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.same=[nzT(P.ev('JSON.stringify(state)'))===nzT(O3.ev('JSON.stringify(state)')), nzT(P.ev('JSON.stringify(state)'))===nzT(O2.ev('JSON.stringify(state)'))];
         } finally { for(const d of D) ET(d,'isAdmin=false; amCloseSheet()'); }
         checkLT('97ck6','【古い版と 行き来】5.23 が 名前を 直して 保存・5.22 が 売場の 時刻の作業の 名前を 直して 保存・両方が ほかの 作業を 記録 → ck・途中の ✓・how・times・lead 0・ld0 が 残る／古い版は ✓ なしで 記録できる → 新しい 版の ✓ は 外れる／3台 同じ',[
-            ['1:版',o.v[0]==='5.46.2'&&o.v[1]==='5.23'&&o.v[2]==='5.22'],
+            ['1:版',o.v[0]==='5.48.0'&&o.v[1]==='5.23'&&o.v[2]==='5.22'],
             ['2:ck が 残る',o.wc[0]==='見本の チェック２'&&o.wc[1]===1&&o.wf[0]==='見本の ゴミ箱２'&&o.wf[1]===1],
             ['3:how・lead・ld0 が 残る',o.wf[2]==='time'&&o.wf[3]===J(['17:00','19:30'])&&o.wf[4]===0&&o.wf[5]===30],
             ['4:途中の ✓ が 残る',o.ck.every(x=>x===J(['tC','tF']))&&o.p0[0]==='1/3'&&o.p0[1]==='1/2'],
@@ -7803,7 +7806,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.keys=[ET(P,`'amNx' in state`), ET(P,`'amHere' in state`)]; o.ver=[ET(P,'APP_VERSION'),ET(O,'APP_VERSION')];
         } finally { for(const d of D) ET(d,'amCloseSheet()'); }
         checkLT('97nx1','【オフ＝5.36 と 同じ】新しい画面が オフの 時、地図の画面・5つの カード（✓あり・▶・時間帯・時刻・売場以外）・✓・記録・▶・終わった の 後の 画面が 5.36 と 1字も 同じ（▶ の 印の id だけ 消して 比べる）・保存の 中身も 同じ・amNx／amHere を 作らない',[
-            ['1:画面 '+o.eq.length+'か所',o.eq.length>=14&&o.eq.every(Boolean)],['2:保存',o.proj===true],['3:新しい 項目なし',J(o.keys)==='[false,false]'],['4:版',J(o.ver)==='["5.46.2","5.36"]']],
+            ['1:画面 '+o.eq.length+'か所',o.eq.length>=14&&o.eq.every(Boolean)],['2:保存',o.proj===true],['3:新しい 項目なし',J(o.keys)==='[false,false]'],['4:版',J(o.ver)==='["5.48.0","5.36"]']],
           `違い ${o.bad.slice(0,3).join(' ｜ ')}｜印「〜」${o.tilde}｜版 ${J(o.ver)}`);
         for(const d of D) d.close();
       });
@@ -8326,7 +8329,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           staff3(P); nxOn(P); clkT(P,10,0); P.ev(`amNxIn('見本 花子'); amNxIn('見本 太郎'); amNxGo('tC','見本 花子');`); const k=kOf(P,'tC');
           for(const [w,h] of [[768,800],[800,640],[412,700],[390,844]]){ P.f.style.width=w+'px'; P.f.style.height=h+'px'; await sleep(300); P.ev(`amNxCkOpen(${J(k)}); _amNx.ck=${J(k)}; renderMapView();`); await sleep(120); o.sz.push([w+'x'+h, fit()]); }
           P.ev('amNxShut()'); P.ev(`amNxSel(amNxQueue()[1].id)`); await sleep(150);
-          o.op=jpT(ET(P,`(()=>{ const c=document.getElementById('nxa-col'), b=c.querySelector('.nxa-open .nxa-who:not([disabled])'), br=b.getBoundingClientRect(), cr=c.getBoundingClientRect(), bl=document.getElementById('nxa-below'), a=c.querySelector('.nxa-open .nxa-acts.top').getBoundingClientRect(); return JSON.stringify({vis:br.top>=Math.max(cr.top,a.bottom)-1&&br.bottom<=cr.bottom+1, below:!!bl&&!bl.hidden}); })()`),null);   // 5.26・5.33：最初の 名前の ボタンが 見える
+          o.op=jpT(ET(P,`(()=>{ const c=document.getElementById('nxa-col'), b=c.querySelector('.nxa-open .nxa-who:enabled'), br=b.getBoundingClientRect(), cr=c.getBoundingClientRect(), bl=document.getElementById('nxa-below'), hit=document.elementFromPoint(br.left+br.width/2,br.top+br.height/2); return JSON.stringify({vis:!!b.innerText.trim()&&br.top>=cr.top-1&&br.bottom<=cr.bottom+1&&b.contains(hit), below:!!bl&&!bl.hidden}); })()`),null);   // 開いた行の最初の名前が見え、押せる
         } finally { P.f.style.width='768px'; P.f.style.height='900px'; ET(P,'amCloseSheet()'); }
         const ok=x=>!!x&&x.over<=1&&x.minH>=44&&x.cancel&&x.fx&&x.x&&x.fin&&x.title&&x.inView;
         checkLT('97na10','【低い 画面】768×800・800×640・412×700・390×844 で ✓ 10行（2行の 文）が 送らずに 入る（44px 以上）・名前・取り消し／とじる／終わった が 窓の 中・題は 切れない／390 で 2番を 開くと 名前の ボタンが 見え、下の 帯は 出ない',[
@@ -8648,13 +8651,13 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.tab=[qtT(P,'#tab-map'), String(ET(P,`document.getElementById('tab-off').offsetParent===null`))]; P.ev(`setView('off')`); o.off=String(ET(P,'currentView'));
           o.offOld=qtT(P,'#map-view'); nxOn(P); o.nxOff=nxQ(P).indexOf('tO'); P.ev(`delete state.amNx; amSave(); renderMapView();`);
           P.ev(`amRecord('tO','見本 太郎')`); P.ev('amCloseSheet()'); o.offRec=acT(P,'tO');
-          P.ev(`isAdmin=true; applyAdminMode(); setView('dashboard');`); await sleep(100);
+          P.ev(`isAdmin=true; applyAdminMode(); setView('dashboard'); wskGo(1); wskDay(0);`); await sleep(100);
           o.db=[qnT(P,'#who-view .aw2-tiles .aw2-t'), qnT(P,'#who-view .aw2-r'), String(ET(P,`document.querySelector('#who-view .aw2-more').open`)), qnT(P,'#who-view #aw2-who option'), qnT(P,'#who-view .aw-people')];
           P.ev(`(()=>{ const d=document.querySelector('#who-view .aw2-more'); d.open=true; d.dispatchEvent(new Event('toggle')); renderWhoView(); })()`); o.more=String(ET(P,`document.querySelector('#who-view .aw2-more').open`));
           P.ev(`(()=>{ const s=document.getElementById('aw2-who'); s.value='見本 花子'; s.dispatchEvent(new Event('change')); })()`); o.who=String(ET(P,'_who.who'));
         } finally { ET(P,'isAdmin=false; amCloseSheet()'); }
-        checkLT('97nc5','【📊 と タブ】タブ「📋 ワークスケジュール」・売場以外の タブ 見えない・setView(off)→map・オフの 画面に 精算 → 記録できる・新しい 画面の 列にも 精算／📊：数 4つ・作業ごとの 行・くわしくは とじている・人は えらぶ 欄（名簿 3＋全員＋名前なし）・ボタンの 列なし・開くと 覚える・人を えらべる',[
-            ['1:タブ',/ワークスケジュール/.test(o.tab[0])&&o.tab[1]==='true'&&o.off==='map'],['2:売場以外の 作業',/見本 精算/.test(o.offOld)&&o.nxOff>=0&&o.offRec===1],
+        checkLT('97nc5','【📊 と タブ】タブ「作業」・売場以外の タブ 見えない・setView(off)→map・オフの 画面に 精算 → 記録できる・新しい 画面の 列にも 精算／📊：数 4つ・作業ごとの 行・くわしくは とじている・人は えらぶ 欄（名簿 3＋全員＋名前なし）・ボタンの 列なし・開くと 覚える・人を えらべる',[
+            ['1:タブ',/^作業/.test(o.tab[0])&&o.tab[1]==='true'&&o.off==='map'],['2:売場以外の 作業',/見本 精算/.test(o.offOld)&&o.nxOff>=0&&o.offRec===1],
             ['3:📊',o.db[0]===4&&o.db[1]>=1&&o.db[2]==='false'&&o.db[3]===5&&o.db[4]===0&&o.more==='true'&&o.who==='見本 花子']],
           `tab ${J(o.tab)} off ${o.off}｜offOld ${o.offOld.slice(0,80)} rec ${o.offRec} nx ${o.nxOff}｜db ${J(o.db)} more ${o.more} who ${o.who}`);
         P.close();
@@ -8681,8 +8684,8 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           P.ev(`amEditWork('nA')`); await sleep(50); P.ev(`document.getElementById('amw-ctr').value=''; amSaveWork('nA')`); o.w0=String(ET(P,`'ctr' in amWork('nA')`));
         } finally { ET(P,'isAdmin=false; amCloseSheet()'); }
         checkLT('97nc6','【カウンター】行：外・内・内・外（両方）・見こみ（レジ＝内・点線）・なし／取りかかり中・✓ の 窓・カードに 札／カウンター外が 2人（今いる 2人）→ 開始後に聞く（4つ）→ どの答えでも作業は続く → 同じ 組は もう 聞かない → 3人 いれば 聞かない／登録：選ぶ 欄 4つ・見こみの まま 保存＝書かない・内＝ctr in・見こみに 戻す＝消す',[
-            ['1:行',o.rows[0]==='カウンター外|0'&&o.rows[1]==='カウンター内|0'&&o.rows[2]==='カウンター内カウンター外|0'&&o.rows[3]==='カウンター内|1'&&o.rows[4]==='|0'],
-            ['2:取りかかり中・窓・カード',/カウンター外/.test(o.run[0])&&/カウンター外/.test(o.ck)&&/カウンター内/.test(o.card)],
+            ['1:行',o.rows[0]==='外|0'&&o.rows[1]==='内|0'&&o.rows[2]==='内外|0'&&o.rows[3]==='内|1'&&o.rows[4]==='|0'],
+            ['2:取りかかり中・窓・カード',o.run[0]==='外'&&/カウンター外/.test(o.ck)&&/カウンター内/.test(o.card)],
             ['3:開始後に聞く・答えても作業を止めない',o.ask[0]==='nxctr'&&o.ask[1]===4&&/レジは どちらが/.test(o.ask[2])&&/カウンター内が 0人/.test(o.ask[2])&&o.ask[3]===1&&o.a2[0]===1&&o.a1==='見本 太郎@oB'],
             ['4:もう 聞かない・3人',o.again[0]!=='nxctr'&&o.again[1]===1&&o.three[0]!=='nxctr'&&o.three[1]===1],
             ['5:登録',o.form===4&&o.noW==='false'&&o.w==='in'&&o.w0==='false']],
@@ -8753,7 +8756,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           P.ev(`amNxGo('w1','見本 花子')`); P.ev(`amNxTrbAsk(${J(kOf(P,'w1'))},'')`); P.ev(`amNxTrbPut('kikai')`);
           P.ev(`amNxGo('w2','見本 花子')`); const k2=kOf(P,'w2'); if(k2){ P.ev(`amNxTrbAsk(${J(k2)},'')`); P.ev(`amNxTrbPut('te')`); }
           P.ev('renderMapView()'); o.band=trbN(P);
-          P.ev(`delete state.amNx; amSave(); isAdmin=true; applyAdminMode(); setView('dashboard');`); await sleep(100);
+          P.ev(`delete state.amNx; amSave(); isAdmin=true; applyAdminMode(); setView('dashboard'); wskGo(1); wskDay(0);`); await sleep(100);
           o.t=qtT(P,'#who-view .aw2-t:nth-child(4)'); o.k2=!!k2;
         } finally { ET(P,'isAdmin=false; amCloseSheet()'); }
         checkLT('97nd4','【△2】帯 1・📊 の 困った 1・「手が 足りない 1回」',[['1:同じ 数',o.band===1&&/^1\s*困った/.test(o.t.trim())&&(!o.k2||/手が 足りない 1回/.test(o.t))]],`band ${o.band}｜tile ${o.t}｜te ${o.k2}`);
@@ -8868,7 +8871,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           const L=logOf(P,'c1').filter(r=>r.by==='見本 花子'); o.b=J(L.map(r=>[r.v, r.v0||null, r.dz&&r.dz.y&&r.dz.y.p]));
           P.ev('_amNx.hold=0; amNxNumClose()'); o.vng=qnT(P,'#nx-wrap .nxa-vng');
           P.ev('isAdmin=true; applyAdminMode(); setView("map"); renderMapView();'); o.btn=qtT(P,'#nxn-open'); P.ev('amNumAlertList()'); const s=qtT(P,'#am-sheet'); o.c=[/−1,000円/.test(s), /見本 花子/.test(s), /50,000 → 49,000/.test(s)]; P.ev('amCloseSheet()');
-          P.ev('setView("dashboard")'); await sleep(200); const dv=qtT(P,'#who-view .aw-num'); o.d=[/−1,000/.test(dv), /見本 花子/.test(dv)];
+          P.ev('setView("dashboard"); wskGo(1); wskDay(0)'); await sleep(200); const dv=qtT(P,'#who-view .aw-num'); o.d=[/−1,000/.test(dv), /見本 花子/.test(dv)];
           P.ev('isAdmin=false; applyAdminMode(); setView("map")');
           /* カードで 数を えらんで 始めた（持ち越し）→ 終わった：ずれ → 数字の 窓で 数え直し（記録 しない） */
           clkT(P,14,5); P.ev(`amOpenArea('c1')`); P.ev(`_amCard.vals={y:48000}; amCardDraftSave(); _amfHold=0;`); P.ev(`amNxGo('c1','見本 花子')`); const k2=kOf(P,'c1');
@@ -8889,8 +8892,8 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           for(let i=5;i>=1;i--){ putRec(P,'n1',i*60,{t:75},'見本 太郎'); putRec(P,'c1',i*60+5,{y:50000},'見本 太郎'); }
           putRec(P,'n1',2,{t:76},'見本 次郎'); P.ev(`(()=>{ const key=AM_LOG_PRE+amLogDay(Date.now()); state[key].xf1={w:'b1',at:new Date(Date.now()-60000).toISOString(),s:new Date(Date.now()-80000).toISOString(),by:'見本 花子',d:'x'}; state[key].xf2={w:'b1',at:new Date(Date.now()-30000).toISOString(),s:new Date(Date.now()-90000).toISOString(),by:'見本 花子',d:'x'}; amSave(); })()`);
           o.al=jpT(ET(P,'JSON.stringify(amNumAlertsToday().map(x=>x.y+":"+(x.w&&x.w.id)+(x.sec!=null?":"+x.sec:"")))'),[]);
-          P.ev('isAdmin=true; applyAdminMode(); setView("dashboard")'); await sleep(200); const dv=qtT(P,'#who-view .aw-num'); o.d=[/5回 つづけて/.test(dv), /20秒/.test(dv), /見本 花子/.test(dv)];
-          P.ev('delete state.amNx; amSave(); setView("dashboard")'); await sleep(200); o.off=qnT(P,'#who-view .aw-num');
+          P.ev('isAdmin=true; applyAdminMode(); setView("dashboard"); wskGo(1); wskDay(0)'); await sleep(200); const dv=qtT(P,'#who-view .aw-num'); o.d=[/5回 つづけて/.test(dv), /20秒/.test(dv), /見本 花子/.test(dv)];
+          P.ev('delete state.amNx; amSave(); setView("dashboard"); wskGo(1); wskDay(0)'); await sleep(200); o.off=qnT(P,'#who-view .aw-num');
         } finally { ET(P,'isAdmin=false; amCloseSheet()'); }
         checkLT('97ne6','【気に なる 答え方】温度 75 が 5回 → same 1件・釣り銭は 数えない・20秒 → fast 1件（60秒は なし）・📊 に 出る／オフは 出さない',
           [['1:一覧',J(o.al.slice().sort())===J(['fast:b1:20','same:n1'])],['2:📊',o.d.every(Boolean)],['3:オフ',o.off===0]],`al ${J(o.al)}｜d ${J(o.d)}｜off ${o.off}`);
@@ -8937,7 +8940,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           const t=L[0]&&L[0].v&&L[0].v.t, y=M[0]&&M[0].v&&M[0].v.y; o.v=[t,y];
           const al=alY(P), ng=t<65||t>80, dz=y!==50000; o.al=al; o.vng=[qnT(P,'#nx-wrap .nxa-vng'), qnT(Q,'#nx-wrap .nxa-vng')];
           o.cons=[(al.indexOf('out')>=0)===ng, (o.vng[0]===1)===ng&&o.vng[0]===o.vng[1], (al.indexOf('dz')>=0)===dz, J(alY(Q))===J(al)];
-          P.ev('isAdmin=true; applyAdminMode(); setView("dashboard")'); await sleep(150); const dv=qtT(P,'#who-view .aw-num'); o.dash=[/−0|＋0/.test(dv), /74℃/.test(dv)&&!ng?'74shown':'ok'];
+          P.ev('isAdmin=true; applyAdminMode(); setView("dashboard"); wskGo(1); wskDay(0)'); await sleep(150); const dv=qtT(P,'#who-view .aw-num'); o.dash=[/−0|＋0/.test(dv), /74℃/.test(dv)&&!ng?'74shown':'ok'];
           P.ev('isAdmin=false; applyAdminMode(); setView("map")');
           o.same=nzT(P.ev('JSON.stringify(state)'))===nzT(Q.ev('JSON.stringify(state)'));
         } finally { for(const d of D) ET(d,'amCloseSheet()'); }
@@ -9010,7 +9013,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
       });
       /* ===== 97nf2：カウンター内／外の 札は 行・取りかかり中・✓ の 窓・カードの 右上の 角（右と 上が 親と そろう）・行の 札の 右はしは 全部 同じ 線・両方は 2つ・見こみは うすい 札（？）・前の 画面は 出さない ===== */
       const TABJ=`(()=>{ const L=[].slice.call(document.querySelectorAll('.am-ctrt:not(.st)')).filter(e=>e.getBoundingClientRect().width>0); const bad=[], rs={};
-        L.forEach(e=>{ const p=e.parentElement, a=e.getBoundingClientRect(), b=p.getBoundingClientRect(); if(Math.abs(a.right-b.right)>3||Math.abs(a.top-b.top)>4) bad.push(p.className); if(p.closest('#nxa-col')){const region=p.closest('.ws539-list')||p.closest('.nxa-stk')||p.closest('#nxa-col'),key=[...document.querySelectorAll('.ws539-list,.nxa-stk,#nxa-col')].indexOf(region);if(!rs[key])rs[key]=new Set();rs[key].add(Math.round(a.right));} });
+        L.forEach(e=>{ const p=e.closest('.nxa-it,.nxa-rn,.nxa-ck,.am-card')||e.parentElement, a=e.getBoundingClientRect(), b=p.getBoundingClientRect(); if(a.left<b.left-1||a.right>b.right+1||a.top<b.top-1||a.bottom>b.bottom+1||[...p.querySelectorAll('.tm,.am-x')].some(t=>{const r=t.getBoundingClientRect();return Math.min(a.right,r.right)-Math.max(a.left,r.left)>1&&Math.min(a.bottom,r.bottom)-Math.max(a.top,r.top)>1})) bad.push(p.className); if(p.closest('#nxa-col')){const region=p.closest('.ws539-list')||p.closest('.nxa-stk')||p.closest('#nxa-col'),key=[...document.querySelectorAll('.ws539-list,.nxa-stk,#nxa-col')].indexOf(region);if(!rs[key])rs[key]=new Set();rs[key].add(Math.round(b.right));} });
         return JSON.stringify({n:L.length, bad, rights:Math.max(0,...Object.values(rs).map(r=>r.size)), columns:document.querySelectorAll('.ws539-list').length,both:[...document.querySelectorAll('.ws539-list')].map(c=>c.querySelectorAll('.nxa-it[data-w="tX"]').length), txt:L.map(e=>[].slice.call(e.children).map(i=>i.textContent+(i.classList.contains('est')?'~':'')).join('+'))}); })()`;
       await tryT('97nf2',async()=>{
         const cl=new V2.MemoryCloud(), P=await mkT(cl,'端末PF2','ws',stT()), o={};
@@ -9020,13 +9023,13 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           staff3(P); nxOn(P); P.ev(`amNxIn('見本 花子')`); await sizeT(P,1024,768);
           o.list=jpT(ET(P,TABJ),null);
           P.ev(`amNxGo('tI','見本 花子')`); P.ev('renderMapView()'); o.run=jpT(ET(P,TABJ),null);
-          const k=kOf(P,'tI'); P.ev(`_amNx.hold=0; amNxCkOpen(${J(k)})`); o.ck=[qnT(P,'#nxa-ck > .am-ctrt'), jpT(ET(P,TABJ),null)];
+          const k=kOf(P,'tI'); P.ev(`_amNx.hold=0; amNxCkOpen(${J(k)})`); o.ck=[qnT(P,'#nxa-ck .am-ctrt'), jpT(ET(P,TABJ),null)];
           P.ev('amNxShut(); amOpenArea("tX")'); o.card=[qnT(P,'#am-sheet .am-ctrt i'), jpT(ET(P,TABJ),null), ET(P,`(()=>{ const t=document.querySelector('#am-sheet .am-ctrt').getBoundingClientRect(), x=document.querySelector('#am-sheet .am-x').getBoundingClientRect(); return Math.min(t.bottom,x.bottom)-Math.max(t.top,x.top)>1&&Math.min(t.right,x.right)-Math.max(t.left,x.left)>1?'hit':'ok'; })()`)];
           P.ev('amCloseSheet(); state.amNx={on:0}; amSave(); renderMapView();'); o.off=qnT(P,'#map-view .am-ctrt');
         } finally { P.f.style.width='768px'; P.f.style.height='900px'; ET(P,'amCloseSheet()'); }
         const tx=(o.list&&o.list.txt)||[];
-        checkLT('97nf2','【内／外の 札】右上の 角・行の 右はしが そろう・両方は 2つ・見こみは うすい・✓ の 窓と カードも 角・× に かぶらない・前の 画面には 出さない',
-          [['1:角',o.list&&o.list.n>=4&&o.list.bad.length===0&&o.run&&o.run.bad.length===0],['2:1列にそろう・両方の作業は1つ',o.list&&o.list.rights===1&&o.run&&o.run.rights===1&&o.list.columns===1&&o.run.columns===1&&J(o.list.both)==='[1]'&&J(o.run.both)==='[1]'],['3:中身',tx.indexOf('カウンター外')>=0&&tx.indexOf('カウンター内')>=0&&tx.indexOf('カウンター内+カウンター外')>=0&&tx.some(t=>/~$/.test(t))],
+        checkLT('97nf2','【内／外の 札】名前に続き、時刻と重ならない・行の 右はしが そろう・両方は 2つ・見こみは うすい・✓ の 窓と カードも 枠内・× に かぶらない・前の 画面には 出さない',
+          [['1:枠内',o.list&&o.list.n>=4&&o.list.bad.length===0&&o.run&&o.run.bad.length===0],['2:1列にそろう・両方の作業は1つ',o.list&&o.list.rights===1&&o.run&&o.run.rights===1&&o.list.columns===1&&o.run.columns===1&&J(o.list.both)==='[1]'&&J(o.run.both)==='[1]'],['3:中身',tx.indexOf('カウンター外')>=0&&tx.indexOf('カウンター内')>=0&&tx.indexOf('カウンター内+カウンター外')>=0&&tx.some(t=>/~$/.test(t))],
            ['4:✓ の 窓',o.ck[0]===1&&o.ck[1]&&o.ck[1].bad.length===0],['5:カード',o.card[0]===2&&o.card[1]&&o.card[1].bad.length===0&&o.card[2]==='ok'],['6:前の 画面',o.off===0]],J(o));
         P.close();
       });
@@ -9083,13 +9086,13 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           const all={sch:[1,1,1,1],sch7:[1,1,1,1,1,1,1]};
           setWC(P,[bW(Object.assign({id:'tB',name:'見本の 床',kind:'点検'},all)),bW(Object.assign({id:'tC',name:'見本の 棚',kind:'品出し'},all))]); staff3(P); nxOn(P); P.ev(`amNxIn('見本 花子')`); await sizeT(P,1024,768);
           P.ev('isAdmin=true; applyAdminMode(); renderMapView()');
-          o.nx=[qnT(P,'.nxa-ad .am-cfgbtn'), qnT(P,'#nxo-open2'), qnT(P,'.nxa-top .nxa-ord'), Number(ET(P,`(()=>{ const a=document.querySelector('.nxa-ad'); return a?Math.round(a.getBoundingClientRect().height):0; })()`)), Number(ET(P,`(()=>{ const a=document.querySelector('.nxa-ad'); return a?a.scrollWidth-a.clientWidth:-1; })()`))];
+          o.nx=[qtT(P,'.nxa-ad button:last-child')==='管理をひらく'?qnT(P,'.nxa-ad .am-cfgbtn'):-1, qnT(P,'#nxo-open2'), qnT(P,'.nxa-top .nxa-ord'), Number(ET(P,`(()=>{ const a=document.querySelector('.nxa-ad'); return a?Math.round(a.getBoundingClientRect().height):0; })()`)), Number(ET(P,`(()=>{ const a=document.querySelector('.nxa-ad'); return a?a.scrollWidth-a.clientWidth:-1; })()`))];
           P.ev('isAdmin=false; applyAdminMode(); state.amNx={on:0}; amSave(); renderMapView();');
           o.off=[qnT(P,'.amf-top .amf-rule'), qnT(P,'#amf-col #amf-rule'), qnT(P,'.amf-kc'), qnT(P,'.amf-top #amf-snk')];
           P.ev(`amOpenArea('tB')`); P.ev(`amRecord('tB','見本 花子')`); await sleep(100); o.sn=[qnT(P,'#am-snack.show.am-snack-rule'), snT(P)];
         } finally { P.f.style.width='768px'; P.f.style.height='900px'; ET(P,'amCloseSheet()'); }
-        checkLT('97nf5','【上の 段】新しい 画面＝管理者の 帯 4つ 1行・↕ やる順 なし・同じ急ぎなら なし／前の 画面＝上に 決まりの 文 なし・列の 下に ある・厨房の表 ボタン なし・お知らせは 上の 行',
-          [['1:新しい 画面',o.nx[0]===4&&o.nx[1]===0&&o.nx[2]===0&&o.nx[3]>0&&o.nx[3]<=60&&o.nx[4]<=0],['2:前の 画面',o.off[0]===0&&o.off[1]===1&&o.off[2]===0&&o.off[3]===1],['3:お知らせ',o.sn[0]===1&&/記録しました/.test(o.sn[1])]],J(o));
+        checkLT('97nf5','【上の 段】新しい 画面＝管理者の 帯 3つ 1行・↕ やる順 なし・同じ急ぎなら なし／前の 画面＝上に 決まりの 文 なし・列の 下に ある・厨房の表 ボタン なし・お知らせは 上の 行',
+          [['1:新しい 画面',o.nx[0]===3&&o.nx[1]===0&&o.nx[2]===0&&o.nx[3]>0&&o.nx[3]<=60&&o.nx[4]<=0],['2:前の 画面',o.off[0]===0&&o.off[1]===1&&o.off[2]===0&&o.off[3]===1],['3:お知らせ',o.sn[0]===1&&/記録しました/.test(o.sn[1])]],J(o));
         P.close();
       });
       /* ===== 97nf6（店長 10/26「スマホでは、マスには名前なしで大丈夫。変に所々出るよりはマシ」）：幅 420 以下（390・420）は 新しい 画面も 前の 画面も 地図の 名前を 1つも 出さない（マスの 色は 出る）／幅 768 は 出る ===== */
@@ -9538,10 +9541,10 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           P.ev(`state.amNx={on:1, lc:2}; amNxPut('見本 花子',Date.now()); amSave(); isAdmin=true; applyAdminMode(); renderMapView();`); gvDo(P,'tD','time','見本 花子'); await sleep(60); P.ev(`_amNx.hold=0; amNxSel('tQ')`);
           for(const sz of [[1024,768],[768,1024],[768,800],[390,844]]){ await sizeT(P,sz[0],sz[1]);
             o[sz.join('x')]=jpT(ET(P,`JSON.stringify((()=>{ const ad=document.querySelector('.nxa-ad'), r=ad&&ad.getBoundingClientRect(), bs=ad?[].slice.call(ad.querySelectorAll('button')):[], col=document.getElementById('nxa-col'), top=document.querySelector('.nxa-top'), tr=top&&top.getBoundingClientRect();
-              return {h:ad?Math.round(r.height):null, sw:ad?ad.scrollWidth:null, cw:ad?ad.clientWidth:null, n:bs.length, vis:bs.every(b=>{ const q=b.getBoundingClientRect(); return q.width>0&&q.left>=r.left-0.5&&q.right<=r.right+0.5&&q.top>=r.top-0.5&&q.bottom<=r.bottom+0.5; }), reg:bs.filter(b=>/登録/.test(b.textContent)).length, gap:tr?Math.round(tr.top-r.bottom):null, col:col?{sw:col.scrollWidth, cw:col.clientWidth, gv:col.querySelectorAll('.nxa-cl.gv').length, gvl:col.querySelectorAll('#nxa-gvl').length, out:[].filter.call(col.children,e=>{ const q=e.getBoundingClientRect(), c=col.getBoundingClientRect(); return q.width>0&&(q.right>c.right+0.5||q.left<c.left-0.5); }).length}:null}; })())`),null); }
+              return {h:ad?Math.round(r.height):null, sw:ad?ad.scrollWidth:null, cw:ad?ad.clientWidth:null, n:bs.length, vis:bs.every(b=>{ const q=b.getBoundingClientRect(); return q.width>0&&q.left>=r.left-0.5&&q.right<=r.right+0.5&&q.top>=r.top-0.5&&q.bottom<=r.bottom+0.5; }), reg:bs.filter(b=>/^管理をひらく$/.test(b.textContent)).length, gap:tr?Math.round(tr.top-r.bottom):null, col:col?{sw:col.scrollWidth, cw:col.clientWidth, gv:col.querySelectorAll('.nxa-cl.gv').length, gvl:col.querySelectorAll('#nxa-gvl').length, out:[].filter.call(col.children,e=>{ const q=e.getBoundingClientRect(), c=col.getBoundingClientRect(); return q.width>0&&(q.right>c.right+0.5||q.left<c.left-0.5); }).length}:null}; })())`),null); }
         } finally { P.f.style.width='768px'; P.f.style.height='900px'; ET(P,'amCloseSheet()'); }
-        const okB=(x,h)=>!!x&&x.h===h&&x.sw<=x.cw&&x.n===5&&x.vis&&x.reg===2&&x.gap===0&&x.col&&x.col.sw<=x.col.cw&&x.col.out===0&&x.col.gv===1&&x.col.gvl===1;
-        checkLT('97g6','【帯】390 は 2段 96px で 5つ 全部 見える（横に 送れない）・ほかは 1段 52px・列は 横に 揺れない',[['1:1024×768',okB(o['1024x768'],52)],['2:768×1024',okB(o['768x1024'],52)],['3:768×800',okB(o['768x800'],52)],['4:390×844',okB(o['390x844'],96)]],J(o));
+        const okB=(x,h)=>!!x&&x.h===h&&x.sw<=x.cw&&x.n===4&&x.vis&&x.reg===1&&x.gap===0&&x.col&&x.col.sw<=x.col.cw&&x.col.out===0&&x.col.gv===1&&x.col.gvl===1;
+        checkLT('97g6','【帯】390 は 2段 96px で 4つ 全部 見える（横に 送れない）・ほかは 1段 52px・列は 横に 揺れない',[['1:1024×768',okB(o['1024x768'],52)],['2:768×1024',okB(o['768x1024'],52)],['3:768×800',okB(o['768x800'],52)],['4:390×844',okB(o['390x844'],96)]],J(o));
         P.close();
       });
       /* ===== 97g7（5.31.1・テス 10/27）：新しい画面が オンの 時、タブの 丸の 数（updateMapBadge）と amFireTop は 急ぐ順（amNxQueue）と 同じ 数え方：諦めた・取りかかり中・困った で 1つずつ 減る・おくれ 0 なら もうすぐの 先頭（k:'soon'）・5.31 の 丸は 3 の まま（直す 前）・オフは 5.31 と 同じ 数と 形（{id,label}）・古い版と 行き来しても 記録は 同じ ===== */
@@ -9567,7 +9570,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.keep=[bd(P), nf(P), gvRecs(P).length, gvRecs(O).length, J(Object.keys(jpT(ET(P,'JSON.stringify(state)'),{})).sort())===J(Object.keys(jpT(ET(O,'JSON.stringify(state)'),{})).sort())];
         } finally { ET(P,'amCloseSheet()'); ET(O,'amCloseSheet()'); }
         checkLT('97g7','【丸の 数と つぎ＝急ぐ順】オンで 3 → 諦めた 2 → 取りかかり中 1 → 困った 0（つぎは もうすぐの 精算 k:soon）・5.31 は 3 の まま（直す 前の 形）・オフは 5.31 と 同じ 数と 形・行き来しても 記録は 同じ',
-          [['1:版',o.v[0]==='5.46.2'&&o.v[1]==='5.31'],
+          [['1:版',o.v[0]==='5.48.0'&&o.v[1]==='5.31'],
            ['2:オン 3',o.s0[0]==='3'&&o.s0[1]===3&&!!o.s0[2]&&o.s0[2].k==='fire'&&o.s0[2].id===o.s0[3]&&o.s0[2].wid===o.s0[3]&&/見本/.test(o.s0[2].label)&&typeof o.s0[2].when==='string'],
            ['3:諦めた 2',o.s1[0]==='2'&&o.s1[1]===2&&!!o.s1[2]&&o.s1[2].k==='fire'&&o.s1[2].id!=='tQ'&&o.s1[2].id===o.s1[3]],
            ['4:取りかかり中 1',o.s2[0]==='1'&&o.s2[1]===1&&!!o.s2[2]&&o.s2[2].id==='tD'&&o.s2[2].id===o.s2[3]],
@@ -9627,7 +9630,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         const cl=new V2.MemoryCloud(), P=await mkT(cl,'端末PG9','ws',stT()), O=await mkT(cl,'端末OG9','wsold531',stT()), o={};
         const nm=[]; for(let i=1;i<=12;i++) nm.push('見本 人'+String(i).padStart(2,'0'));
         const names=d=>jpT(ET(d,`JSON.stringify(Array.prototype.map.call(document.querySelectorAll('#nx-wrap .nxa-open .nxa-who'),b=>[b.dataset.n,b.disabled,b.classList.contains('full')]))`),[]);
-        const acts=d=>jpT(ET(d,`(()=>{ const col=document.getElementById('nxa-col'), op=col&&col.querySelector('.nxa-open'), a=op&&op.querySelector('.nxa-acts'); if(!a) return 'null'; const cr=col.getBoundingClientRect(), ra=a.getBoundingClientRect(); return JSON.stringify({first:op.firstElementChild===a, top:a.classList.contains('top'), btns:[].map.call(a.querySelectorAll('button'),b=>b.textContent.trim()), vis:ra.top>=cr.top-1&&ra.bottom<=cr.bottom+1, more:!!op.querySelector('.nxa-cl[onclick*="amNxPick"]'), fr:!!op.querySelector('.nxa-fr'), lock:!!op.querySelector('.nxa-lockn'), sw:col.scrollWidth, cw:col.clientWidth, st:col.scrollTop}); })()`),null);
+        const acts=d=>jpT(ET(d,`(()=>{ const col=document.getElementById('nxa-col'), op=col&&col.querySelector('.nxa-open'), a=op&&op.querySelector('.nxa-acts'); if(!a) return 'null'; const cr=col.getBoundingClientRect(), ra=a.getBoundingClientRect(); return JSON.stringify({last:op.lastElementChild===a, top:ra.top>=op.querySelector('.nxa-names,.nxa-lockn').getBoundingClientRect().bottom-1, names:op.querySelector('.nxa-who,.nxa-lockn').getBoundingClientRect().bottom<=cr.bottom+1, btns:[].map.call(a.querySelectorAll('button'),b=>b.textContent.trim()), vis:ra.top>=cr.top-1&&ra.bottom<=cr.bottom+1, more:!!op.querySelector('.nxa-cl[onclick*="amNxPick"]'), fr:!!op.querySelector('.nxa-fr'), lock:!!op.querySelector('.nxa-lockn'), sw:col.scrollWidth, cw:col.clientWidth, st:col.scrollTop}); })()`),null);
         const noOrd=s=>{ const x=JSON.parse(s); delete x.staffOrder; delete x._modifiedAt; return J(x); };
         try{
           setWC(P,[gvW(),bW({id:'tF',name:'鮮度管理 チェック',icon:'🧊',kind:'鮮度管理',sch:[1,1,1,1],sch7:[1,1,1,1,1,1,1]}),bW({id:'tE',name:'見本 2',sch:[1,1,1,1],sch7:[1,1,1,1,1,1,1]}),oW({id:'tL',name:'精算の 準備',times:['16:00'],lead:30}),bW({id:'tG',name:'見本 4',sch:[1,1,1,1],sch7:[1,1,1,1,1,1,1]})]);
@@ -9673,14 +9676,14 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.keep=[jpT(ET(P,'JSON.stringify(state.staffOrder)'),null), String(ET(P,`(state.amHere[amNxKey('見本 人09')]||{}).n||''`))];
         } finally { ET(P,'amCloseSheet()'); ET(O,'amCloseSheet()'); }
         const exp=nm.slice(); exp.splice(4,1); exp.splice(2,0,'見本 人05'); const t=exp[0]; exp[0]=exp[1]; exp[1]=t;   // 人05 を 2つ 上へ → 人01 を 1つ 下へ：[人02,人01,人05,人03,人04,人06…]
-        checkLT('97g9','【名前の 一覧を すぐ・登録の 並び順】行を 押すと 12人 全部（登録の 並び・ほかの人 ▾ 無し）・2つ 持ちは 灰色・上の 4つは 送っても 見える・鮮度管理に 諦める 無し＋🧊・🔒 は 名前 無し・4つの ボタンが 動く・↑↓ で 並び替え（staffOrder だけ 変わる・色 同じ・札も 同じ 並び）・5.31 と 往復しても 残る',
-          [['1:版',o.ver[0]==='5.46.2'&&o.ver[1]==='5.31'],
+        checkLT('97g9','【名前の 一覧を すぐ・登録の 並び順】行を 押すと 12人 全部（登録の 並び・ほかの人 ▾ 無し）・2つ 持ちは 灰色・名前の下の 4つは 送ると 見える・鮮度管理に 諦める 無し＋🧊・🔒 は 名前 無し・4つの ボタンが 動く・↑↓ で 並び替え（staffOrder だけ 変わる・色 同じ・札も 同じ 並び）・5.31 と 往復しても 残る',
+          [['1:版',o.ver[0]==='5.48.0'&&o.ver[1]==='5.31'],
            ['2:全員・登録の 並び',J(o.n1.map(x=>x[0]))===J(nm)&&o.n1.filter(x=>x[1]).length===1&&o.n1.find(x=>x[0]==='見本 人02')[2]===true],
-           ['3:上の ボタン',!!o.a1&&o.a1.first&&o.a1.top&&J(o.a1.btns)===J(['! 困った','🏳 諦める','くわしく','とじる'])&&!o.a1.more&&o.a1.vis&&o.a1.sw<=o.a1.cw],
-           ['4:送っても 見える',!!o.a2&&o.a2.st>=300&&o.a2.vis&&o.a2.sw<=o.a2.cw],
+           ['3:名前の下の ボタン',!!o.a1&&o.a1.last&&o.a1.top&&J(o.a1.btns)===J(['! 困った','🏳 諦める','くわしく・手順','とじる'])&&!o.a1.more&&o.a1.names&&o.a1.sw<=o.a1.cw],
+           ['4:送ると 見える',!!o.a2&&o.a2.st>=300&&o.a2.vis&&o.a2.sw<=o.a2.cw],
            ['5:2つ 持ちは 押せない・ほかは 始まる',o.r0===2&&o.r1===3&&o.by==='見本 人07'],
-           ['6:鮮度管理',!!o.f&&J(o.f.btns)===J(['! 困った','くわしく','とじる'])&&o.f.fr&&o.fn===12],
-           ['7:🔒',!!o.l&&J(o.l.btns)===J(['くわしく','とじる'])&&o.l.lock&&o.ln===0],
+           ['6:鮮度管理',!!o.f&&J(o.f.btns)===J(['! 困った','くわしく・手順','とじる'])&&o.f.fr&&o.fn===12],
+           ['7:🔒',!!o.l&&J(o.l.btns)===J(['くわしく・手順','とじる'])&&o.l.lock&&o.ln===0],
            ['8:4つの ボタン',J(o.b)===J([true,true,true])&&o.closed===0],
            ['9:↑↓',o.ud0.length===24&&o.ud0[0][1]===true&&o.ud0[23][1]===true&&o.ud0.slice(1,23).every(x=>x[1]===false)&&J(o.list)===J(exp)&&J(o.ord)===J(exp)&&J(o.rows)===J(exp)],
            ['10:ほかの 欄は 同じ・色 同じ',J(o.same)===J([true,true,true,true,true])],
@@ -9738,7 +9741,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         } finally { ET(P,'amCloseSheet()'); ET(O,'amCloseSheet()'); }
         const has=(a,re)=>!!a&&a.btns.some(b=>re.test(b));
         checkLT('97h1','【諦めるの 設定】設定なし＝今と 同じ・管理者だけ・使わない で 行と 🧰 と 一括が 無い・別の 札を 諦められない に（札に 合う 文・鮮度管理は 諦められる）・知らない 札は 捨てる・5.31 と 往復しても 残る・ほかの 欄は 同じ',
-          [['1:版',o.ver[0]==='5.46.2'&&o.ver[1]==='5.31'],
+          [['1:版',o.ver[0]==='5.48.0'&&o.ver[1]==='5.31'],
            ['2:設定なし',!!o.c0&&o.c0.set===false&&o.c0.off===0&&J(o.c0.ng)==='["鮮度管理"]'&&o.k0.length===10&&o.k0.every(k=>k.ng===(k.k==='鮮度管理'))&&!has(o.f0,/諦める/)&&/食品の 安全/.test(o.f0.fr)&&has(o.s0,/諦める/)&&has(o.q0,/諦める/)&&/鮮度管理を 除く/.test(o.g0)&&J(o.fn0)==='[2,1]'],
            ['3:管理者だけ',o.na[0]===false&&o.na[1]===true&&o.na[2]===false],
            ['3b:合言葉の 道',o.pw[0]===false&&o.pw[1]===true&&o.pw[2]===true&&o.pw[3]==='{"off":1,"ng":[]}'&&o.pw[4]==='false'&&o.pw[5]===false],
@@ -9758,8 +9761,8 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
          ②今やる 行（おくれ・もうすぐ）だけ 地が うすい 青（#E6EEFA）・これからは 白・🔒 は 白っぽい まま（点線も 残る）・押した 行は 白＋紺の わく／390 幅でも 右の 字は 1行・列は 横に はみ出さない／並び・丸の 数・保存は 変えない ===== */
       await tryT('97i1',async()=>{
         const cl=new V2.MemoryCloud(), P=await mkT(cl,'端末PI1','ws',stT()), o={};
-        const rows=()=>jpT(ET(P,`JSON.stringify(Array.prototype.map.call(document.querySelectorAll('#nx-wrap .nxa-it'),r=>{ const tm=r.querySelector('.tm'), cs=getComputedStyle(r); return {id:r.dataset.w, nm:(r.querySelector('.nm')||{}).textContent||'', t:(tm.querySelector('b')||{}).textContent||'', s:(tm.querySelector('small')||{}).textContent||'', dim:tm.classList.contains('dim'), bg:cs.backgroundColor, bs:cs.borderTopStyle, sh:cs.boxShadow, h:tm.offsetHeight, sel:r.classList.contains('sel')}; }))`),[]);
-        const win=id=>{ P.ev(`_amNx.sel=''; amNxSel(${J(id)})`); return jpT(ET(P,`JSON.stringify((()=>{ const op=document.querySelector('#nx-wrap .nxa-open'), w=op&&op.querySelector('.nxa-ckw'), r=document.querySelector('#nx-wrap .nxa-it.sel'), cs=r&&getComputedStyle(r); return {w:w?w.textContent.replace(/\\s+/g,' ').trim():null, bg:cs?cs.backgroundColor:'', sh:cs?cs.boxShadow:'', after:op&&op.querySelector('.meta')&&op.querySelector('.meta').nextElementSibling===w}; })())`),{}); };
+        const rows=()=>jpT(ET(P,`JSON.stringify(Array.prototype.map.call(document.querySelectorAll('#nx-wrap .nxa-it'),r=>{ const tm=r.querySelector('.tm'), cs=getComputedStyle(r); return {id:r.dataset.w, nm:(r.querySelector('.nm')||{}).textContent||'', t:(tm.querySelector('b')||{}).textContent||'', s:(tm.querySelector('small')||{}).textContent||'', edge:cs.borderLeftColor,dim:tm.classList.contains('dim'), bg:cs.backgroundColor, bs:cs.borderTopStyle, sh:cs.boxShadow, h:Math.max(...[...tm.children].map(e=>e.offsetHeight)),fit:tm.scrollWidth<=tm.clientWidth+1, sel:r.classList.contains('sel')}; }))`),[]);
+        const win=id=>{ P.ev(`_amNx.sel=''; amNxSel(${J(id)})`); return jpT(ET(P,`JSON.stringify((()=>{ const op=document.querySelector('#nx-wrap .nxa-open'), w=op&&op.querySelector('.nxa-ckw'), r=document.querySelector('#nx-wrap .nxa-it.sel'), cs=r&&getComputedStyle(r); return {w:w?w.textContent.replace(/\\s+/g,' ').trim():null, bg:cs?cs.backgroundColor:'', sh:cs?cs.borderLeftColor:'', after:op&&op.querySelector('.meta')&&op.querySelector('.meta').nextElementSibling===w}; })())`),{}); };
         const col=()=>jpT(ET(P,`JSON.stringify((()=>{ const c=document.getElementById('nxa-col'); return [c.scrollWidth,c.clientWidth]; })())`),[]);
         try{
           setWC(P,[tW({id:'tA',name:'見本 温度',times:['13:00'],lead:30,grace:60}),bW({id:'tB',name:'見本 前出し',sch:null,sch7:[0,0,1,0,1,0,0]}),tW({id:'tC',name:'見本 仕込み',times:['15:00'],lead:30,grace:60}),
@@ -9776,17 +9779,17 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.c768=col(); P.f.style.width='390px'; await sleep(300); P.ev('renderMapView()'); o.r390=rows(); o.c390=col(); P.f.style.width='768px'; await sleep(200); P.ev('renderMapView()');
           o.keys=jpT(ET(P,'JSON.stringify(Object.keys(state).filter(k=>/^am/.test(k)).sort())'),[]);
         } finally { ET(P,'amNxShut()'); ET(P,'amCloseSheet()'); }
-        const R={}; (o.r||[]).forEach(r=>{ R[r.id]=r; }); const F=R[o.afId]||{}, BLUE='rgb(230, 238, 250)', WHITE='rgb(255, 255, 255)', NAVY='rgb(19, 41, 75)';
+        const R={}; (o.r||[]).forEach(r=>{ R[r.id]=r; }); const F=R[o.afId]||{}, RED='rgb(201, 42, 42)', GOLD='rgb(219, 145, 4)', GRAY='rgb(195, 206, 223)', WHITE='rgb(255, 255, 255)', BLUE='rgb(29, 78, 216)';
         const tx=(r,t,s,dim)=>!!r&&r.t===t&&r.s===s&&r.dim===dim;
-        checkLT('97i1','【5.33 時刻の 表示＋今やる 行の 塗り】行の 右＝13:00 おくれ／〜12:00 おくれ（うすく）／15:00 いま／空欄（順番だけ）／16:30から／14:05 おくれ（あと）・ホームも 同じ 字・窓の「✓できる 時間」4種類（順番だけは 無し）・今やる 行だけ 青・押した 行は 白＋紺・🔒 の 点線は 残る・390 でも 1行・保存の 鍵は 増えない',[
-            ['1:行の 右（時刻）',tx(R.tA,'13:00','おくれ',false)&&tx(R.tC,'15:00','いま',false)],
-            ['2:行の 右（時間帯・あと・順番だけ・🔒）',tx(R.tB,'〜12:00','おくれ',true)&&tx(F,'14:05','おくれ',false)&&tx(R.tD,'','0/1',true)&&tx(R.tE,'16:30から','',false)],
+        checkLT('97i1','行の右におくれ・残り時間・締切と回数。ホームの時刻・詳細・左の線・選択枠と横幅',[
+            ['1:行の 右（時刻）',tx(R.tA,'1時間10分 おくれ','14:00まで・1/1回目',false)&&tx(R.tC,'あと 50分','16:00まで・1/1回目',false)],
+            ['2:時間帯・あと・順番・鍵',tx(R.tB,'3時間10分 おくれ','12:00まで・1/2回目',false)&&tx(F,'5分 おくれ','15:05まで・あとの作業',false)&&tx(R.tD,'あと 170分','18:00まで・1/1回目',false)&&tx(R.tE,'🔒 16:00 から','17:30まで・1/1回目',false)],
             ['3:amNxWhen・ホームも 同じ 字',J(o.q.map(x=>x[3]))===J(['13:00 おくれ','〜12:00 おくれ','14:05 おくれ','15:00 いま','','16:30から'])&&!!o.top&&o.top.when==='〜12:00 おくれ'&&o.top.id==='tB'&&o.r[0].id==='tB'&&o.n===6],
             ['4:窓（時刻・時間帯・🔒・あと）',!!o.wA.w&&/12:30〜14:00/.test(o.wA.w)&&/基準 13:00（30分 前から・60分 後まで）/.test(o.wA.w)&&o.wA.after===true&&/15:00〜18:00/.test(o.wB.w||'')&&/時間帯の 作業/.test(o.wB.w||'')&&/16:00〜17:30/.test(o.wE.w||'')&&/時刻の 前/.test(o.wE.w||'')&&/14:05〜15:05/.test(o.wF.w||'')&&/元の 記録の 30分 後から/.test(o.wF.w||'')&&/14:30〜16:00/.test(o.wC.w||'')],
             ['5:順番だけは 出さない',o.wD.w===null],
-            ['6:今やる 行だけ 青・後は 白・🔒 は 点線',R.tA.bg===BLUE&&R.tB.bg===BLUE&&R.tC.bg===BLUE&&F.bg===BLUE&&R.tD.bg===WHITE&&R.tE.bg!==BLUE&&R.tE.bs==='dashed'&&R.tD.bs==='solid'],
-            ['7:押した 行は 白＋紺',o.wA.bg===WHITE&&o.wA.sh.indexOf(NAVY)>=0&&o.wD.bg===WHITE&&o.wD.sh.indexOf(NAVY)>=0&&o.wE.bg===WHITE],
-            ['8:390 でも 1行・はみ出さない',o.r390.length===6&&o.r390.every(r=>r.h<=24)&&o.r.every(r=>r.h<=24)&&o.c390[0]===o.c390[1]&&o.c768[0]===o.c768[1]],
+            ['6:白地に状態ごとの左線',o.r.every(r=>r.bg===WHITE&&r.bs==='solid')&&[R.tA,R.tB,F].every(r=>r.edge===RED)&&R.tC.edge===GOLD&&R.tD.edge===GRAY&&R.tE.edge===GRAY],
+            ['7:押した行は白地に青枠',[o.wA,o.wD,o.wE].every(v=>v.bg===WHITE&&v.sh===BLUE)],
+            ['8:390 でも 1行・はみ出さない',o.r390.length===6&&o.r390.every(r=>r.h<=24&&r.fit)&&o.r.every(r=>r.h<=24&&r.fit)&&o.c390[0]===o.c390[1]&&o.c768[0]===o.c768[1]],
             ['9:保存の 鍵は 増えない',!o.keys.some(k=>/^amNx2|^amWhen|^amCk?Win/.test(k))]],
           `q ${J(o.q)}｜top ${J(o.top)}｜rows ${J(o.r.map(r=>[r.id,r.t,r.s,r.dim,r.bg,r.bs,r.h]))}｜w ${J([o.wA,o.wB,o.wD,o.wE,o.wF,o.wC])}｜col ${J([o.c768,o.c390])}｜r390 ${J(o.r390.map(r=>[r.id,r.h]))}`);
         P.close();
@@ -9855,7 +9858,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         } finally { for(const d of [P,O,R]) ET(d,'amCloseSheet()'); }
         const has=(a,s)=>Array.isArray(a)&&a.indexOf(s)>=0;
         checkLT('97j1','【5.34 設定 noHere・5.36.2 押すまで 残す】設定なし＝新しい版は 残す・保存の 形は 5.33 と 同じ（鍵・記録の 項目・今いる人・設定）・目標の ◯倍・📊・3:00・長い 印は 2つまでに 数えない・noHere で 列なし（登録順で 全員・2つ持ちは ▶ から・amHere は 書く）・形の 検査と 合言葉・keep は 書かない・5.33 と 往復',[
-            ['1:版',J(o.verA)===J(['5.46.2','5.33'])&&o.old[1]==='5.33'],
+            ['1:版',J(o.verA)===J(['5.48.0','5.33'])&&o.old[1]==='5.33'],
             ['2:設定なし＝動いている 印は 5.33 と 同じ（戻る 時刻で 外れる）',J(o.r1[0])==='[]'&&J(o.r1[1])==='[]'&&J(o.r2[0])===J(['見本 太郎@tH'])&&J(o.r2[1])===J(['見本 太郎@tH'])&&!!o.cfg0&&o.cfg0.set===false&&o.cfg0.keep===1&&o.cfg0.noHere===0],
             ['2b:保存の 形は 同じ（3:00 の 後の やる順・今いる人・設定・鍵・記録の 項目）',o.queue3[0]===o.queue3[1]&&o.h[0]===o.h[1]&&o.nx[0]===o.nx[1]&&!/keep/.test(o.nx[0])&&!!o.shp[0]&&J(o.shp[0])===J(o.shp[1])&&o.shp[0].run===0&&o.shp[0].recs.length===2],
             ['3:管理者だけ・合言葉・keep は 書かない',o.na[0]===false&&!/noHere/.test(o.na[1])&&o.pw[0]===false&&o.pw[1]===false&&o.pw[2]===true&&o.pw[3]==='false'&&!!o.pw[4]&&o.pw[4].keep===1&&o.pw[4].noHere===0&&o.pw[4].set===true&&o.pw[5]===false&&o.pw[6]===true&&!/keep/.test(o.pw[7])],
@@ -9886,7 +9889,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           const before=J(cfg(Q)); o.empty=[ET(Q,'amNxOptSet({noHere:undefined})'),before===J(cfg(Q))]; o.ver=[String(ET(P,'APP_VERSION')),String(ET(Q,'APP_VERSION'))];
           const b2=J(cfg(Q)); o.old2=[ET(Q,'amNxOptSet({keep:1,noHere:1})'), b2===J(cfg(Q)), J(jpT(ET(Q,'JSON.stringify(amNxOptCfg())'),{}))];
           checkLT('97j2','【設定の キーごと 保存】設定なし・オフラインで 5.36 は keep:0、新しい 版は noHere → 同期して 両方 残る・新しい 版は keep を 書かない・undefined は 書かない',[
-            ['0:版',o.ver[0]==='5.36'&&o.ver[1]==='5.46.2'],
+            ['0:版',o.ver[0]==='5.36'&&o.ver[1]==='5.48.0'],
             ['1:設定なし',o.before.every(c=>!('keep' in c)&&!('noHere' in c))],
             ['2:渡した キーだけ',o.ret.every(x=>x===true)&&o.local[0].keep===0&&!('noHere' in o.local[0])&&o.local[1].noHere===1&&!('keep' in o.local[1])],
             ['3:同期して 両方',o.synced.every(c=>c.keep===0&&c.noHere===1)],
@@ -9935,7 +9938,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
         } finally { for(const d of D){ ET(d,'amCloseSheet()'); d.close(); } }
         const f=(id)=>o.after[1].find(r=>r.w===id)||{};
         checkLT('97r2','【残る 弱さ：5.36 の 電波なしの 端末】戻ると 新しい 版の 印も 外れる（横取り＝元の 人は 押し忘れ r・全部 ✓＝済）。記録は 残る・keep は 書かれない・2台 同じ・別の 印（窓）は そのまま',[
-            ['1:版',o.ver[0]==='5.46.2'&&o.ver[1]==='5.36'],['2:その前',J(o.before[0])===J(['見本 太郎@tA','見本 花子@tG','見本 花子@tZ'].sort())&&J(o.before[1])==='[]'],
+            ['1:版',o.ver[0]==='5.48.0'&&o.ver[1]==='5.36'],['2:その前',J(o.before[0])===J(['見本 太郎@tA','見本 花子@tG','見本 花子@tZ'].sort())&&J(o.before[1])==='[]'],
             ['3:電波なしの 間は 新しい 版は 変わらない',J(o.midN)===J(o.before[0])],
             ['4:戻った 後',o.after[0].length===2&&o.after[0].indexOf('見本 次郎@tG')>=0&&o.after[0].indexOf('見本 花子@tG')<0&&o.after[0].indexOf('見本 太郎@tA')<0],
             ['5:記録は 残る',f('tG').t==='f'&&f('tG').why==='r'&&f('tG').by==='見本 花子'&&f('tA').t==='x'&&f('tA').ck===2&&f('tA').by==='見本 太郎'],
@@ -9968,7 +9971,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           clkT(P,27,10); looks(); await sleep(150); o.b=[snap()===s0, pend()];
           o.ver=[String(ET(P,'APP_VERSION')), String(ET(P,`(document.querySelector('.app-footer,#app-footer,footer')||document.body).textContent.match(/v5\\.[0-9.]+/)?.[0]||''`))];
         } finally { ET(P,'amCloseSheet()'); P.close(); }
-        checkLT('97r4','【読むだけ】14:35・翌 3:10 に 開く・描く・📊・✓ の 窓・カード・🧰 → state は 1字も 同じ・未送信 0／版は 5.36.2',[['1:14:35',o.a[0]===true&&o.a[1]===0],['2:3:10',o.b[0]===true&&o.b[1]===0],['3:版',o.ver[0]==='5.46.2']],J(o));
+        checkLT('97r4','【読むだけ】14:35・翌 3:10 に 開く・描く・📊・✓ の 窓・カード・🧰 → state は 1字も 同じ・未送信 0／版は 5.36.2',[['1:14:35',o.a[0]===true&&o.a[1]===0],['2:3:10',o.b[0]===true&&o.b[1]===0],['3:版',o.ver[0]==='5.48.0']],J(o));
       });
       /* 97r5：長い 印：目標の 2倍（目標なし・あとの 作業は 15分＝5.36.5 で 戻る 時刻と 同じ 線）から。行に「目標の ◯倍」「長い」・📊 に 分（人の 名前なし）・✓ の 窓に 外し方（3つの 言葉）。長い 印は 2つまでに 数えない（名前が 押せる）・カウンター外の 注意にも 数えない */
       await tryT('97r5',async()=>{
@@ -10176,7 +10179,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
       await tryT('97s9',async()=>{
         const mk=async(name,dir)=>{ const cl=new V2.MemoryCloud(), P=await mkT(cl,name,dir,stT()); setWC(P,[tW({id:'tF',name:'見本 ゴミ',times:['10:00','13:00','17:00'],lead:0,grace:30,goal:10,items:[]}),bW(Object.assign({id:'tB',name:'見本 床',goal:10},all7R)),cW(Object.assign({id:'tC',name:'見本 点検',goal:10},all7R))]); staff3(P); return P; };
         const N=await mk('端末同','ws'), O=await mk('端末同','wsold536'), D=[N,O], o={diff:[]};
-        const nzS=s=>String(s).replace(/"u[0-9a-z]{8,}"/g,'"K"').replace(/f?x?u[0-9a-z]{8,}/g,'K').replace(/(\d\d:\d\d):\d\d\.\d{3}Z/g,'$1Z').replace(/"_modifiedAt":"[^"]*",?/g,''), scr=d=>nzS(ET(d,`(()=>{ renderMapView(); return document.getElementById('map-view').innerHTML.replace(/v5\\.(?:36[.0-9]*|40\\.0)/g,'V'); })()`)), sta=d=>nzS(J(JSON.parse(d.ev('JSON.stringify(state)'))));
+        const nzS=s=>String(s).replace(/"u[0-9a-z]{8,}"/g,'"K"').replace(/f?x?u[0-9a-z]{8,}/g,'K').replace(/(\d\d:\d\d):\d\d\.\d{3}Z/g,'$1Z').replace(/"_modifiedAt":"[^"]*",?/g,''), scr=d=>nzS(ET(d,`(()=>{ document.getElementById('map-view').style.cssText+=';position:fixed!important;top:70px!important;left:0!important;width:740px!important;height:700px!important';renderMapView(); return document.getElementById('map-view').innerHTML.replace(/v5\\.(?:36[.0-9]*|40\\.0)/g,'V'); })()`)), sta=d=>nzS(J(JSON.parse(d.ev('JSON.stringify(state)'))));
         const cmp=lab=>{ const a=scr(N)===scr(O), b=sta(N)===sta(O); if(!a||!b) o.diff.push(lab+(a?'':':画面')+(b?'':':保存')); };
         try{
           D.forEach(d=>clkT(d,10,1)); cmp('10:01'); D.forEach(d=>d.ev(`amRunStart('tF','見本 花子'); amRunStart('tB','見本 太郎'); amRunStart('tC','見本 次郎'); amCloseSheet(); renderMapView();`)); cmp('取った');
@@ -10358,7 +10361,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           for(const c of cs){ const a=swpT(N,c), b=swpT(O,c); o.n++; if(a!==b||/エラー/.test(a)) o.diff.push({c:c.s,now:a,old:b}); }
           o.sample=swpT(N,cs[6]); for(const d of [N,O]) d.ev('state.amRun={}; state.amWorks=[]; state.amCk={}; state.areaChecks={};');
         } finally { N.close(); O.close(); }
-        checkLT('97x4','【20場面を 1分ごとに】長い 回が 一覧に 戻らない。引き継げる 時刻・✓ の 延長は 5.36 と 同じ（別の 人が 取った 後も）',[['1:版',o.ver[0]==='5.46.2'&&o.ver[1]==='5.36'],['2:場面',o.n===20],['3:違反・時刻の 差 0',o.diff.length===0],['4:時間帯の 線',/12:2[56] free/.test(o.sample)]],J(o).slice(0,1500));
+        checkLT('97x4','【20場面を 1分ごとに】長い 回が 一覧に 戻らない。引き継げる 時刻・✓ の 延長は 5.36 と 同じ（別の 人が 取った 後も）',[['1:版',o.ver[0]==='5.48.0'&&o.ver[1]==='5.36'],['2:場面',o.n===20],['3:違反・時刻の 差 0',o.diff.length===0],['4:時間帯の 線',/12:2[56] free/.test(o.sample)]],J(o).slice(0,1500));
       });
       /* 97x1（テス × ①）：時間帯の 作業：8:00 に 記録 → 9〜12時は 記録なし → 12:05 に 取る → 押さない。12:25 後も 一覧に 戻さない。別の 人が 取れる・印は 残る・記録は 書かない */
       await tryT('97x1',async()=>{
@@ -10600,13 +10603,13 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.text=qtT(P,'.nxa-it[data-w="timed"] .nxa-schedule');
           o.band=qtT(P,'.nxa-it[data-w="band"] .nxa-schedule');
           P.ev(`state.areaChecks.band=[{at:new Date().toISOString(),by:'test-b'}]`); o.unrelated=P.ev(`amNxScheduleText(amNxQueue().find(x=>x.id==='timed'),Date.now())`);
-          P.ev(`amNxGo('timed','test-a')`);o.running=qtT(P,'.nxa-rn .nxa-schedule');P.ev(`amRunCancel(${J(kOf(P,'timed'))});state.areaChecks.band=[];renderMapView()`);
+          P.ev(`amNxGo('timed','test-a')`);P.ev("document.querySelector('.nxa-rn').click()");o.running=qtT(P,'.nxa-ck .nx547-window');P.ev(`amRunCancel(${J(kOf(P,'timed'))});state.areaChecks.band=[];renderMapView()`);
           P.f.style.setProperty('width','390px','important'); P.f.style.setProperty('max-width','none','important'); P.f.style.height='844px'; await sleep(80); rd(P); await sleep(80); o.width=P.ev('innerWidth');
           o.fit=jpT(P.ev(`JSON.stringify(Array.from(document.querySelectorAll('.nxa-schedule')).map(e=>({fit:e.scrollWidth<=e.clientWidth+1,line:(()=>{const r=document.createRange();r.selectNodeContents(e.firstChild);return r.getBoundingClientRect().height<=20;})(),text:e.textContent})))`),[]);
           o.special=jpT(P.ev(`JSON.stringify((()=>{const x=amNxQueue().find(x=>x.id==='timed');return [amNxScheduleText(Object.assign({},x,{re:true}),Date.now()),amNxScheduleText(Object.assign({},x,{af:{}}),Date.now()),amNxScheduleText({w:{id:'empty',sch7:[0,0,0,0,0,0,0]},due:Infinity},Date.now()),amNxScheduleText(Object.assign({},x,{w:Object.assign({},x.w,{rep:{k:'w',d:[1]}})}),Date.now())]})())`),[]);
         }finally{P.close();}
         checkLT('97z2','行に時間・締切・今日の回数（✓と別）。390幅でも1行。再チェック・あとの作業は別表示',[
-          ['時刻と回数',/13:00→13:30まで｜今日2\/3回目・済1/.test(o.text)],['別作業は数えない',/済1/.test(o.unrelated)],['取りかかり中',/13:00→13:30まで｜今日2\/3回目・済1/.test(o.running)],['枠',/→.*まで/.test(o.band)],['390幅',o.width===390&&o.fit.length===2&&o.fit.every(x=>x.fit&&x.line)],['別表示',/再チェック/.test(o.special[0])&&/あとの作業/.test(o.special[1])],['回数なし',o.special[2]==='時刻なし→期限なし｜回数なし'],['週1',/週1・期間内1回/.test(o.special[3])]],J(o));
+          ['時刻と回数',o.text==='13:30まで・2/3回目'],['別作業は数えない',o.unrelated==='13:00→13:30まで｜今日2/3回目'],['取りかかり中',o.running==='13:00→13:30まで｜今日2/3回目'],['枠',o.band==='0:00まで・持ち越し'],['390幅',o.width===390&&o.fit.length===2&&o.fit.every(x=>x.fit&&x.line)],['別表示',/再チェック/.test(o.special[0])&&/あとの作業/.test(o.special[1])],['回数なし',o.special[2]==='時刻なし→期限なし｜回数なし'],['週1',/週1・期間内1回/.test(o.special[3])]],J(o));
       });
       await tryT('97z3',async()=>{
         const P=await mkT(new V2.MemoryCloud(),'test-z3','ws',stT()), o={};
@@ -10640,21 +10643,21 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.layouts=[];
           for(const width of [390,1280]){
             P.f.style.setProperty('width',width+'px','important');P.f.style.height='844px';await sleep(100);
-            o.layouts.push(jpT(P.ev(`JSON.stringify((()=>{_amNx.tab=null;const before=JSON.stringify(state);renderMapView();const c=document.getElementById('nxa-col'),rows=[...c.querySelectorAll('.nxa-it')],locks=rows.map(r=>r.classList.contains('lock')),first=locks.indexOf(true);const sizes=rows.map(r=>{const h=r.getBoundingClientRect().height,clone=r.cloneNode(true);clone.style.paddingTop='4px';clone.style.paddingBottom='4px';clone.style.minHeight=document.getElementById('nx-wrap').classList.contains('many')?'46px':'52px';r.after(clone);const delta=h-clone.getBoundingClientRect().height;clone.remove();return delta;});return {noTabs:!c.querySelector('.nxa-tabs,.ws539-tabs'),order:first>0&&locks.slice(first).every(Boolean),after:c.querySelectorAll('.nxa-after').length===1,nums:rows.map(r=>+r.querySelector('.rk').textContent).join(',')===rows.map((_,i)=>i+1).join(','),sizes,read:before===JSON.stringify(state),fit:document.documentElement.scrollWidth<=innerWidth&&rows.every(r=>r.getBoundingClientRect().right<=c.getBoundingClientRect().right+1)};})())`),{}));
+            o.layouts.push(jpT(P.ev(`JSON.stringify((()=>{_amNx.tab=null;const before=JSON.stringify(state);renderMapView();const c=document.getElementById('nxa-col'),rows=[...c.querySelectorAll('.nxa-it')],locks=rows.map(r=>r.classList.contains('lock')),first=locks.indexOf(true);const sizes=rows.map(r=>r.getBoundingClientRect().height);return {noTabs:!c.querySelector('.nxa-tabs,.ws539-tabs'),order:first>0&&locks.slice(first).every(Boolean),after:c.querySelectorAll('.nxa-after').length===1,nums:rows.map(r=>+r.querySelector('.rk').textContent).join(',')===rows.map((_,i)=>i+1).join(','),sizes,read:before===JSON.stringify(state),fit:document.documentElement.scrollWidth<=innerWidth&&rows.every(r=>r.getBoundingClientRect().right<=c.getBoundingClientRect().right+1)};})())`),{}));
           }
           o.filter=qnT(P,'#nxa-col [data-tab]')===0;
           P.ev(`_amNx.tab=null;const t=new Date(state.areaChecks.band[0].at).getTime();state[AM_LOG_PRE+amLogDay(t)]={sample:{w:'band',at:new Date(t).toISOString(),by:'test-a'}};renderMapView()`);
-          o.band=P.ev(`(()=>{const r=document.querySelector('[data-w="band"].nxa-it .tm');return !!r.querySelector('.nxa-band')&&r.textContent.includes('1/3')&&r.textContent.includes(AM_BANDS[2].label);})()`);
-          o.timed=P.ev(`(()=>{const x=amNxQueue().find(x=>x.id==='later');return document.querySelector('[data-w="later"].nxa-it .tm').textContent===amNxWhen2(x,Date.now()).t;})()`);
+          o.band=P.ev(`(()=>{const r=document.querySelector('[data-w="band"].nxa-it .tm');return r.querySelector('b').textContent==='あと 55分'&&r.querySelector('.nxa-schedule').textContent==='11:00まで・2/3回目';})()`);
+          o.timed=P.ev(`(()=>{const x=amNxQueue().find(x=>x.id==='later');return document.querySelector('[data-w="later"].nxa-it .tm b').textContent==='🔒 17:00 から'&&amNxWhen2(x,Date.now()).t==='17:00から';})()`);
           o.same=P.ev(`(()=>{const w=amWork('band'),s=amSlots(w,Date.now()).find(v=>v.s<=Date.now()&&Date.now()<v.e),x={w,id:w.id,s:{cur:s}},r={w:w.id,s:s.s+1};return amNxSameRun(x,r)&&!amNxSameRun({...x,s:{cur:{s:s.e,e:s.e+3600000}}},r);})()`);
           o.af=P.ev(`(()=>{const w=amWork('band'),src=Date.now(),r={w:w.id+'#af',sa:new Date(src).toISOString()},x={w,af:{},o:{src}};return amNxSameRun(x,r)&&!amNxSameRun({...x,o:{src:src+1}},r);})()`);
           P.ev(`state.amRun={sample:{w:'ready',s:new Date(Date.now()-60000).toISOString(),by:'test-a'}};renderMapView()`);
           o.active=qnT(P,'#nxa-col .nxa-it[data-w="ready"]')===0;
-          o.runHeight=P.ev(`(()=>{const r=document.querySelector('.nxa-rn'),c=r.cloneNode(true);c.style.paddingTop='4px';c.style.paddingBottom='4px';c.style.minHeight='48px';r.after(c);const d=r.getBoundingClientRect().height-c.getBoundingClientRect().height;c.remove();return d>=4&&d<=6;})()`);
+          o.runHeight=P.ev(`(()=>{const r=document.querySelector('.nxa-rn');return r.offsetHeight>=44&&document.querySelector('.nx547-end').offsetHeight>=44;})()`);
           o.old=P.ev(`(()=>{state.amNx={on:false};renderMapView();return !document.querySelector('.nxa-tabs,.nxa-after,.nxa-band');})()`);
         }finally{P.close();}
         checkLT('5371','札・点線の順・回の重複・時間帯の回数・高さ・読むだけ・390/1280・古い画面',[
-          ['札',o.layouts.every(x=>x.noTabs)&&o.filter],['点線と番号',o.layouts.every(x=>x.order&&x.after&&x.nums)],['同じ回だけ',o.active&&o.same&&o.af],['時間帯と時刻',o.band&&o.timed],['高さ+5',o.runHeight&&o.layouts.every(x=>x.sizes.length&&x.sizes.every(n=>n>=4&&n<=6))],['state',o.layouts.every(x=>x.read)],['幅',o.layouts.length===2&&o.layouts.every(x=>x.fit)],['古い画面',o.old]
+          ['札',o.layouts.every(x=>x.noTabs)&&o.filter],['点線と番号',o.layouts.every(x=>x.order&&x.after&&x.nums)],['同じ回だけ',o.active&&o.same&&o.af],['時間帯と時刻',o.band&&o.timed],['行と完了ボタンの高さ',o.runHeight&&o.layouts.every(x=>x.sizes.length&&x.sizes.every(n=>n>=48&&n<=90))],['state',o.layouts.every(x=>x.read)],['幅',o.layouts.length===2&&o.layouts.every(x=>x.fit)],['古い画面',o.old]
         ],J(o));
       });
 
@@ -10697,8 +10700,8 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           clkT(P,7,0);o.home.push(homeSame('b'));clkT(P,12,0);
           P.ev("amNxGo('a','test-a')");o.home.push(homeSame('b'));P.ev('state.amRun={};renderMapView()');
           o.group=P.ev("(()=>{renderMapView();const c=document.getElementById('nxa-col'),h=c.querySelector('.nxa-late'),rows=[...c.querySelectorAll('.nxa-it')],n=rows.filter(r=>r.classList.contains('late')).length;return !!h&&h.textContent.includes(String(n))&&rows.slice(0,n).every(r=>r.classList.contains('late'))&&rows.slice(n).every(r=>!r.classList.contains('late'))&&!!(h.compareDocumentPosition(rows[0])&Node.DOCUMENT_POSITION_FOLLOWING)&&c.querySelectorAll('.nxa-after').length===1;})()");
-          o.flags=P.ev("(()=>{const q=amNxQueue(),x=q.find(x=>x.id==='a'),fresh=q.find(x=>x.id==='f'),row=x=>amNxRowHtml(x,1,Date.now(),true,false,false,true,true),has=x=>row(x).includes('nxa-gvrow-btn'),get=amGvOn,fr=amIsFresh;const yes=has(x),noFresh=!has(fresh),noLock=!has({...x,lock:true}),noFuture=!has({...x,k:'todo'});amGvOn=()=>false;const off=!has(x);amGvOn=get;amIsFresh=()=>true;const ng=!has(x);amIsFresh=fr;const b=document.querySelector('.nxa-gvrow-btn[data-w=a]'),r=b.getBoundingClientRect();return yes&&noFresh&&noLock&&noFuture&&off&&ng&&r.width>=40&&r.height>=40&&!b.closest('.nxa-it');})()");
-          P.ev("_amNx.hold=0;document.querySelector('.nxa-gvrow-btn[data-w=\"a\"]').click()");
+          o.flags=P.ev("(()=>{const q=amNxQueue(),x=q.find(x=>x.id==='a'),fresh=q.find(x=>x.id==='f'),row=x=>amNxRowHtml(x,1,Date.now(),true,false,false,true,true),has=x=>amNxOpenHtml(x,q,[],{},Date.now()).includes('nxa-cl gv'),get=amGvOn,fr=amIsFresh;const yes=has(x),noFresh=!has(fresh),noLock=!has({...x,lock:true}),noFuture=!has({...x,k:'todo'});amGvOn=()=>false;const off=!has(x);amGvOn=get;amIsFresh=()=>true;const ng=!has(x);amIsFresh=fr;_amNx.hold=0;amNxSel('a');const b=document.querySelector('.nxa-open .gv[data-w=a]'),r=b.getBoundingClientRect();return !row(x).includes('nxa-gvrow-btn')&&yes&&noFresh&&noLock&&noFuture&&off&&ng&&r.width>=44&&r.height>=44&&!b.closest('.nxa-it');})()");
+          P.ev("_amNx.hold=0;document.querySelector('.nxa-open .gv[data-w=\"a\"]').click()");
           o.reason=P.ev("_amGv&&_amGv.id==='a'&&_amGv.y===''");
           P.ev("amNxGvPick(amNxGvDef('').y)");o.name=P.ev("!!_amGv.y&&!!document.querySelector('#am-sheet')");
           clkT(P,12,0,0,true);   // Freeze milliseconds when comparing identical saves.
@@ -10709,7 +10712,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.layout=[];for(const width of [390,1280]){P.f.style.setProperty('width',width+'px','important');await sleep(80);P.ev('renderMapView()');o.layout.push(P.ev("(()=>{const r=document.querySelector('.nxa-it[data-w=\"a\"]'),m=r.querySelector('.nxa-gvmark'),h=r.getBoundingClientRect().height;m.remove();return h===r.getBoundingClientRect().height&&document.documentElement.scrollWidth<=innerWidth;})()"));}
           o.old=P.ev("state.amNx.on=0;renderMapView();!document.querySelector('.nxa-gvmark,.nxa-gvrow-btn,.nxa-late')");
         }finally{P.close();}
-        checkLT('5371-second','タグ順・おくれ・行の諦める・今日の印',[['種類と時間と作業順',o.sort],['ホームと 一覧の順',o.home.every(Boolean)],['おくれの区切り',o.group],['ボタンの条件',o.flags],['理由→名前→同じ保存',o.reason&&o.name&&o.save],['記録と印・読むだけ',o.mark],['高さと390/1280',o.layout.every(Boolean)],['旧画面',o.old]],J(o));
+        checkLT('5371-second','タグ順・おくれ・開いた所の諦める・今日の印',[['種類と時間と作業順',o.sort],['ホームと 一覧の順',o.home.every(Boolean)],['おくれの区切り',o.group],['ボタンの条件',o.flags],['理由→名前→同じ保存',o.reason&&o.name&&o.save],['記録と印・読むだけ',o.mark],['高さと390/1280',o.layout.every(Boolean)],['旧画面',o.old]],J(o));
       });
       await tryT('97zc',async()=>{
         const P=await mkT(new V2.MemoryCloud(),'test-notice-5368','ws',stT()),o={};
@@ -10731,7 +10734,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           for(const width of [390,768,1024]){
             P.win.amMap=width===390?()=>null:getMap;
             P.f.style.setProperty('width',width+'px','important');await sleep(100);P.ev('amNxShut();renderMapView()');
-            o.sizes.push(jpT(P.ev(`JSON.stringify({width:innerWidth,overlap:Array.from(document.querySelectorAll('.nxa-it:has(>.am-ctrt)')).map(e=>{const a=e.querySelector('.am-ctrt').getBoundingClientRect(),b=e.querySelector('.tm').getBoundingClientRect();return Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top))/Math.max(1,b.height);}),tabs:Array.from(document.querySelectorAll('.nxa-tabs button')).map(e=>({top:e.getBoundingClientRect().top,h:e.getBoundingClientRect().height,b:parseFloat(getComputedStyle(e).borderTopWidth)}))})`),{}));
+            o.sizes.push(jpT(P.ev(`JSON.stringify({width:innerWidth,overlap:Array.from(document.querySelectorAll('.nxa-it:has(.am-ctrt)')).map(e=>{const a=e.querySelector('.am-ctrt').getBoundingClientRect(),b=e.querySelector('.tm').getBoundingClientRect();return a.right<=b.left||a.left>=b.right?0:Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top))/Math.max(1,b.height);}),tabs:Array.from(document.querySelectorAll('.nxa-tabs button')).map(e=>({top:e.getBoundingClientRect().top,h:e.getBoundingClientRect().height,b:parseFloat(getComputedStyle(e).borderTopWidth)}))})`),{}));
           }
         }finally{P.close();}
         checkLT('97zb','地図と列の行を開く・表示だけでは保存しない', [['地図',o.cell&&o.open===1],['同じタブは保つ',o.same],['行',o.sel],['保存しない',o.read],['札と時刻',o.sizes.every(x=>x.overlap.length&&x.overlap.every(v=>v<=.15))],['タブなし',o.sizes.length===3&&o.sizes.every(x=>x.tabs.length===0)]],J(o));
@@ -10876,7 +10879,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           for(const width of [390,768,1366])for(const name of ['Sample task','Sample task with a longer name']){
             P.f.style.width=width+'px';P.f.style.height='900px';await sleep(100);
             setWC(P,[tW({id:'layout',name,times:['10:00','13:00'],lead:0,grace:30,goal:10,items:[]})]);staff3(P);nxOn(P);clkT(P,10,0);P.ev("state.amRun={};amNxGo('layout','test-a')");clkT(P,13,31);P.ev('_amNx.lgOpen=true;renderMapView()');
-            out.push(P.ev(`(()=>{const row=document.querySelector('.nxa-rn'),nm=row.querySelector('.nm>span'),late=row.querySelector('.nxa-run-late'),tr=late.querySelector('.am-tr'),range=document.createRange();range.selectNodeContents(nm);const rects=[...range.getClientRects()],lines=new Set(rects.map(r=>Math.round(r.top))).size,nr=nm.getBoundingClientRect(),lr=late.getBoundingClientRect(),a=getComputedStyle(late),b=getComputedStyle(tr);return lines>=1&&lines<=${name==='Sample task'?1:2}&&lr.top>=nr.bottom-1&&a.display==='block'&&parseFloat(a.fontSize)===13&&parseFloat(b.fontSize)<=13&&b.color===getComputedStyle(row.querySelector('.nxa-schedule')).color&&row.scrollWidth<=row.clientWidth+1;})()`));
+            out.push(P.ev(`(()=>{const row=document.querySelector('.nxa-rn'),nm=row.querySelector('.nm>span'),late=row.querySelector('.nxa-run-late'),tr=late.querySelector('.am-tr'),range=document.createRange();range.selectNodeContents(nm);const rects=[...range.getClientRects()],lines=new Set(rects.map(r=>Math.round(r.top))).size,nr=nm.getBoundingClientRect(),lr=late.getBoundingClientRect(),a=getComputedStyle(late),b=getComputedStyle(tr);return lines>=1&&lines<=${name==='Sample task'?1:2}&&lr.top>=nr.bottom-1&&a.display==='block'&&parseFloat(a.fontSize)===13&&parseFloat(b.fontSize)<=13&&b.color===a.color&&row.scrollWidth<=row.clientWidth+1;})()`));
           }
         }finally{P.close();}
         checkLT('5384-layout','390・768・1366：長い帯の名前1〜2行・おくれは下の行・翻訳13px以下と同じ色',[['6場面',out.length===6],['全場面',out.every(Boolean)]],J(out));
@@ -10897,17 +10900,17 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           await tryT('97zf',async()=>{
         const P=await mkT(new V2.MemoryCloud(),'test-ui-gaps','ws',stT()),o={};
         try{
-          setWC(P,[cW(Object.assign({id:'check'},all7R)),bW(Object.assign({id:'wait'},all7R))]);nxOn(P);clkT(P,10,0);P.ev("amNxGo('check','test-a')");const k=kOf(P,'check');
+          setWC(P,[cW(Object.assign({id:'check'},all7R)),bW(Object.assign({id:'wait',en:'Sample',ne:'काम'},all7R))]);nxOn(P);clkT(P,10,0);P.ev("amNxGo('check','test-a')");const k=kOf(P,'check');
           P.f.style.setProperty('width','390px','important');P.f.style.height='844px';await sleep(80);P.ev('renderMapView()');
-          o.phone=jpT(P.ev(`JSON.stringify(Array.from(document.querySelectorAll('.nxa-rn .nxa-schedule')).map(e=>({font:parseFloat(getComputedStyle(e).fontSize),tr:getComputedStyle(e.querySelector('.am-tr')).display})))`),[]);
-          o.rowTr=P.ev(`getComputedStyle(document.querySelector('.nxa-it .nxa-schedule .am-tr')).display`);o.all=P.ev(`!document.querySelector('.nxa-tabs')`);
+          o.phone=jpT(P.ev(`JSON.stringify(Array.from(document.querySelectorAll('.nxa-rn .nm>small')).map(e=>({font:parseFloat(getComputedStyle(e).fontSize),tr:e.textContent.includes('分たちました')})))`),[]);
+          o.rowTr=P.ev(`getComputedStyle(document.querySelector('.nxa-it .nx547-tr')).display`);o.all=P.ev(`!document.querySelector('.nxa-tabs')`);
           P.f.style.setProperty('width','1440px','important');await sleep(80);P.ev('renderMapView()');
-          o.wide=jpT(P.ev(`JSON.stringify(Array.from(document.querySelectorAll('.nxa-rn .nxa-schedule .am-tr,.nxa-it .nxa-schedule .am-tr')).map(e=>({text:e.textContent,display:getComputedStyle(e).display})))`),[]);
+          o.wide=jpT(P.ev(`JSON.stringify(Array.from(document.querySelectorAll('.nxa-it .nx547-tr')).map(e=>({text:e.textContent,display:getComputedStyle(e).display})))`),[]);
           P.f.style.setProperty('width','800px','important');P.f.style.height='640px';await sleep(80);P.ev(`renderMapView();amNxCkOpen(${J(k)})`);
           o.cancel=jpT(P.ev(`JSON.stringify((()=>{const e=document.querySelector('.nxa-cancel button'),r=e.getBoundingClientRect(),f=e.closest('.nxa-finr'),panel=document.querySelector('#nxa-ck').getBoundingClientRect();return {w:innerWidth,h:innerHeight,inRow:!!f,visible:r.width>=44&&r.height>=44&&r.top>=panel.top&&r.bottom<=Math.min(innerHeight,panel.bottom)+1};})())`),{});
         }finally{P.close();}
-        /* 店長決定：狭い列の追加訳は隠す。広い列・ボタン・窓の訳は残す。 */
-        checkLT('97zf','スマホの行の字・列幅ごとの行の訳・タブなし・800×640の取り消し',[['字',o.phone.length===1&&o.phone[0].font>=12],['狭い行の訳',o.rowTr==='none'&&o.phone.every(x=>x.tr==='none')],['広い行の訳',o.wide.length===2&&o.wide.every(x=>x.display!=='none'&&/Today|due/.test(x.text)&&/[\u0900-\u097f]/.test(x.text))],['タブなし',o.all===true],['取り消し',o.cancel.w===800&&o.cancel.h===640&&o.cancel.inRow&&o.cancel.visible]],J(o));
+        /* 店長決定：作業名の訳を狭い列と広い列に出す。取りかかり中は経過を出す。 */
+        checkLT('97zf','スマホの行の字・列幅ごとの行の訳・タブなし・800×640の取り消し',[['字',o.phone.length===1&&o.phone[0].font>=12],['狭い行の訳',o.rowTr!=='none'&&o.phone.every(x=>x.tr)],['広い行の訳',o.wide.length===1&&o.wide.every(x=>x.display!=='none'&&/Sample/.test(x.text)&&/[\u0900-\u097f]/.test(x.text))],['タブなし',o.all===true],['取り消し',o.cancel.w===800&&o.cancel.h===640&&o.cancel.inRow&&o.cancel.visible]],J(o));
       });
       await tryT('97zh',async()=>{
         const P=await mkT(new V2.MemoryCloud(),'test-row-density','ws',stT()),o={};
@@ -10921,7 +10924,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
       await tryT('97k1',async()=>{
         const cl=new V2.MemoryCloud(), P=await mkT(cl,'端末PK1','ws',stT()), o={};
         const win=id=>{ P.ev(`_amNx.sel=''; amNxSel(${J(id)})`); return jpT(ET(P,`JSON.stringify((()=>{ const op=document.querySelector('#nx-wrap .nxa-open'), w=op&&op.querySelector('.nxa-ckw'), lt=w&&w.querySelector('em.lt'); return {w:w?w.textContent.replace(/\\s+/g,' ').trim():null, lt:lt?lt.textContent:''}; })())`),{}); };
-        const vis=id=>{ P.ev(`_amNx.sel=''; amNxSel(${J(id)})`); return jpT(ET(P,`JSON.stringify((()=>{ const op=document.querySelector('#nx-wrap .nxa-open'); if(!op) return null; const col=document.getElementById('nxa-col'), a=op.querySelector('.nxa-acts.top').getBoundingClientRect(), m=op.querySelector('.meta').getBoundingClientRect(), w=op.querySelector('.nxa-ckw'), wr=w?w.getBoundingClientRect():null, c=col.getBoundingClientRect(), b=op.querySelector('.nxa-who,.nxa-lockn'), br=b&&b.getBoundingClientRect(); return {ab:Math.round(a.bottom), mt:Math.round(m.top), wb:wr?Math.round(wr.bottom):null, cb:Math.round(c.bottom), st:col.scrollTop, sk:!!op.querySelector('.nxa-skip'), name:!!br&&br.top>=Math.max(c.top,a.bottom)-1&&br.bottom<=c.bottom+1, locked:!!op.querySelector('.nxa-lockn')}; })())`),null); };
+        const vis=id=>{ P.ev(`_amNx.sel=''; amNxSel(${J(id)})`); return jpT(ET(P,`JSON.stringify((()=>{ const op=document.querySelector('#nx-wrap .nxa-open'); if(!op) return null; const col=document.getElementById('nxa-col'), a=op.querySelector('.nxa-acts').getBoundingClientRect(), m=op.querySelector('.meta').getBoundingClientRect(), w=op.querySelector('.nxa-ckw'), wr=w?w.getBoundingClientRect():null, c=col.getBoundingClientRect(), b=op.querySelector('.nxa-who,.nxa-lockn'), br=b&&b.getBoundingClientRect(); return {ab:Math.round(a.bottom), mt:Math.round(m.top), wb:wr?Math.round(wr.bottom):null, cb:Math.round(c.bottom), st:col.scrollTop, sk:!!op.querySelector('.nxa-skip'), name:!!br&&br.top>=c.top-1&&br.bottom<=Math.min(c.bottom,a.top)+1, locked:!!op.querySelector('.nxa-lockn')}; })())`),null); };
         try{
           setWC(P,[tW({id:'tA',name:'見本 温度',times:['13:00'],lead:30,grace:60}),bW({id:'tB',name:'見本 前出し',sch:null,sch7:[0,0,1,0,1,0,0]}),tW({id:'tC',name:'見本 仕込み',times:['15:00'],lead:30,grace:60}),
             bW({id:'tD',name:'見本 補充',sch:null,sch7:[0,0,0,0,1,0,0]}),oW({id:'tE',name:'見本 精算',times:['16:30'],lead:30,grace:60}),tW({id:'tK',name:'見本 油の 点検',times:['14:00','15:30'],lead:30,grace:60,gap:60}),
@@ -10935,7 +10938,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.wA=win('tA'); o.wB=win('tB'); o.wC=win('tC'); o.wE=win('tE'); o.wK=win('tK'); P.ev('amNxShut()');
           P.f.style.width='390px'; P.f.style.height='844px'; await sleep(300); P.ev('renderMapView()'); await sleep(100);
           o.v=[]; for(const id of [o.q[1][0],'tC','tL','tM','tE','tK']){ o.v.push([id,vis(id)]); await sleep(60); } P.ev('amNxShut()');
-          const wraps=()=>jpT(ET(P,`JSON.stringify((()=>{ const times=Array.from(document.querySelectorAll('.nxa-it .tm b,.nxa-ckw b')).filter(b=>b.textContent.trim()); return {times:times.length>0&&times.every(b=>{ const r=document.createRange(); r.selectNodeContents(b); return r.getClientRects().length===1&&getComputedStyle(b).whiteSpace==='nowrap'; }), late:Array.from(document.querySelectorAll('.nxa-ckw em.lt')).every(e=>getComputedStyle(e).display==='block')}; })())`),{});
+          const wraps=()=>jpT(ET(P,`JSON.stringify((()=>{ const times=Array.from(document.querySelectorAll('.nxa-it .tm b,.nxa-ckw b')).filter(b=>b.textContent.trim()); return {times:times.length>0&&times.every(b=>{ const r=document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map(v=>Math.round(v.top))).size===1&&b.scrollWidth<=b.clientWidth+1; }), late:Array.from(document.querySelectorAll('.nxa-ckw em.lt')).every(e=>e.getBoundingClientRect().top>=e.parentElement.querySelector('b').getBoundingClientRect().bottom-1)}; })())`),{});
           win('tA'); o.wrap390=wraps();
           P.ev('isAdmin=true; amNxCfgOpen()');
           o.toolbox=jpT(ET(P,`JSON.stringify((()=>{ const note=document.getElementById('nx-keep-note'); return {note:note?note.textContent:'', sw:!!document.getElementById('nx-opt-keep'), ver:(document.getElementById('nx-version')||{}).textContent||''}; })())`),{}); P.ev('amCloseSheet()');
@@ -10950,7 +10953,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
             ['4:もうすぐ・🔒 には 出さない',o.wC.lt===''&&o.wE.lt===''&&o.wK.lt===''],
             ['5:🔒 の 文',/前の 記録から 60分 あける/.test(o.wK.w||'')&&/15:30〜/.test(o.wK.w||'')&&/時刻の 前/.test(o.wE.w||'')&&!/あける/.test(o.wE.w||'')],
             ['6:時刻は 1行・おくれは 別の行（390・768）',o.wrap390.times&&o.wrap390.late&&o.wrap768.times&&o.wrap768.late],
-            ['7:🧰 の 取りかかり中は 説明だけ（切りかえ なし・諦める 無し・版の 字）',!!o.toolbox&&/✓ 終わった・名前／取り消し・困った/.test(o.toolbox.note)&&!/諦める/.test(o.toolbox.note)&&o.toolbox.sw===false&&o.toolbox.ver==='v5.46.2']],
+            ['7:🧰 の 取りかかり中は 説明だけ（切りかえ なし・諦める 無し・版の 字）',!!o.toolbox&&/✓ 終わった・名前／取り消し・困った/.test(o.toolbox.note)&&!/諦める/.test(o.toolbox.note)&&o.toolbox.sw===false&&o.toolbox.ver==='v5.48.0']],
           `q ${J(o.q)}｜w ${J([o.wA,o.wB,o.wC,o.wE,o.wK])}｜v ${J(o.v)}｜wrap ${J([o.wrap390,o.wrap768])}｜toolbox ${J(o.toolbox)}`);
         P.close();
       });
@@ -11047,11 +11050,11 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
             setWC(P,[tW({id:'row',name:'テスト作業',times:['10:00'],items:[]}),tW({id:'wait',name:'test wait',times:['10:00'],items:[]})],map?{w:200,h:100,cells:[{id:'cell',label:'test',x:0,y:0,w:100,h:100,works:['row']}]}:{w:1,h:1,cells:[]});nxOn(P);clkT(P,10,1);P.ev("amNxGo('row','test-a')");
             for(const [width,height] of [[390,844],[600,800],[640,360],[767,800],[768,800],[800,640],[820,800],[1024,768]]){
               P.f.style.setProperty('width',width+'px','important');P.f.style.setProperty('max-width','none','important');P.f.style.height=height+'px';await sleep(80);P.ev('renderMapView()');
-              o.push(jpT(P.ev(`JSON.stringify((()=>{const r=document.querySelector('.nxa-rn'),n=r.querySelector('.nm>span:not(.nxa-st):not(.nxa-schedule)'),t=r.querySelector('.tm'),s=r.querySelector('.nxa-schedule'),q=document.querySelector('.nxa-it'),z=q.querySelector('.nxa-schedule'),c=document.querySelector('#nxa-col'),a=n.getBoundingClientRect(),b=t.getBoundingClientRect();return {w:innerWidth,c:Math.round(c.getBoundingClientRect().width),ph:document.querySelector('.nxa').classList.contains('ph'),inside:s.parentElement.classList.contains('nm'),pending:z.parentElement.classList.contains('tx'),display:getComputedStyle(s).display,font:parseFloat(getComputedStyle(s).fontSize),h:r.getBoundingClientRect().height,n:a.width,nh:a.height,overlap:Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1,fit:r.scrollWidth<=r.clientWidth+1&&q.scrollWidth<=q.clientWidth+1};})())`),{}));
+              o.push(jpT(P.ev(`JSON.stringify((()=>{const r=document.querySelector('.nxa-rn'),n=r.querySelector('.nm>span:not(.nxa-st):not(.nxa-schedule)'),t=r.parentElement.querySelector('.nx547-end'),s=r.querySelector('.nm>small'),q=document.querySelector('.nxa-it'),z=q.querySelector('.nxa-schedule'),c=document.querySelector('#nxa-col'),a=n.getBoundingClientRect(),b=t.getBoundingClientRect();return {w:innerWidth,c:Math.round(c.getBoundingClientRect().width),ph:document.querySelector('.nxa').classList.contains('ph'),inside:s.parentElement.classList.contains('nm'),pending:z.parentElement.classList.contains('tm'),display:getComputedStyle(s).display,font:parseFloat(getComputedStyle(s).fontSize),h:r.getBoundingClientRect().height,n:a.width,nh:a.height,overlap:Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1,fit:r.scrollWidth<=r.clientWidth+1&&q.scrollWidth<=q.clientWidth+1};})())`),{}));
             }
           }
         }finally{P.close();}
-        checkLT('97ze','列幅で横並びを選ぶ・取りかかり中の名前と時刻を重ねない',[['配置',o.length===16&&o.every(x=>x.inside===(!x.ph&&x.c>=600)&&x.pending===x.inside&&x.display===(x.inside?'inline':'block'))],['名前と時刻',o.every(x=>x.n>=48&&!x.overlap&&x.nh<60&&x.fit)],['字',o.every(x=>x.font>=12)]],J(o));
+        checkLT('97ze','経過は名前の下・予定は右・名前と完了ボタンを重ねない',[['配置',o.length===16&&o.every(x=>x.inside&&x.pending&&x.display==='block')],['名前と時刻',o.every(x=>x.n>=48&&!x.overlap&&x.nh<60&&x.fit)],['字',o.every(x=>x.font>=12)]],J(o));
       });
       await tryT('97u1',async()=>{
         const cl=new V2.MemoryCloud(), P=await mkT(cl,'端末PU1','ws',stT()), O=await mkT(cl,'端末OU1','wsold531'), o={};
@@ -11061,14 +11064,14 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           setWC(P,[tW({id:'uA',name:'見本 完了A',times:['10:00','13:00'],lead:0,items:[]}),tW({id:'uB',name:'見本 完了B',times:['11:00','14:00'],lead:0,items:[]}),tW({id:'uX',name:'見本 前の回',times:['9:00','11:00'],lead:0,items:[]})]); nxOn(P);
           const finish=(id,h,m)=>{ clkT(P,h,m); return jpT(P.ev(`(()=>{ const k=amRunDoStart(${J(id)},'',Date.now()-120000), x=amRunDoEnd(k,Date.now()); amSave(); return JSON.stringify(x); })()`),null); };
           const X=finish('uX',9,5), A=finish('uA',10,5), B=finish('uB',11,5); clkT(P,12,0); P.ev('isAdmin=false; renderMapView()');
-          o.n0=Number(ET(P,'amNxDoneN(Date.now())')); P.ev(`document.querySelector('.nxa-top .nxa-dn').click()`); o.rows=list(); o.title=qtT(P,'#am-sheet .am-title');
+          o.n0=Number(ET(P,'amDayDone(Date.now()).done')); P.ev(`document.querySelector('.nxa-top .nxa-dn').click()`); o.rows=list(); o.title=qtT(P,'#am-sheet .am-title');
           const unchanged=()=>P.ev(`JSON.stringify(Object.fromEntries(Object.entries(state).filter(([k])=>k!=='areaChecks'&&!/^amLog_/.test(k)&&k!=='_modifiedAt')))`), before=unchanged();
           const keepB=P.ev(`JSON.stringify(state[${J(B.lg.key)}][${J(B.lg.id)}])`);
-          P.ev(`window.confirm=()=>false; amNxDoneUndo(${J(A.lg.key)},${J(A.lg.id)},${J(A.rec.at)})`); o.cancel=Number(ET(P,'amNxDoneN(Date.now())'))===o.n0;
+          P.ev(`window.confirm=()=>false; amNxDoneUndo(${J(A.lg.key)},${J(A.lg.id)},${J(A.rec.at)})`); o.cancel=Number(ET(P,'amDayDone(Date.now()).done'))===o.n0;
           await new Promise(r=>setTimeout(r,700));   // 一覧を 開いた 直後 0.5秒の 守り（_amfHold）を 待ってから 押す（テス 5.35）
           P.ev(`window.confirm=()=>true; document.querySelector('#am-sheet button[data-i="${A.lg.id}"]').click()`);
           o.rec=jpT(ET(P,`JSON.stringify(state[${J(A.lg.key)}][${J(A.lg.id)}])`),{}); o.ac=jpT(ET(P,`JSON.stringify(state.areaChecks.uA)`),[]);
-          o.n1=Number(ET(P,'amNxDoneN(Date.now())')); o.count=qtT(P,'.nxa-top .nxa-dn'); o.queue=jpT(ET(P,'JSON.stringify(amNxQueue().map(x=>x.id))'),[]);
+          o.n1=Number(ET(P,'amDayDone(Date.now()).done')); o.count=qtT(P,'.nxa-top .nxa-dn'); o.queue=jpT(ET(P,'JSON.stringify(amNxQueue().map(x=>x.id))'),[]);
           o.read=Number(ET(P,`amLogRange(Date.now()-864e5,Date.now()+6e4).filter(r=>r.w==='uA').length`)); o.same=unchanged()===before; o.keepB=P.ev(`JSON.stringify(state[${J(B.lg.key)}][${J(B.lg.id)}])`)===keepB;
           o.run=Number(ET(P,'amRunActive().length')); o.history=ET(P,`amLast('uA')===null`);
           // 境界ちょうどは受け付けない。ボタンを古い窓から押した場合も関数内で検査。
@@ -11103,7 +11106,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
             P.ev(`amCtrChip=eval('(function(AM_CTR_SHOW_EST){return '+window.__ctrChip.toString()+'})')(${flag})`);
             for(const width of [390,1280]){
               P.f.style.width=width+'px'; P.f.style.height='844px'; await sleep(100); P.ev('renderMapView()');
-              o.fit.push(P.ev(`(()=>{const row=document.querySelector('.nxa-legend-head'),b=row.querySelector('.am-ctr-info'),r=row.getBoundingClientRect(),br=b.getBoundingClientRect(),before=JSON.stringify(state),legend=row.innerHTML,scroll=document.getElementById('nxa-col').scrollTop,est=document.querySelector('[data-w="ctrE"]>.am-ctrt'),fixed=document.querySelector('[data-w="ctrD"]>.am-ctrt');b.click();const d=document.getElementById('am-ctr-help'),dr=d.getBoundingClientRect(),svg=d.querySelector('svg'),ok=d.open&&!!svg&&dr.left>=0&&dr.right<=innerWidth&&d.scrollWidth<=d.clientWidth+1;d.querySelector('button').click();return {w:innerWidth,flag:${flag},right:b===row.lastElementChild&&Math.abs(br.right-r.right)<2,size:br.width>=40&&br.height>=40,fit:r.left>=0&&r.right<=innerWidth&&row.scrollWidth<=row.clientWidth+1,modal:ok,closed:!d.open,same:before===JSON.stringify(state)&&row.innerHTML===legend&&document.getElementById('nxa-col').scrollTop===scroll,chips:!!fixed&&(${flag}?!!est&&est.children.length===2:!est)};})()`));
+              o.fit.push(P.ev(`(()=>{const row=document.querySelector('.nxa-legend-head'),b=row.querySelector('.am-ctr-info'),r=row.getBoundingClientRect(),br=b.getBoundingClientRect(),before=JSON.stringify(state),legend=row.innerHTML,scroll=document.getElementById('nxa-col').scrollTop,est=document.querySelector('[data-w="ctrE"] .am-ctrt'),fixed=document.querySelector('[data-w="ctrD"] .am-ctrt');b.click();const d=document.getElementById('am-ctr-help'),dr=d.getBoundingClientRect(),svg=d.querySelector('svg'),ok=d.open&&!!svg&&dr.left>=0&&dr.right<=innerWidth&&d.scrollWidth<=d.clientWidth+1;d.querySelector('button').click();return {w:innerWidth,flag:${flag},right:b===row.lastElementChild&&Math.abs(br.right-r.right)<2,size:br.width>=40&&br.height>=40,fit:r.left>=0&&r.right<=innerWidth&&row.scrollWidth<=row.clientWidth+1,modal:ok,closed:!d.open,same:before===JSON.stringify(state)&&row.innerHTML===legend&&document.getElementById('nxa-col').scrollTop===scroll,chips:!!fixed&&(${flag}?!!est&&est.children.length===2:!est)};})()`));
             }
           }
         }finally{ P.ev('if(window.__ctrChip)amCtrChip=window.__ctrChip'); P.close(); }
@@ -11208,7 +11211,7 @@ iframe{width:100%;height:420px;border:1px solid #cbd5e1;border-radius:8px;backgr
           o.pending=D.map(d=>d.store.status().pending);
         } finally { for(const d of D){ d.be.setOnline(true); ET(d,'amCloseSheet()'); d.close(); } }
         checkLT('97v1','【5.36 種類と 色】鮮度管理・同名は1つ・8色と解除・c だけ保存・管理者だけ・登録の札と390px折り返し・2台で別の欄・5.31と往復',[
-          ['1:基本と鮮度',o.ver==='5.46.2'&&o.base===true&&o.gv===true&&o.once===true],
+          ['1:基本と鮮度',o.ver==='5.48.0'&&o.base===true&&o.gv===true&&o.once===true],
           ['2:足して8色',o.add===true&&o.pal===true],['3:c だけ・札と輪',o.only===true&&o.set===true&&o.stamp===true&&o.ring===true],
           ['4:もとの色',o.clear===true],['5:管理者だけ',o.na===true],['6:登録の札',o.chips===true&&o.wrap===true&&o.pick===true&&o.saved===true],
           ['7:別の欄が両方残る',o.merge.every(Boolean)],['8:5.31と往復',o.old===true&&o.round.every(Boolean)&&o.pending.every(n=>n===0)]],J(o));
@@ -11513,11 +11516,11 @@ if(new URLSearchParams(location.search).has('ws546Only')){
     // 5.43：固定時刻で内・外・両方と種類を混ぜる。
     ev('state.amMap=null;state.amRun={longRun:{w:"long-demo",by:"テストあ",s:new Date(__time5391(17,0)).toISOString()}};state.amWorks.push(...[["later-in","見本 レジの点検","in","19:20",2000],["later-both","見本 道具の片づけ","both","19:00",2000],["later-out","見本 売場の清掃","out","18:50",2000],["long-demo","見本 床の清掃","in","17:00"],["done-demo","見本 店外の点検","out","18:20"]].map(([id,name,ctr,time,seq])=>({id,name,ctr,seq,kind:"清掃",how:"time",times:[time],lead:20,grace:60,items:[]})));const doneAt=new Date(__time5391(18,25)).toISOString();state.areaChecks["done-demo"]=[{by:"テストあ",at:doneAt,wsScheduled:__time5391(18,20)}];state[AM_LOG_PRE+amLogDay(Date.now())].doneDemo={w:"done-demo",by:"テストあ",at:doneAt,wsScheduled:__time5391(18,20)};renderMapView()');
     check('543 内外と両方は1列で時刻順、同じ登録順は同じ番号、タブなし',ev('(()=>{const c=document.getElementById("nxa-col"),rs=[...c.querySelectorAll(".nxa-it")];return !c.querySelector(".nxa-tabs,.ws539-tabs")&&rs.filter(r=>r.dataset.w.startsWith("later-")).map(r=>r.dataset.w).join(",")==="later-out,later-both,later-in"&&rs[0].querySelector(".rk").textContent==="2"&&new Set(rs.filter(r=>r.dataset.w.startsWith("later-")).map(r=>r.querySelector(".rk").textContent)).size===1;})()'));
-    check('543 同じ番号でも内・外の札と作業名で見分け、行を押すと案内も同じ番号',ev('(()=>{const read=id=>document.querySelector(".nxa-it[data-w="+id+"]"),outside=read("later-out"),inside=read("later-in"),n=inside.querySelector(".rk").textContent;if(n!==outside.querySelector(".rk").textContent)return false;for(const [id,badge,name] of [["later-out","外","見本 売場の清掃"],["later-in","内","見本 レジの点検"]]){const row=read(id),tag=row.querySelector(".am-ctrt");if(!tag||tag.getBoundingClientRect().width===0||!(tag.textContent===badge||tag.textContent==="カウンター"+badge)||row.querySelector(".nm").textContent.trim()!==name)return false;row.click();const hint=document.querySelector(".nxa-open .nxa-skip");if(!read(id).classList.contains("sel")||!hint||!hint.textContent.includes(" "+n+"番目"))return false;amNxShut();}return true;})()'));
+    check('543 同じ番号でも内・外の札と作業名で見分け、行を押すと案内も同じ番号',ev('(()=>{const read=id=>document.querySelector(".nxa-it[data-w="+id+"]"),outside=read("later-out"),inside=read("later-in"),n=inside.querySelector(".rk").textContent;if(n!==outside.querySelector(".rk").textContent)return false;for(const [id,badge,name] of [["later-out","外","見本 売場の清掃"],["later-in","内","見本 レジの点検"]]){const row=read(id),tag=row.querySelector(".am-ctrt");if(!tag||tag.getBoundingClientRect().width===0||!(tag.textContent===badge||tag.textContent==="カウンター"+badge)||row.querySelector(".nm").firstChild.textContent.trim()!==name)return false;row.click();const hint=document.querySelector(".nxa-open .nxa-skip");if(!read(id).classList.contains("sel")||!hint||!hint.textContent.includes(" "+n+"番目"))return false;amNxShut();}return true;})()'));
     check('543 おくれ・長いが通常行より上',ev('(()=>{const c=document.getElementById("nxa-col"),later=c.querySelector("[data-w=later-out]");return [c.querySelector(".nxa-it.late"),c.querySelector(".nxa-priority .nxa-rn")].every(e=>e&&e.getBoundingClientRect().height>0&&(e.compareDocumentPosition(later)&Node.DOCUMENT_POSITION_FOLLOWING));})()'));
     check('543 終わった行は下、同じ回の間だけ押せる',ev('(()=>{const c=document.getElementById("nxa-col"),b=c.querySelector("button.nxa-done-row[data-i=doneDemo]");if(!b||c.querySelector(".nxa-it[data-w=done-demo]")||!(c.querySelector("[data-w=later-in]").compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING))return false;const x=amNxDoneAll(Date.now()).find(x=>x.id==="doneDemo"),clock=Date.now;try{Date.now=()=>x.until;return !new DOMParser().parseFromString(amNxDoneColumn(Date.now()),"text/html").querySelector("button[data-i=doneDemo]");}finally{Date.now=clock;}})()'));
     check('543 優先行と終わった行を描いてもstateは同じ',ev('(()=>{const before=JSON.stringify(state);renderMapView();return before===JSON.stringify(state);})()'));
-    check('543 代わりにやる は長い行の下に白い枠付きボタンで出る',ev('(()=>{const b=document.querySelector(".nxa-priority .nxa-take");if(!b)return false;const s=getComputedStyle(b);return b.previousElementSibling.matches(".nxa-rn")&&s.backgroundColor==="rgb(255, 255, 255)"&&s.borderTopStyle==="solid"&&s.borderTopWidth==="1px"&&s.paddingTop==="8px"&&s.paddingLeft==="12px"&&b.offsetHeight>=44;})()'));
+    check('543 代わりにやる は長い行の下に白い枠付きボタンで出る',ev('(()=>{const b=document.querySelector(".nxa-priority .nxa-take");if(!b)return false;const s=getComputedStyle(b);return b.previousElementSibling.matches(".nx547-run:has(> .nxa-rn)")&&s.backgroundColor==="rgb(255, 255, 255)"&&s.borderTopStyle==="solid"&&s.borderTopWidth==="1px"&&s.paddingTop==="8px"&&s.paddingLeft==="12px"&&b.offsetHeight>=44;})()'));
     check('543 🤝 wJ(HO) はおくれの下、列の番号は1から',ev('(()=>{const now=Date.now(),q=amNxQueue(now),late=q.find(x=>x.k==="fire"),j=q.find(x=>x.id==="later-in");if(!late||!j)return false;const wJ={...j,id:"wJ(HO)"},pins={pins:new Map([[wJ.id,{r:{by:"見本"}}]])},rows=amNxColumnRows([late,wJ],now,pins,[]);return rows[1].id===wJ.id&&!!rows[1].handover&&rows[0].id===late.id&&new DOMParser().parseFromString(amNxColumnHtml(rows,[],[],{},now,null,false,false,"",0),"text/html").querySelector(".nxa-it .rk").textContent==="1";})()'));
     check('543 終わった行は白い枠付きボタンで高さ44px以上',ev('(()=>{const b=document.querySelector("button.nxa-done-row[data-i=doneDemo]");return b&&b.offsetHeight>=44&&getComputedStyle(b).borderTopStyle==="solid";})()'));
     check('543 取り消しは0.5秒まで受けず、再描画でも時間を延ばさない',ev('(()=>{const ft=amFT,ask=window.confirm;let n=0;try{const start=ft();amFT=()=>start;window.confirm=()=>{n++;return false;};document.querySelector("button.nxa-done-row").remove();renderMapView();const button=()=>document.querySelector("button.nxa-done-row[data-i=doneDemo]");button().click();amFT=()=>start+499;renderMapView();button().click();if(n!==0)return false;amFT=()=>start+500;button().click();return n===1&&!state[AM_LOG_PRE+amLogDay(Date.now())].doneDemo.u;}finally{amFT=ft;window.confirm=ask;}})()'));

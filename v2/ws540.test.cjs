@@ -44,7 +44,72 @@ test('97ho5 false removes all mounting, badge and list work; handover falls back
 });
 test('97ho6 old calculations and mutation functions remain byte-identical to 5.39.3',()=>{
  const old=cp.execFileSync('git',['show','3a70166:ws/index.html'],{cwd:root,encoding:'utf8',maxBuffer:8e6});
- for(const name of ['amLogDay','amNxQueue','amNxClose','amNxLongRuns','amRunActive','amNxTrbNow','amNxGvNow','am5391Missed','am5391Settle','amRunDoStart','amRunDoEnd','amNxTrbPut','amNxGvPut','amNxGvUndo','saveState'])assert.equal(fn(name),fn(name,old),name);
+ for(const name of ['amLogDay','amNxQueue','amRunActive','amNxTrbNow','amNxGvNow','amRunDoStart','amRunDoEnd','amNxTrbPut','amNxGvPut','amNxGvUndo','saveState'])assert.equal(fn(name),fn(name,old),name);
+});
+// 同じ作り物を両版の本体で動かし、戻り値と各更新直後の全状態を比較する。
+function legacyTimeline(){
+ const start=+new Date(2026,11,22), iso=t=>new Date(t).toISOString(), rows=[];
+ const timed={id:'t',name:'時刻',place:'off',times:['07:00','12:00','22:00','01:00'],lead:15,grace:30,recheck:20};
+ const band={id:'b',name:'時間帯',sch7:[1,0,1,1,0,1,0],goal:5};
+ const rep={...timed,id:'r',rep:{k:'w',d:2},times:['13:00']};
+ const run={w:'b',by:'test',s:iso(start-7200000)};
+ state={staff:['test'],amUsed:true,amNx:{on:1,pre:{off:1}},amWorks:[timed,band,rep],amRun:{k:run},areaChecks:{},wsOverdueSince:start-86400000,amMh:{days:{'2026-12-22':{mh:2}}}};
+ state[AM_LOG_PRE+'2026-12-21']={seed:{w:'b',at:iso(start-3600000),by:'test'}};
+ for(const offset of [-2,-1,0,1]) for(const goal of [0,30]){
+   const id='night'+offset+'_'+goal;
+   state.amWorks.push({...timed,id,goal,place:'floor',how:'time',times:['02:30','05:00']});
+   if(offset<0) state.amRun[id]={w:id,by:'test',s:iso(start+offset*86400000+9600000)};
+ }
+ for(let i=0;i<=180;i++){
+   if(i%144===16) for(const goal of [0,30]){
+     const id='night'+Math.floor(i/144)+'_'+goal;
+     state.amRun[id]={w:id,by:'test',s:iso(start+i*600000)};
+   }
+   const now=start+i*600000; Date.now=()=>now;
+   if(i===143) {
+     for(const goal of [0,30]) if(state.amRun['night0_'+goal]) throw Error('火曜23:50に印が残った');
+   }
+   const day=amLogDay(now),d=amLogDayMs(day),ctx=amOccCtx(d,d,now),slots=amOffSlots(timed,now,[]);
+   const answer=[amNxClose(run),amNxLongRuns(now),am5391Missed(day,now),amWork('t'),amWorks(),amOffGrace(timed),slots,
+     amReSlots(timed,slots,[{t:start+7*3600000,df:1}]),amRepSlot(rep,amRepOcc(rep,now)),ctx,amDayOcc(d,ctx),amMhPlan(day,now),JSON.stringify(state)];
+   answer.push(am5391Settle(now),JSON.stringify(state),amRunSettle(now),JSON.stringify(state));
+   if(i===18&&state.amRun.night0_30) throw Error('火曜3時に印が残った');
+   if(i===36) answer.push(amNxQueue(now+300000).map(x=>[x.id,x.k]));
+   rows.push(JSON.stringify(answer));
+ }
+ return JSON.stringify(rows);
+}
+test('97ho6b 8b94aa9 と火曜0時から水曜6時まで10分ごとに全状態と計算が一致',t=>{
+ const result=cp.spawnSync('git',['show','8b94aa9:ws/index.html'],{cwd:root,encoding:'utf8',maxBuffer:8e6});
+ if(result.status!==0) return t.skip('飛ばした：git show 8b94aa9:ws/index.html を取得できません');
+ function timeline(html){
+   const c=vm.createContext({state:{},console});
+   const lines=html.split('\n');
+   for(const name of new Set([...html.matchAll(/^function ((?:_?am|wsk)\w+)\(/gm)].map(m=>m[1]))){
+     const start=html.indexOf('function '+name+'(');
+     const end=html.indexOf('\n}',start);
+     const line=html.slice(start,html.indexOf('\n',start));
+     try{vm.runInContext(line.slice(0,line.lastIndexOf('}')+1),c);if(c[name])continue;}catch{}
+     try{vm.runInContext(html.slice(start,end+2),c);}catch{vm.runInContext(fn(name,html),c);}
+   }
+   for(let i=0;i<lines.length;i++){
+     if(!/^(const|let|var) (AM_|_am|wskMemo)/.test(lines[i])) continue;
+     let code=lines[i];
+     for(let j=i;j<i+100;j++){
+       try{new vm.Script(code);}catch{code+='\n'+lines[j+1];continue;}
+       try{vm.runInContext(code,c);}catch{}
+       break;
+     }
+   }
+   c.amDevId=()=>"test";
+   const rows=JSON.parse(vm.runInContext('('+legacyTimeline.toString()+')()',c)).map(r=>JSON.parse(r));
+   assert.equal(rows.length,181);
+   assert.ok(rows[36].at(-1).some(([id,k])=>id==='night0_30'&&k==='fire'),'6:05におくれ');
+   assert.ok(rows.some(r=>r[1].length)&&rows.some(r=>r[2].length));
+   return rows;
+ }
+ const base=timeline(result.stdout),current=timeline(source);
+ current.forEach((r,i)=>assert.deepEqual(r,base[i],i*10+'分後'));
 });
 test('97ho7 mutation checks reject state writes, badge recomputation and false mount',()=>{
  const checkWrite=s=>{const c=context(s),before=JSON.stringify(c.state);run(c,'amHoRender()');assert.equal(JSON.stringify(c.state),before);};
@@ -53,7 +118,7 @@ test('97ho7 mutation checks reject state writes, badge recomputation and false m
  const c2=context(source.replace("if(!AM_HO_LIST||document.getElementById('tab-handover')) return;","if(document.getElementById('tab-handover')) return;"),false);run(c2,'amHoMount()');assert.throws(()=>assert.equal(c2.nodes['tab-handover'],undefined));
 });
 test('97ho8 syntax, LF, Unicode and generated body agree',()=>{
- let count=0;for(const f of ['ws/index.html','v2/ws/index.html','v2/wstest.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert.ok(!s.includes('\r')&&!s.includes('\uFFFD'));for(const m of s.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)){if(/src=/.test(m[1])||(/type=/.test(m[1])&&!/id="v2-main"/.test(m[1])))continue;new vm.Script(m[2]);count++;}}assert.equal(count,18);assert.match(source,/APP_VERSION = '5\.46\.1'/);assert.match(source,/aria-label="引き継ぎ事項"/);assert.match(source,/नयाँ स्क्रिनमा/);const gen=fs.readFileSync(path.join(root,'v2/ws/index.html'),'utf8');assert.equal(fn('amHoRender',gen),fn('amHoRender'));
+ let count=0;for(const f of ['ws/index.html','v2/ws/index.html','v2/wstest.html']){const s=fs.readFileSync(path.join(root,f),'utf8');assert.ok(!s.includes('\r')&&!s.includes('\uFFFD'));for(const m of s.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)){if(/src=/.test(m[1])||(/type=/.test(m[1])&&!/id="v2-main"/.test(m[1])))continue;new vm.Script(m[2]);count++;}}assert.equal(count,18);assert.match(source,/APP_VERSION = '5\.48\.0'/);assert.match(source,/aria-label="引き継ぎ事項"/);assert.match(source,/नयाँ स्क्रिनमा/);const gen=fs.readFileSync(path.join(root,'v2/ws/index.html'),'utf8');assert.equal(fn('amHoRender',gen),fn('amHoRender'));
 });
 
 function tabsCheck(s=source){
