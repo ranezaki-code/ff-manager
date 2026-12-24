@@ -95,7 +95,8 @@ test('同じ MH で比だけ変えると不足の帯が変わる。レジ分を�
 
 test('低 → 高 → 低で開始・長い印・完了 ID・引き継ぎ・回数を保つ',()=>{
   const c=setup();
-  c.state.amRun={active:{w:'B',s:iso(at(6,58))},long:{w:'D',s:iso(at(6,30))}};
+  // Dのめやす50分の2倍で長い印。7時に100分経過させる。
+  c.state.amRun={active:{w:'B',s:iso(at(6,58))},long:{w:'D',s:iso(at(5,20))}};
   c.state[key]={done:{w:'C',at:iso(at(6,35))}, h1:{w:'B',h:1,t:iso(at(6,40))}};
   const read=()=>run(c,'JSON.stringify([state.amRun,state["'+key+'"],amRunActive(clock),amNxLongRuns(clock),amLogRange(clock-3600000,clock)])');
   const before=read();
@@ -177,7 +178,7 @@ test('CSV の BOM・引用符・不正 ID／工数・控え、日付を外す2�
   assert.equal(r.count,1);
   assert.deepEqual(Array.from(r.rejected),['B','未登録']);
   const a=c.state.amWorks[0], expected=JSON.parse(before);
-  assert.deepEqual(a,{...expected,mhN:2,mhMin:3,mhCls:'add'});
+  assert.deepEqual(a,{...expected,mhN:2,mhMin:3,mhCls:'add',goal:3});
   assert.equal(c.state.amMh.backup.works[0][1].mhMin,120);
   assert.equal(run(c,'amMhCsv([["あ,\\"い\\nう"]]).charCodeAt(0)'),0xfeff);
   assert.equal(run(c,'amMhCsvRead(amMhCsv([["あ,\\"い\\nう"]]))[0][0]'),'あ,"い\nう');
@@ -267,11 +268,13 @@ test('登録表①の書き出しと再取り込みで工数が変わらない',
   c.csv=csv;
   const before=JSON.stringify(c.state.amWorks);
   const rows=run(c,'amMhCsvRead(csv)');
-  assert.deepEqual(Array.from(rows.slice(1),r=>Array.from(r.slice(-3))),[['0','30','追加'],['2','15','必須'],['','','']]);
+  assert.deepEqual(Array.from(rows.slice(1),r=>Array.from(r.slice(-4))),[['0','30','追加','0.5'],['2','15','必須','0.5'],['','','','']]);
   const result=run(c,'amMhImportRows(amMhCsvRead(csv))');
-  assert.equal(result.count,3);
-  assert.equal(result.rejected.length,0);
-  assert.equal(JSON.stringify(c.state.amWorks),before);
+  // 人数0の旧行は書き出したまま保持し、再取り込みでは拒否。正常な行だけgoalを補う。
+  assert.equal(result.count,2);
+  assert.deepEqual(Array.from(result.rejected),['A']);
+  const expected=JSON.parse(before); expected[1].goal=15;
+  assert.equal(JSON.stringify(c.state.amWorks),JSON.stringify(expected));
 });
 
 test('登録表①の空欄は工数を残し、半角ハイフンはその欄だけ消す',()=>{
