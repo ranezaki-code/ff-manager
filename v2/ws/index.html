@@ -5208,11 +5208,11 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 :is(#wsk-root,.wsk-dialog,.am-editing) :is(.am-tr,.rg-cl,.rg-hint,.rg-t,.rg-bd,.am-ztag,.rg-tr2,.am-hint,.am-zoombtn,.amw-lbl,.dash-range,.dash-range label,.amw-f>span,.rg-f>span,.tg-f span,[style*="font-size:11px"],[style*="font-size:12px"]),#staff-view small{font-size:13px!important}
 #wsk-root .wsk-mh label span{white-space:nowrap}
 #wsk-root .wsk-duration thead th{white-space:nowrap}
-#wsk-root .ws-modes button{min-height:44px}
+#wsk-root .ws-modes button{min-height:44px;min-width:44px}
 @media(max-width:1049px){
 }
 @media(min-width:768px) and (max-width:1049px){
- .wsk-list .wsk-row{grid-template-columns:1.4fr 1.65fr .65fr .9fr .62fr 44px}
+ .wsk-list .wsk-row{grid-template-columns:1.4fr 1.5fr .65fr .85fr .8fr 40px}
 }
 #wsk-root .wsk-duration .aw-name{overflow-wrap:anywhere}
 @media(max-width:600px){
@@ -14484,10 +14484,6 @@ function wskPending(){
 function wskCanLeave(){
   return !wskPending()||confirm('入力を取り消しますか？');
 }
-// 種類の onchange が移動の確認より先に保存しないようにする。
-if(typeof document!=='undefined') document.addEventListener?.('mousedown',e=>{
-  if(document.activeElement?.closest('.wsk-values .tg-f')&&e.target.closest('#view-tabs button,#wsk-root nav button,.wsk-back')) e.preventDefault();
-},true);
 function wskGo(page,day){
   if(typeof _ordDrag!=='undefined'&&_ordDrag) amOrdStop();
   if(!isAdmin) return;
@@ -14872,6 +14868,8 @@ function amOrdGrip(id,name,num,kind,list){
 }
 function amOrdToggle(k){
   if(!isAdmin||_ordDrag) return;
+  if(!wskCanLeave()) return;
+  wsk.lastPage=null;
   if(_ordOpen.has(k)) _ordOpen.delete(k); else _ordOpen.add(k);
   wskRender();
 }
@@ -14886,6 +14884,11 @@ function amOrdList(editable=false){
     }).join(''):'';
     return `<div class="ord-group"><div class="ord-row"><button type="button" class="ord-name" aria-expanded="${open}" data-k="${escapeHtml(t.k)}" onclick="amOrdToggle(this.dataset.k)">${amNxStamp(t.k,28)}<span class="ord-t">${escapeHtml(t.n)}</span><small>${i+1}番・${ws.length}件</small></button>${editable?wskBtn(wsk.tag===t.k?'閉じる':'直す','wskTag('+JSON.stringify(t.k)+')'):''}${amOrdGrip(t.k,t.n,i+1)}</div>${editable&&wsk.tag===t.k?amTagEditor(t,i):''}${rows}</div>`;
   }).join('')+'</div>';
+}
+// 打ちかけの入力がある間は並べかえを始めない（描き直しで入力を失わないため）。
+function amOrdBusy(b){
+  if(b.dataset.list==='items'||!b.closest('#wsk-root')||!wskPending()) return false;
+  amSnack('先に、打ちかけの入力を保存するか消してください',false); return true;
 }
 // 表示した時の番号ではなく、離した先の行を最新の一覧から探す。
 function amOrdPlace(id,kind,target,list){
@@ -14906,6 +14909,7 @@ function amOrdPeers(b){
 function amOrdKey(e,b){
   if((!isAdmin&&!(b.dataset.list==='names'&&amNamesAllowed()))||_ordDrag||!['ArrowUp','ArrowDown'].includes(e.key)) return;
   e.preventDefault(); e.stopPropagation();
+  if(amOrdBusy(b)) return;
   const peers=amOrdPeers(b), to=peers[peers.indexOf(b)+(e.key==='ArrowUp'?-1:1)];
   if(!to) return;
   const {id,kind}=b.dataset, scope=b.closest('#wsk-inline')?'#wsk-inline':b.closest('.wsk-values')?'.wsk-values':'#am-sheet';
@@ -14928,15 +14932,14 @@ function amOrdStop(commit=false){
 }
 function amOrdStart(e,b){
   if((!isAdmin&&!(b.dataset.list==='names'&&amNamesAllowed()))||_ordDrag||!e.isPrimary||e.button!==0) return;
+  if(amOrdBusy(b)) return;
   const peers=amOrdPeers(b), i=peers.indexOf(b), {id,kind}=b.dataset;
   const rows=peers.map(x=>x.closest(kind==null?'.ord-group,.nxo-r,.nm-r,fieldset':'.ord-work,.rg-card'));
   let sc=b.parentElement;
   while(sc&&(!/auto|scroll/.test(getComputedStyle(sc).overflowY)||sc.scrollHeight<=sc.clientHeight)) sc=sc.parentElement;
   sc=sc||document.scrollingElement;
-  const folded=kind==null&&!b.dataset.list?rows.flatMap(r=>[...r.querySelectorAll('.ord-work,.tg-row')]):[];
-  const top=b.getBoundingClientRect().top;
+  const folded=kind==null&&!b.dataset.list?[...rows[i].querySelectorAll('.ord-work,.tg-row')]:[];
   folded.forEach(r=>r.style.display='none');
-  sc.scrollTop+=b.getBoundingClientRect().top-top;
   const rects=rows.map(r=>r.getBoundingClientRect()), start=sc.scrollTop, y0=e.clientY;
   const d=_ordDrag={folded,b,id,kind,list:b.dataset.list,rows,ids:peers.map(x=>x.dataset.id),pid:e.pointerId,pos:i,events:new AbortController()};
   b.setPointerCapture(d.pid); rows[i].classList.add('ord-held');
@@ -16412,7 +16415,7 @@ function amKindOpts(kindNow){
 function amKindDefault(){ const t=amTagInfo('点検'); if(!t.hide) return '点検'; const v=amTagAll().find(x=>!x.hide&&!x.del); return v?v.k:''; }
 function amTagId(k){ let h=5381; const s=String(k); for(let i=0;i<s.length;i++) h=((h*33)^s.charCodeAt(i))>>>0; return h.toString(36); }
 /* 管理者の 窓：作業の 種類（足す・名前・英語・ネパール語・隠す／出す・消す） */
-function wskTag(k){ wsk.tag=wsk.tag===k?null:k; _tg.msg=''; wskRender(); }
+function wskTag(k){ if(!wskCanLeave()) return; wsk.lastPage=null; wsk.tag=wsk.tag===k?null:k; _tg.msg=''; wskRender(); }
 function amTagPanel(){
   if(!isAdmin) return;
   amCloseSheet();
@@ -16425,11 +16428,25 @@ function amTagEditor(t,ti){
   const ek=escapeHtml(t.k), id=amTagId(t.k), u=use[t.k]||0;
     return `<div class="tg-row${t.hide?' off':''}" data-k="${ek}">
       <div class="tg-h"><span class="rg-t k">${escapeHtml(t.n)}</span><small>${t.base?'はじめから':'店で足した'}${t.n!==t.k?`・もとの名前「${ek}」`:''}・使っている作業 ${u}</small>${t.hide?'<small class="tg-hid">隠している（えらべない）</small>':''}</div>
-      <div class="tg-f"><label><span>名前</span><input type="text" id="tgn-${id}" data-k="${ek}" value="${escapeHtml(t.n)}" maxlength="${AM_TAG_MAX}" autocomplete="off" onchange="amTagName(this.dataset.k,this.value)"></label>
-        <label><span>English</span><input type="text" id="tge-${id}" data-k="${ek}" value="${escapeHtml(t.en)}" maxlength="40" autocomplete="off" placeholder="（空なら日本語）" onchange="amTagTr(this.dataset.k,'en',this.value)"></label>
-        <label><span>नेपाली</span><input type="text" id="tgp-${id}" data-k="${ek}" value="${escapeHtml(t.ne)}" maxlength="40" autocomplete="off" placeholder="（空なら日本語）" onchange="amTagTr(this.dataset.k,'ne',this.value)"></label></div>
-      <div class="tg-colors" role="group" aria-label="色 / Color / रङ"><span>色${amTr2('Color','रङ')}</span>${AM_TAG_PAL.map((c,i)=>{ const on=(amTagRec(t.k)||{}).c===c; return `<button type="button" class="tg-color${on?' on':''}" style="background:${c}" data-k="${ek}" data-c="${c}" onclick="amTagColor(this.dataset.k,this.dataset.c)" aria-label="色 ${i+1} / Color ${i+1} / रङ ${i+1}" aria-pressed="${on}"></button>`; }).join('')}<button type="button" class="btn-secondary tg-reset" data-k="${ek}" onclick="amTagColor(this.dataset.k,null)">もとの色${amTr2('Default color','मूल रङ')}</button></div>
-      <div class="tg-act">${nxo?`<button type="button" class="btn-secondary tg-up" data-k="${ek}" onclick="amTagMove(this.dataset.k,-1)" aria-label="上へ"${ti?'':' disabled'}>↑</button><button type="button" class="btn-secondary tg-dn" data-k="${ek}" onclick="amTagMove(this.dataset.k,1)" aria-label="下へ"${ti<all.length-1?'':' disabled'}>↓</button>`:''}<button type="button" class="btn-secondary tg-hide" data-k="${ek}" onclick="amTagHide(this.dataset.k,${t.hide?0:1})">${t.hide?'👁 出す':'🙈 隠す'}</button>${t.base?'':`<button type="button" class="btn-secondary kcp-del tg-del" data-k="${ek}" onclick="amTagDel(this.dataset.k)">🗑 消す</button>`}</div></div>`;
+      <div class="tg-f"><label><span>名前</span><input type="text" id="tgn-${id}" data-k="${ek}" value="${escapeHtml(t.n)}" maxlength="${AM_TAG_MAX}" autocomplete="off" onkeydown="if(event.key==='Enter'&&!event.isComposing)amTagSave(this)"></label>
+        <label><span>English</span><input type="text" id="tge-${id}" data-k="${ek}" value="${escapeHtml(t.en)}" maxlength="40" autocomplete="off" placeholder="（空なら日本語）" onkeydown="if(event.key==='Enter'&&!event.isComposing)amTagSave(this)"></label>
+        <label><span>नेपाली</span><input type="text" id="tgp-${id}" data-k="${ek}" value="${escapeHtml(t.ne)}" maxlength="40" autocomplete="off" placeholder="（空なら日本語）" onkeydown="if(event.key==='Enter'&&!event.isComposing)amTagSave(this)"></label></div>
+      <div class="tg-colors" role="group" aria-label="色 / Color / रङ"><span>色${amTr2('Color','रङ')}</span>${AM_TAG_PAL.map((c,i)=>{ const on=(amTagRec(t.k)||{}).c===c; return `<button type="button" class="tg-color${on?' on':''}" style="background:${c}" data-k="${ek}" data-c="${c}" onclick="amTagSave(this);amTagColor(this.dataset.k,this.dataset.c)" aria-label="色 ${i+1} / Color ${i+1} / रङ ${i+1}" aria-pressed="${on}"></button>`; }).join('')}<button type="button" class="btn-secondary tg-reset" data-k="${ek}" onclick="amTagSave(this);amTagColor(this.dataset.k,null)">もとの色${amTr2('Default color','मूल रङ')}</button></div>
+      <div class="tg-act"><button type="button" class="btn-primary tg-save" onclick="amTagSave(this)">名前を保存</button>${nxo?`<button type="button" class="btn-secondary tg-up" data-k="${ek}" onclick="amTagSave(this);amTagMove(this.dataset.k,-1)" aria-label="上へ"${ti?'':' disabled'}>↑</button><button type="button" class="btn-secondary tg-dn" data-k="${ek}" onclick="amTagSave(this);amTagMove(this.dataset.k,1)" aria-label="下へ"${ti<all.length-1?'':' disabled'}>↓</button>`:''}<button type="button" class="btn-secondary tg-hide" data-k="${ek}" onclick="amTagSave(this);amTagHide(this.dataset.k,${t.hide?0:1})">${t.hide?'👁 出す':'🙈 隠す'}</button>${t.base?'':`<button type="button" class="btn-secondary kcp-del tg-del" data-k="${ek}" onclick="amTagDel(this.dataset.k)">🗑 消す</button>`}</div></div>`;
+}
+// 種類の名前と訳は、保存を押した時だけ書く（別の画面へ行く時の確かめと食いちがわせない）。
+function amTagSave(el){
+  const row=el.closest('.tg-row'), k=row?.dataset.k, fields=row?[...row.querySelectorAll('.tg-f input')]:[];
+  const values=fields.map(e=>e.value), changed=fields.map(e=>e.value!==e.defaultValue);
+  if(!isAdmin||!changed.some(Boolean)) return;
+  fields.forEach(e=>{ e.defaultValue=e.value; });
+  if(changed[1]) amTagTr(k,'en',values[1]);
+  if(changed[2]) amTagTr(k,'ne',values[2]);
+  if(changed[0]){
+    amTagName(k,values[0]);
+    const name=document.getElementById('tgn-'+amTagId(k));
+    if(name&&/^⚠/.test(_tg.msg)) name.value=values[0];
+  }
 }
 function amTagAddHtml(){ return `
 
@@ -16446,6 +16463,7 @@ function amTagColor(k,c){
 }
 function amTagPanelIf(){ if(isAdmin&&currentView==='dashboard'&&wsk.page===4) wskRender(); }
 function amTagAddTap(){
+  const editing=document.querySelector('#wsk-body .tg-row'); if(editing) amTagSave(editing);
   const el=document.getElementById('tg-new'), v=el?el.value:'';
   if(el){ el.value=''; try{ el.dispatchEvent(new Event('change',{bubbles:true})); }catch(_){} }   // 入力途中の 守りの 控えを 空にする（描き直しの後に 打った字が 戻ってこない）
   const r=amTagAdd(v), input=document.getElementById('tg-new'); if(r&&r.err&&input) input.value=v;
