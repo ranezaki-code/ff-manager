@@ -5201,17 +5201,17 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .ws-axis span{position:absolute;transform:translateX(-50%)}
 :is(.wsk-fields,#amw-times) .ws-lane-how{flex-basis:100%;margin:0;font-size:14px;color:#5B6B82}
 :is(.wsk-fields,#amw-times) .ws-clock-note{width:auto;flex:1 1 200px;box-sizing:border-box;min-height:44px;align-content:center;margin:0}
-.ws-lane{position:relative;height:90px;flex:1 1 100%;margin:0 16px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
-.ws-bed{position:absolute;left:0;right:0;top:30px;height:40px;background:#EDF1F7;border-radius:8px}
-.ws-bed u{position:absolute;top:0;bottom:0;width:1px;background:white}
-.ws-tick{position:absolute;top:73px;transform:translateX(-50%);font-size:13px;line-height:17px;color:#5B6B82}
-.ws-span{position:absolute;top:30px;height:40px;background:#9DB7F5;border-radius:8px}
-.ws-span.sel{background:#7FA0F2}
-#wsk-root .ws-lane button.ws-pin{position:absolute;top:0;width:44px;height:78px;min-height:0;min-width:0;margin:0 0 0 -22px;padding:0;border:0;background:none!important;color:#16223A!important;cursor:grab;touch-action:pan-y}
-.ws-pin:after{content:"";position:absolute;left:15px;top:28px;width:14px;height:44px;box-sizing:border-box;border-radius:7px;background:#1D4ED8;border:2px solid white;box-shadow:0 1px 4px #16223A55}
-.ws-pin b{position:absolute;top:2px;left:50%;transform:translateX(-50%);padding:1px 5px;border-radius:5px;font-size:15px;line-height:22px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
-.ws-pin.sel{z-index:2}
-.ws-pin.sel b{background:#1D4ED8;color:white}
+.ws-lane{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;flex:1 1 100%;min-width:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#wsk-root .ws-lane button{min-width:0;min-height:48px;margin:0;padding:0 1px;border:1px solid #cbd6e5;border-radius:9px;background:white!important;color:#1B2A41!important;font-size:17px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums;touch-action:manipulation}
+#wsk-root .ws-lane button.in{background:#D3DFFB!important;border-color:#9DB7F5}
+#wsk-root .ws-lane button.on{background:#1D4ED8!important;border-color:#1D4ED8;color:white!important;font-size:16px;font-weight:700}
+#wsk-root .ws-lane button.sel{box-shadow:0 0 0 2px white,0 0 0 4px #1D4ED8}
+@container (max-width:680px){.ws-lane{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@container (max-width:440px){.ws-lane{grid-template-columns:repeat(6,minmax(0,1fr))}}
+#amw-time-box{container-type:inline-size}
+#wsk-root .ws-clock-note button{min-height:44px;margin:0;padding:4px 10px;border:1px solid #b5c9ee;border-radius:8px;background:white;color:#19458c;font-size:15px;font-weight:600}
+#wsk-root .ws-clock-note button.sel{background:#1D4ED8!important;color:white}
+.ws-clock-note:has(button){display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 10px}
 :is(.ws-lane,.wsk-range) [hidden],.wsk-range[hidden]{display:none!important}
 .ws-note.bad{background:#FDECEC;color:#C92A2A;font-weight:700}
 @media(max-width:1049px){.mh-one .mh-word{display:none}}
@@ -6471,7 +6471,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.55.0';
+const APP_VERSION = '5.56.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14741,7 +14741,7 @@ function wskWhenHtml(w){
     return g.e?'<i style="left:'+left+'%;width:'+(wskLanePos(g.e)-left)+'%">'+(g.n>1?g.n+'回':'')+'</i>':'<i class="ws-dot" style="left:'+left+'%"></i>';
   }).join('')+'</span><span class="ws-cap">'+list.map(g=>'<b>'+escapeHtml(g.time)+'</b>').join('')+'</span>';
 }
-/* 「いつ」を動かす帯。値は .wsk-range の2つの欄（始まり・終わり）が持ち、帯はそれを見せて動かすだけ。
+/* 「いつ」の時刻の札（24枚）。値は .wsk-range の2つの欄（始まり・終わり）が持ち、札はそれを見せて入・切するだけ。
    分は amTimeKey と同じ数え方（朝3時=180 〜 次の朝3時=1620）。 */
 function wskLanePos(m){ return Math.min(100,(m-180)/14.4); }
 function wskLaneHM(m){ return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
@@ -14752,35 +14752,68 @@ function wskLaneRows(box){
   });
 }
 function wskLaneHtml(times,win){
-  const ticks=[3,6,9,12,15,18,21,24,27];
-  return '<small class="ws-lane-how">空いた所を押すと増えます。印は横に動かせます</small><div class="ws-lane" onpointerdown="wskLaneDown(event,this)"><div class="ws-bed">'+ticks.slice(1,-1).map(h=>'<u style="left:'+wskLanePos(h*60)+'%"></u>').join('')+'</div>'+
-    ticks.map(h=>'<span class="ws-tick" style="left:'+wskLanePos(h*60)+'%">'+h%24+'</span>').join('')+'<div class="ws-pins"></div></div>'+
-    times.map(t=>wskRange(t,win?.[t])).join('')+wskBtn('＋時刻を足す','wskLaneAdd(this.parentNode)','ws-lane-add')+'<div role="status" class="ws-note ws-clock-note"></div>';
+  return '<small class="ws-lane-how">押すと入る・もう一度押すと外れる。長く押すと30分</small><div class="ws-lane" oncontextmenu="return false">'+
+    Array.from({length:24},(_,i)=>'<button type="button" onpointerdown="wskHourHold(event,this,'+i+')" onclick="wskHourTap(this,'+i+')"></button>').join('')+'</div>'+
+    times.map(t=>wskRange(t,win?.[t])).join('')+'<div role="status" class="ws-note ws-clock-note"></div>';
 }
 function wskLane(box){
   const lane=box.querySelector('.ws-lane'); if(!lane) return;
-  const all=wskLaneRows(box), rows=all.filter(r=>r.s!=null), W=lane.clientWidth||600, seen=[], pins=[];
+  const all=wskLaneRows(box), rows=all.filter(r=>r.s!=null).sort((x,y)=>x.s-y.s);
   for(const r of all){
+    // 終わりの欄は、打ちかえの途中で空になっても出したままにする。
     const half=r.b.validity.badInput;   // 半分だけ打った終わり
     r.row.hidden=r.row!==box.laneSel&&r.s!=null&&!half;
-    // 終わりの欄は、打ちかえの途中で空になっても出したままにする。
     const range=!!r.b.value||half||document.activeElement===r.b;
     r.b.hidden=!range; r.row.querySelector('.ws-to').hidden=!range;
     r.row.querySelector('.ws-end').textContent=range?'終わりをなくす':'何時までを付ける';
   }
-  rows.sort((x,y)=>x.s-y.s);
-  for(const r of rows) for(const m of r.e==null?[r.s]:[r.s,r.e]) pins.push({r,m,on:r.row===box.laneSel});
-  // 数字が重なる所は、選んでいる印の数字を先に残す。隠した時は下の1行に全部の時刻を出す。
-  for(const p of pins.slice().sort((x,y)=>y.on-x.on)){
-    const x=wskLanePos(p.m)*W/100; p.hide=!p.on&&seen.some(v=>Math.abs(v-x)<46); if(!p.hide) seen.push(x);
-  }
   const text=r=>amTimeTxt(r.a.value)+(r.e?'〜'+amTimeTxt(r.b.value):'');
-  lane.querySelector('.ws-pins').innerHTML=rows.filter(r=>r.e!=null).map(r=>'<i class="ws-span'+(r.row===box.laneSel?' sel':'')+'" style="left:'+wskLanePos(r.s)+'%;width:'+(wskLanePos(r.e)-wskLanePos(r.s))+'%"></i>').join('')+
-    pins.map(p=>'<button type="button" class="ws-pin'+(p.on?' sel':'')+'" style="left:'+wskLanePos(p.m)+'%" aria-label="'+text(p.r)+' を選ぶ" onclick="if(!event.detail)wskLanePick(this,'+all.indexOf(p.r)+')"><b'+(p.hide?' hidden':'')+'>'+amTimeTxt(wskLaneHM(p.m))+'</b></button>').join('');
+  [...lane.children].forEach((b,i)=>{
+    const {on,inside}=wskHourRows(rows,i), h=(i+3)%24;
+    b.className=on.length?'on':inside?'in':'';
+    b.setAttribute('aria-pressed',String(!!on.length));
+    b.setAttribute('aria-label',on.length?on.map(text).join('・'):h+'時'+(inside?'（'+text(inside)+' の中）':''));
+    b.textContent=on.length?on.map(r=>amTimeTxt(r.a.value)+(r.e?'〜':'')).join(' '):h;
+    b.classList.toggle('sel',on.some(r=>r.row===box.laneSel));
+  });
   const err=box.id!=='amw-times'&&wskValidate({times:rows.map(r=>r.a.value),win:Object.fromEntries(rows.filter(r=>r.b.value).map(r=>[r.a.value,r.b.value]))});
   const note=box.querySelector('.ws-clock-note');
-  note.textContent=!rows.length?'帯を押して、時刻を入れてください':err||'1日'+rows.length+'回'+(pins.some(p=>p.hide)?'：'+rows.map(text).join('・'):'');
+  if(!rows.length||err) note.textContent=err||'時刻を押してください';
+  else note.innerHTML='<b>1日'+rows.length+'回</b>'+rows.map(r=>'<button type="button" class="'+(r.row===box.laneSel?'sel':'')+'" onclick="wskLanePick(this,'+all.indexOf(r)+')">'+text(r)+'</button>').join('');
   note.classList.toggle('bad',!!err);
+}
+// i番目の札（0が朝3時）に始まりがある回と、その札にかかっている「何時から何時まで」の回。
+function wskHourRows(rows,i){
+  const m=180+i*60;
+  return {on:rows.filter(r=>r.s>=m&&r.s<m+60),inside:rows.find(r=>r.e!=null&&r.s<m&&r.e>m)};
+}
+function wskHourTap(b,i){
+  const box=b.closest('.ws-lane').parentNode;
+  if(box.laneHeld){ box.laneHeld=false; return; }
+  const {on,inside}=wskHourRows(wskLaneRows(box).filter(r=>r.s!=null),i), keep=box.laneOld??={};
+  // 1回だけの時刻は入・切。長さのある回と、同じ1時間に2回ある所は、まちがって消さないよう選ぶだけ。
+  if(on.length===1&&on[0].e==null){ keep[i]=on[0].s; on[0].row.remove(); box.laneSel=null; return wskLaneEnd(box); }
+  if(on.length||inside){ box.laneSel=(on.find(r=>r.row!==box.laneSel)||on[0]||inside).row; return wskLane(box); }
+  wskLaneAdd(box,keep[i]??180+i*60);
+}
+// 長く押す：ちょうど⇔30分。ほかの分（11:50 など）は変えずに選ぶだけ。
+function wskHourHold(ev,b,i){
+  const box=b.closest('.ws-lane').parentNode, x=ev.clientX, y=ev.clientY;
+  box.laneHeld=false;
+  if(ev.button||!ev.isPrimary) return;
+  const off=()=>{ clearTimeout(timer); for(const k of ['pointerup','pointercancel','pointerleave']) b.removeEventListener(k,off); b.removeEventListener('pointermove',move); };
+  const move=e=>{ if(Math.hypot(e.clientX-x,e.clientY-y)>10) off(); };
+  const timer=setTimeout(()=>{
+    off(); if(!b.isConnected) return;
+    box.laneHeld=true;
+    const m=180+i*60, {on,inside}=wskHourRows(wskLaneRows(box).filter(r=>r.s!=null),i), r=on[0];
+    if(!r&&!inside) return wskLaneAdd(box,m+30);
+    box.laneSel=(r||inside).row;
+    if(on.length===1&&r.e==null&&(r.s===m||r.s===m+30)){ wskLaneSet(r,r.s===m?m+30:m,null); return wskLaneEnd(box); }
+    wskLane(box);
+  },450);
+  for(const k of ['pointerup','pointercancel','pointerleave']) b.addEventListener(k,off);
+  b.addEventListener('pointermove',move);
 }
 // 始まりを動かせるいちばん遅い時刻。
 function wskLaneMax(s,e){ return Math.max(s,e==null||e>1620?1605:1620-(e-s)); }
@@ -14790,18 +14823,13 @@ function wskLaneSet(r,s,e){
 function wskLaneEnd(box){
   if(box.id==='amw-times'){ wskTimesRead(); amFormSync(); } else wskLane(box);
 }
-function wskLanePick(pin,i){
-  const box=pin.closest('.ws-lane').parentNode; box.laneSel=wskLaneRows(box)[i].row; wskLane(box);
-  box.laneSel.querySelector('input').focus({preventScroll:true});
+function wskLanePick(b,i){
+  const box=b.closest('.ws-clock-note').parentNode, row=wskLaneRows(box)[i].row;
+  box.laneSel=box.laneSel===row?null:row; wskLane(box);
 }
 function wskLaneAdd(box,m){
-  const rows=wskLaneRows(box), used=new Set(rows.map(r=>r.s));
-  if(m==null){
-    m=Math.min(1590,rows.reduce((v,r)=>Math.max(v,(r.e??r.s??0)+60),0)||720);
-    for(let n=0;n<48&&used.has(m);n++) m=m>=1590?180:Math.floor(m/30)*30+30;
-  }
-  let row=rows.find(r=>r.s===m)?.row;
-  if(!row){ box.querySelector('.ws-lane-add').insertAdjacentHTML('beforebegin',wskRange(wskLaneHM(m))); row=box.querySelector('.ws-lane-add').previousElementSibling; }
+  let row=wskLaneRows(box).find(r=>r.s===m)?.row;
+  if(!row){ const note=box.querySelector('.ws-clock-note'); note.insertAdjacentHTML('beforebegin',wskRange(wskLaneHM(m))); row=note.previousElementSibling; }
   box.laneSel=row; wskLaneEnd(box);
 }
 function wskLaneDo(btn,act){
@@ -14816,42 +14844,6 @@ function wskLaneDo(btn,act){
     wskLaneSet(r,s,n?s+n:null);
   }
   wskLaneEnd(box);
-}
-function wskLaneDown(ev,lane){
-  if(ev.button||!ev.isPrimary) return;
-  const box=lane.parentNode, q=lane.getBoundingClientRect(), x0=ev.clientX, id=ev.pointerId;
-  const at=x=>180+(x-q.left)/q.width*1440, px=m=>q.left+wskLanePos(m)*q.width/100;
-  let hit=null, best=24, on=false;
-  for(const r of wskLaneRows(box)) if(r.s!=null) for(const end of r.e==null?[false]:[false,true]){
-    const d=x0-px(end?r.e:r.s), inside=r.e!=null&&(end?d<0:d>0), far=Math.abs(d);
-    if(inside&&far>(px(r.e)-px(r.s))/3) continue;
-    const near=far-(r.row===box.laneSel?6:0);
-    if(far<=24&&near<best){ best=near; hit={r,end}; }
-  }
-  if(!hit){ const r=wskLaneRows(box).find(v=>v.e!=null&&x0>=px(v.s)&&x0<=px(v.e)); if(r) hit={r,all:true}; }
-  const r=hit?.r, s0=r?.s, e0=r?.e, old=r&&[r.a.value,r.b.value], off=r?at(x0)-(hit.end?e0:s0):0;
-  lane.setPointerCapture(id);
-  const move=e=>{
-    if(e.pointerId!==id||!on&&Math.abs(e.clientX-x0)<6) return;
-    on=true; if(!r) return;
-    const m=Math.round((at(e.clientX)-off)/15)*15, fit=(v,a,b)=>Math.max(a,Math.min(b,v));
-    let s=s0, end=e0;
-    if(hit.end) end=fit(m,s0+15,Math.min(Math.max(1620,e0),s0+720));
-    else if(hit.all){ s=fit(m,180,wskLaneMax(s0,e0)); end=s+e0-s0; }
-    else if(e0!=null) s=fit(m,Math.max(180,e0-720),Math.min(1605,e0-15));
-    else s=fit(m,180,wskLaneMax(s0,null));
-    box.laneSel=r.row; wskLaneSet(r,s,end); wskLane(box);
-  };
-  const stop=e=>{
-    if(e.pointerId!==id) return;
-    lane.removeEventListener('pointermove',move); lane.removeEventListener('pointerup',stop); lane.removeEventListener('pointercancel',stop);
-    if(!lane.isConnected) return;
-    if(e.type==='pointercancel'){ if(on&&r) [r.a.value,r.b.value]=old; return wskLane(box); }
-    if(on) return r&&wskLaneEnd(box);
-    if(r){ box.laneSel=r.row; return wskLane(box); }
-    wskLaneAdd(box,Math.max(180,Math.min(1590,Math.round(at(x0)/30)*30)));
-  };
-  lane.addEventListener('pointermove',move); lane.addEventListener('pointerup',stop); lane.addEventListener('pointercancel',stop);
 }
 function wskBandLabel(a){
   const groups=wskBandGroups(a);
@@ -15449,7 +15441,7 @@ function wskReadPeople(w,base){
   }
   return true;
 }
-// 帯の行から、保存する時刻と終わりを読む。さわっていない時刻は、元の書き方（9:05 など）のまま残す。
+// 時刻の行から、保存する時刻と終わりを読む。さわっていない時刻は、元の書き方（9:05 など）のまま残す。
 function wskTimesRead(){
   const box=document.getElementById('amw-times'), f=_amForm, win={}, times=[];
   const keep=el=>el.dataset.v&&amTimeKey(el.dataset.v)===amTimeKey(el.value)?el.dataset.v:el.value;
@@ -15467,7 +15459,7 @@ function wskTimeRows(){
   const root=document.getElementById('amw-times');
   if(!root||!document.querySelector('.ws-settings')) return;
   wskDraw();
-  // 欄と中身が同じ時は、帯だけ描き直す。
+  // 欄と中身が同じ時は、札だけ描き直す。
   const key=(t,e)=>amTimeKey(t)+'-'+(e?amTimeKey(e):''), model=_amForm.times.map(t=>key(t,_amForm.win?.[t])).join();
   const rows=root.querySelector('.ws-lane')?wskLaneRows(root).filter(r=>r.s!=null).sort((a,b)=>a.s-b.s).map(r=>key(r.a.value,r.b.value)).join():null;
   // 同じ始まりが2つある間は、終わりを1つしか覚えられない。欄の方が正しいので作り直さない。

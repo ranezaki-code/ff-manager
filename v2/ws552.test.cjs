@@ -84,7 +84,7 @@ function browserProbe(){
   check(value()===6&&q('.ws-slot button:last-child').disabled,'上限');
   const mode=i=>q('.ws-modes').children[i].click();
   mode(0);wskLaneAdd(q('.wsk-fields'),360);q('.ws-end').click();
-  check(q('.wsk-range input').value==='06:00'&&q('.wsk-range input:last-of-type').value==='08:00','帯で足す');
+  check(q('.wsk-range input').value==='06:00'&&q('.wsk-range input:last-of-type').value==='08:00','札で足す');
   mode(1);mode(0);check(q('.wsk-range input:last-of-type').value==='08:00','終了');
   mode(1);check(value()===6,'時間帯');
   wskApply(0,'time');check(writes===1&&amWorks()[0].sch7[0]===6,'決定');
