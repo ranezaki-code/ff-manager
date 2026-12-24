@@ -5204,7 +5204,14 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 #wsk-root .wsk-filter button,#wsk-root .wsk-weeks button{min-width:44px}
 :is(#wsk-root,.wsk-dialog,.am-editing) :is(.am-tr,.rg-cl,.rg-hint,.rg-t,.rg-bd,.am-ztag,.rg-tr2,.am-hint,.am-zoombtn,.amw-lbl,.dash-range,.dash-range label,.amw-f>span,.rg-f>span,.tg-f span,[style*="font-size:11px"],[style*="font-size:12px"]),#staff-view small{font-size:13px!important}
 #wsk-root .wsk-mh label span{white-space:nowrap}
-#wsk-root .wsk-duration thead th{word-break:keep-all}
+#wsk-root .wsk-duration thead th{white-space:nowrap}
+#wsk-root .ws-modes button{min-height:44px}
+@media(max-width:1049px){
+ #wsk-root .wsk-row button.ws-when{font-size:13px;word-break:normal;padding:2px;letter-spacing:-.3px}
+}
+@media(min-width:768px) and (max-width:1049px){
+ .wsk-list .wsk-row{grid-template-columns:1.4fr 1.65fr .65fr .9fr .62fr 44px}
+}
 #wsk-root .wsk-duration .aw-name{overflow-wrap:anywhere}
 @media(max-width:600px){
 #wsk-root .wsk-duration{table-layout:fixed}
@@ -6633,15 +6640,18 @@ function staffList(){
   const inO = base.filter(n=>n in idx).sort((a,b)=>idx[a]-idx[b]);
   return inO.concat(base.filter(n=>!(n in idx)));
 }
+function amNamesAllowed(){
+  return isAdmin||Date.now()<_namesOkUntil&&amSheetName()==='names';
+}
 function amNamesMove(n,target,undo=false){
-  if(!isAdmin) return;
+  if(!amNamesAllowed()) return;
   const L=staffList().slice(), i=L.indexOf(n), j=L.indexOf(target);
   if(i<0||j<0||i===j) return;
   const back=L[i+(i<j?1:-1)];
   L.splice(i,1); L.splice(j,0,n); state.staffOrder=L; saveState();
   amNamesSheet('',true); if(currentView==='map') renderMapView();
   if(!undo) amSnack('名前の順番を変えました',false,'元に戻す',()=>{
-    if(isAdmin&&JSON.stringify(staffList())===JSON.stringify(L)&&
+    if(amNamesAllowed()&&JSON.stringify(staffList())===JSON.stringify(L)&&
        (amSheetName()==='names'||currentView==='dashboard'&&wsk.page===7)) amNamesMove(n,back,true);
   });
 }
@@ -14460,10 +14470,31 @@ function wskBtn(label,action,cls=''){
 }
 function wskDate(d){ return d.slice(5).split('-').map(Number).join('/'); }
 function wskShift(d,n){ return amLogDay(wskAt(d)+n*604800000); }
+function wskPending(){
+  const body=document.getElementById('wsk-body');
+  if(!body||wsk.edit) return false;
+  if(wsk.page===9&&body.querySelector('#mi-edit-rows')) return JSON.stringify(amPrePairEditRead())!==amPrePairEditBase.items;
+  if(wsk.page===3) return !!body.querySelector('.wsk-quick');
+  if(![4,6,7,10].includes(wsk.page)) return false;
+  return [...body.querySelectorAll('input:not([type=file]),select')].some(el=>
+    el.options?!el.selectedOptions[0]?.defaultSelected:el.value!==el.defaultValue);
+}
+function wskCanLeave(){
+  return !wskPending()||confirm('入力を取り消しますか？');
+}
+// 種類の onchange が移動の確認より先に保存しないようにする。
+if(typeof document!=='undefined') document.addEventListener?.('mousedown',e=>{
+  if(document.activeElement?.closest('.wsk-values .tg-f')&&e.target.closest('#view-tabs button,#wsk-root nav button,.wsk-back')) e.preventDefault();
+},true);
 function wskGo(page,day){
   if(typeof _ordDrag!=='undefined'&&_ordDrag) amOrdStop();
   if(!isAdmin) return;
-  if(document.querySelector('.wsk-quick')&&!confirm('入力を取り消しますか？')) return;
+  if(currentView==='dashboard'&&!wsk.edit){
+    if(page===wsk.page&&!day&&wskPending()) return;
+    if(page!==8&&!wskCanLeave()) return;
+    // 地図は 画面の切りかえでも確かめるため、ここで はいなら 打ちかけを元に戻しておく。
+    if(page===5&&wskPending()){ wsk.lastPage=null; wskRender(); }
+  }
   if(wsk.edit&&amFormDirty()&&!confirm('保存せずに戻りますか？')) return;
   if(wsk.edit) wskClose();
   if(page===5) return amEditMap();
@@ -14621,7 +14652,7 @@ function wskTable(){
       const one='<button class="mh-one" type="button" onclick="wskQuick('+i+',\'goal\')"><span class="mh-cap">1回のMH </span>'+amMhText(mh)+(mh===null?'':'<small>'+n+'人・めやす'+goal+'分</small>')+'</button>';
       const daily='<span class="mh-day"><span class="mh-cap">1日のMH </span>'+amMhText(mh===null?null:mh*count)+'<small>'+count+'回</small></span>';
       const meta=off?'':(days==='毎日'?'':cell(days,'days'))+wskBtn('1回 '+amMhText(mh)+(mh===null?'':'MH（'+n+'人・'+goal+'分）'),"wskQuick("+i+",'goal')")+'<span>1日 '+amMhText(mh===null?null:mh*count)+(mh===null?'':'MH')+'</span>';
-      return '<div data-wsk="'+i+'"><div class="wsk-row">'+'<div><button class="wsk-work" '+(p.off?.[id]?'disabled':'onclick="wskEdit('+i+')"')+'>'+amNxStamp(w.kind,34)+'<span>'+escapeHtml(w.name)+(tag?' <em>'+tag+'</em>':'')+'<small>'+escapeHtml(place(w))+'</small></span></button><div class="wsk-mini">'+meta+'</div>'+undo+'</div>'+(p.off?.[id]?'':cell(when,'time')+cell(days,'days')+one+daily+wskBtn('›','wskEdit('+i+')'))+'</div>'+(d>cur&&tag==='直す'&&old&&label(old)!==when?'<small class="ws-old">今週は '+escapeHtml(label(old))+'</small>':'')+(next&&d===cur?'<small>来週は別の設定です</small>':'')+'<div id="wsk-q'+i+'"></div></div>';
+      return '<div data-wsk="'+i+'"><div class="wsk-row">'+'<div><button class="wsk-work" '+(p.off?.[id]?'disabled':'onclick="wskEdit('+i+')"')+'>'+amNxStamp(w.kind,34)+'<span>'+escapeHtml(w.name)+(tag?' <em>'+tag+'</em>':'')+'<small>'+escapeHtml(place(w))+'</small></span></button><div class="wsk-mini">'+meta+'</div>'+undo+'</div>'+(p.off?.[id]?'':cell(when.replace(/時 (\d+回)/g,'時$1'),'time')+cell(days,'days')+one+daily+wskBtn('›','wskEdit('+i+')'))+'</div>'+(d>cur&&tag==='直す'&&old&&label(old)!==when?'<small class="ws-old">今週は '+escapeHtml(label(old))+'</small>':'')+(next&&d===cur?'<small>来週は別の設定です</small>':'')+'<div id="wsk-q'+i+'"></div></div>';
     }).join('')+wskMhFooter(works,d)+'</div>';
 }
 function wskFilter(j){
@@ -14795,7 +14826,7 @@ function wskApply(i,k){
 function wskScreenEdit(button,key){
   if(!isAdmin) return;
   const shifts=amNxShifts().join(', '), busy=amNxBz().map(b=>b.t).join(', ');
-  if(document.querySelector('.wsk-quick')&&!confirm('入力を取り消しますか？')) return;
+  if(!wskCanLeave()) return;
   document.querySelector('.wsk-quick')?.remove();
   const input=key==='lc'?'<select id="nx-cfg-lc">'+Array.from({length:AM_LC_MAX+1},(_,i)=>'<option value="'+i+'" '+(i===amNxLc()?'selected':'')+'>'+i+'件</option>').join('')+'</select>':
     '<input type="text" id="nx-cfg-'+key+'" placeholder="'+(key==='sh'?'9:00, 17:00':'12:00-13:00')+'" value="'+escapeHtml(key==='sh'?shifts:busy)+'">';
@@ -14825,7 +14856,7 @@ function wskGv(){
 }
 var _ordDrag=null, _ordOpen=new Set();
 function amOrdGrip(id,name,num,kind,list){
-  if(!isAdmin) return '';
+  if(!isAdmin&&!(list==='names'&&Date.now()<_namesOkUntil)) return '';
   return `<button type="button" class="ord-grip"${list?` data-list="${list}"`:''} data-id="${escapeHtml(String(id))}"${kind==null?'':' data-kind="'+escapeHtml(String(kind))+'"'} aria-label="${escapeHtml(name)} ${num}番。上下に動かす" onpointerdown="amOrdStart(event,this)" onkeydown="amOrdKey(event,this)">≡</button>`;
 }
 function amOrdToggle(k){
@@ -14847,8 +14878,9 @@ function amOrdList(editable=false){
 }
 // 表示した時の番号ではなく、離した先の行を最新の一覧から探す。
 function amOrdPlace(id,kind,target,list){
-  if(!isAdmin||id===target) return;
+  if(id===target) return;
   if(list==='names') return amNamesMove(id,target);
+  if(!isAdmin) return;
   if(list==='items') return amPrePairEditChange('move',Number(id),Number(target));
   if(kind&&amTagRec(kind)?.del) return;
   const ids=kind==null?amTagSorted().map(t=>t.k):amNxOrdered().filter(w=>String(w.kind??'')===kind).map(w=>w.id);
@@ -14861,7 +14893,7 @@ function amOrdPeers(b){
   return [...b.closest('.wsk-values,.nxo-l,.nm-l,#mi-edit-rows').querySelectorAll('.ord-grip')].filter(x=>x.dataset.kind===b.dataset.kind);
 }
 function amOrdKey(e,b){
-  if(!isAdmin||_ordDrag||!['ArrowUp','ArrowDown'].includes(e.key)) return;
+  if((!isAdmin&&!(b.dataset.list==='names'&&amNamesAllowed()))||_ordDrag||!['ArrowUp','ArrowDown'].includes(e.key)) return;
   e.preventDefault(); e.stopPropagation();
   const peers=amOrdPeers(b), to=peers[peers.indexOf(b)+(e.key==='ArrowUp'?-1:1)];
   if(!to) return;
@@ -14878,19 +14910,24 @@ function amOrdStop(commit=false){
   const d=_ordDrag; if(!d) return;
   _ordDrag=null; d.events.abort(); cancelAnimationFrame(d.frame);
   if(d.b.hasPointerCapture(d.pid)) d.b.releasePointerCapture(d.pid);
+  d.folded?.forEach(r=>r.style.display='');
   d.rows.forEach(r=>{ r.style.transform=''; r.classList.remove('ord-held'); });
   if(commit&&d.b.isConnected&&d.b.getClientRects().length&&amOrdPlace(d.id,d.kind,d.ids[d.pos],d.list)) return;
   amOrdRefresh();
 }
 function amOrdStart(e,b){
-  if(!isAdmin||_ordDrag||!e.isPrimary||e.button!==0) return;
+  if((!isAdmin&&!(b.dataset.list==='names'&&amNamesAllowed()))||_ordDrag||!e.isPrimary||e.button!==0) return;
   const peers=amOrdPeers(b), i=peers.indexOf(b), {id,kind}=b.dataset;
   const rows=peers.map(x=>x.closest(kind==null?'.ord-group,.nxo-r,.nm-r,fieldset':'.ord-work,.rg-card'));
   let sc=b.parentElement;
   while(sc&&(!/auto|scroll/.test(getComputedStyle(sc).overflowY)||sc.scrollHeight<=sc.clientHeight)) sc=sc.parentElement;
   sc=sc||document.scrollingElement;
+  const folded=kind==null&&!b.dataset.list?rows.flatMap(r=>[...r.querySelectorAll('.ord-work,.tg-row')]):[];
+  const top=b.getBoundingClientRect().top;
+  folded.forEach(r=>r.style.display='none');
+  sc.scrollTop+=b.getBoundingClientRect().top-top;
   const rects=rows.map(r=>r.getBoundingClientRect()), start=sc.scrollTop, y0=e.clientY;
-  const d=_ordDrag={b,id,kind,list:b.dataset.list,rows,ids:peers.map(x=>x.dataset.id),pid:e.pointerId,pos:i,events:new AbortController()};
+  const d=_ordDrag={folded,b,id,kind,list:b.dataset.list,rows,ids:peers.map(x=>x.dataset.id),pid:e.pointerId,pos:i,events:new AbortController()};
   b.setPointerCapture(d.pid); rows[i].classList.add('ord-held');
   let y=y0;
   function paint(){
@@ -14906,7 +14943,7 @@ function amOrdStart(e,b){
     });
   }
   function tick(){
-    if(!b.isConnected||!isAdmin) return amOrdStop();
+    if(!b.isConnected||(!isAdmin&&!(b.dataset.list==='names'&&amNamesAllowed()))) return amOrdStop();
     const box=sc.getBoundingClientRect(), edge=Math.min(innerHeight,box.bottom)-y, top=y-Math.max(0,box.top);
     if(Math.abs(y-y0)>4&&Math.min(edge,top)<52){
       sc.scrollTop+=(edge<top?1:-1)*Math.min(8,Math.ceil((52-Math.min(edge,top))/7)); paint();
@@ -22343,7 +22380,7 @@ function renderWhoView(){
 /* 📊 のタブを描く：上＝だれが・いつ（読むだけ）。下にたたんだ「これまでのダッシュボード」は、開いている時だけ描く（開いていない間は、繰り返しタスクの作成も走らない） */
 function renderDashTab(){
   if(document.getElementById('wsk-root')){
-    if(wsk.lastPage===wsk.page&&document.querySelector('#wsk-inline[data-dirty],.wsk-values[data-dirty]')) return;
+    if(wsk.lastPage===wsk.page&&wskPending()) return;
     if(document.querySelector('.wsk-quick')||document.activeElement?.closest('#wsk-body input,#wsk-body textarea,#wsk-body select')) return;
     wskRender();
   } else renderWhoView();
@@ -22356,15 +22393,17 @@ function wsGameFxOn(){ return !wsViewHidden('game'); }
 function wsViewHidden(v){ return !window.WS_LEGACY && ['timeline','retire','thanks','game','store','floor','off'].indexOf(v) >= 0; }   // 5.27（店長 10/26「売り場以外ってタブは消していいかも」）：⏰ 売場以外 の 作業は、新しい 画面＝急ぐ順の 列／オフ＝売場マップの「⏰ 地図に ない 作業」で 見て 記録する
 function setView(v, openStaff = true){
   if(typeof _ordDrag!=='undefined'&&_ordDrag) amOrdStop();
+  if(currentView==='dashboard'&&isAdmin&&typeof wsk!=='undefined'&&!wsk.edit){
+    if(v==='dashboard'&&wskPending()) return;
+    if(v!=='dashboard'&&!wskCanLeave()) return;
+    if(v!=='dashboard') document.querySelector('.wsk-quick')?.remove();
+  }
   if(isAdmin&&(v==='dashboard'||v==='tasklist')&&typeof wsk!=='undefined'){
     if(v==='tasklist') wsk.page=11;
     else if(currentView!=='dashboard') wsk.page=window.innerWidth<768?-1:0;
     v='dashboard';
   }
-  if(currentView==='dashboard'&&v!==currentView&&document.querySelector('.wsk-quick')){
-    if(!confirm('入力を 取り消しますか？')) return;
-    document.querySelector('.wsk-quick').remove();
-  }
+
   if(typeof wsk!=='undefined'&&wsk.edit&&v!==currentView){
     if(amFormDirty()&&!confirm('保存せずに 戻りますか？')) return;
     wskClose();

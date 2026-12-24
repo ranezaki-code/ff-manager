@@ -15,7 +15,7 @@ function setup(){
     _amSheet:html=>{c.html=html;},amNxOn:()=>false,amTagUse:()=>({}),amTagAll:()=>[],
     AM_TAG_MAX:20,AM_TAG_PAL:[],_tg:{},wsk:{page:4},wskRender(){},amTagInfo:()=>({known:true,n:'種類A'})});
   vm.runInContext(src.match(/const AM_BANDS = \[[\s\S]*?\n\];/)[0],c);
-  for(const name of ('wskBandTime wskBandText amMhNum amMhPrune amMhSave amMhNumberInput amMhOpen amOrdGrip amOrdStop amOrdPlace amNamesMove amPrePairEditChange amNamesSheet amNamesAdd amPrePairEditOpen amPrePairItemsError amPreSetPairItems amTagEditor amTagsRaw amTagOk amTagRec amTagId amTagPut amTagName amTagTr amTagPanelIf amTagSame amTagNm').split(' ')){
+  for(const name of ('wskPending wskCanLeave amNamesAllowed wskBandTime wskBandText amMhNum amMhPrune amMhSave amMhNumberInput amMhOpen amOrdGrip amOrdStop amOrdPlace amNamesMove amPrePairEditChange amNamesSheet amNamesAdd amPrePairEditOpen amPrePairItemsError amPreSetPairItems amTagEditor amTagsRaw amTagOk amTagRec amTagId amTagPut amTagName amTagTr amTagPanelIf amTagSame amTagNm').split(' ')){
     const start=src.indexOf('function '+name+'(');
     assert.ok(start>=0,name);
     const line=src.slice(start,src.indexOf('\n',start));
@@ -109,4 +109,32 @@ test('身だしなみは中止・移動・元に戻すで書かず、保存時�
   c.finish(true);assert.equal(c.writes,0);
   assert.equal(c.amPreSetPairItems(c.items),true);assert.equal(c.writes,1);
   assert.deepEqual(plain(c.state.amPrePairItems),[original[1],original[2],original[0]]);
+});
+
+test('元の字に戻すと確認なし、並べかえだけでも確認は1回',()=>{
+  const c=setup(),field={value:'7',defaultValue:''};
+  c.nodes['wsk-body']={querySelectorAll:()=>[field],querySelector:()=>true};
+  let calls=0;
+  c.confirm=m=>{assert.equal(m,'入力を取り消しますか？');calls++;return false;};
+  for(const page of [4,6,7,10]){
+    c.wsk.page=page;field.value='7';assert.equal(c.wskCanLeave(),false);
+    field.value='';assert.equal(c.wskCanLeave(),true);
+  }
+  c.wsk.page=9;c.amPrePairEditBase={items:'[1,2]'};
+  c.amPrePairEditRead=()=>[2,1];assert.equal(c.wskCanLeave(),false);
+  c.amPrePairEditRead=()=>[1,2];assert.equal(c.wskCanLeave(),true);
+  assert.equal(calls,5);
+});
+test('合言葉の有効中は名前の窓だけで移動と元に戻すができる',()=>{
+  const c=order('names');c.isAdmin=false;c._namesOkUntil=Date.now()+60000;
+  c.finish(true);assert.equal(c.writes,0);
+  c.amSheetName=()=>'names';c.finish(true);assert.equal(c.writes,1);
+  c.undo();assert.equal(c.writes,2);
+  c.amOrdPlace('A',null,'C');assert.equal(c.writes,2);
+  c._namesOkUntil=0;c.finish(true);assert.equal(c.writes,2);
+});
+test('種類の移動を中止するとたたんだ作業が開き直る',()=>{
+  const c=order('items'),row={style:{display:'none'}};
+  c._ordDrag={folded:[row],events:new AbortController(),rows:[],b:{hasPointerCapture:()=>false}};
+  c.amOrdStop();assert.equal(row.style.display,'');assert.equal(c.writes,0);
 });
