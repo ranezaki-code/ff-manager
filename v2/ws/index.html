@@ -4656,6 +4656,21 @@ button[data-action="startRequest"] small{display:block;font-size:13px;line-heigh
 #nx-wrap .nxa-it .tm.nx547-hours b{font-size:16px}
 #nx-wrap .nxa-it .tm .nxa-schedule{font-variant-numeric:tabular-nums}
 #nx-wrap .nxa-it .tm b{line-height:1.4}
+#nx-wrap .nxa-it.soon:not(.sel)>.tm:not(:has(.nx5491-soon)){color:var(--ink)}
+#nx-wrap .nxa-it .tm b.nx5491-soon{color:#8A6100}
+#nx-wrap .nxa-it:not(.nxa-clean)>.tm.num b{white-space:normal;word-break:keep-all;overflow-wrap:normal;font-weight:900}
+#nx-wrap .nxa-it>.tm.num .nxa-schedule{word-break:keep-all;overflow-wrap:normal;white-space:normal}
+#nx-wrap .nxa-prun .nx547-window .am-tr{display:none}
+#nx-wrap .nxa-prun .nx547-run .nxa-rn .nm small.nx547-window{font-size:12px;line-height:1.15}
+#nx-wrap .nxa-it:not(.nxa-clean)>.tm.num b{font-size:16px;letter-spacing:-.04em}
+@media(max-width:950px){
+ #nx-wrap .nxa-col .nxa-it:not(.nxa-clean):not(.lock)>.tm.num:not(.nx547-hours){max-width:99px}
+ #nx-wrap .nxa-col .nxa-it.lock:not(.nxa-clean)>.tm.num{max-width:105px}
+ #nx-wrap .nxa-col .nxa-it:not(.nxa-clean)>.tm.num b{font-size:15px;letter-spacing:-.055em}
+}
+#nx-wrap .nx5491-info{font-size:14px}
+#nx-wrap .nx547-run .nxa-rn .nm small.nx547-window{white-space:normal;line-height:1.2;overflow:visible;text-overflow:clip}
+#nx-wrap .nxa-kcs .n small{display:block;font-size:13px}
 #nx-wrap .nxa-ck .meta small.nx547-window{line-height:1.3}
 #nx-wrap .nxa-ck .nxa-finr .nxa-fin small{font-size:13px;line-height:1.2}
 #nx-wrap .nxa-ck .nxa-finr .nxa-fin span{line-height:1.2}
@@ -6289,7 +6304,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.49.0';
+const APP_VERSION = '5.49.1';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15530,10 +15545,10 @@ function amKcNxColHtml(q,now,ph,sel,openFn){
   const oc=amKcOcc(now), used={}; let h='';
   const actOf=id=>{ const L=oc.filter(o=>o.w.id===id); return L.find(o=>o.burn)||L.find(o=>o.st==='cur')||L.find(o=>o.st==='fut')||null; };
   const act={}; q.forEach(x=>{ if(x.af) return; const o=actOf(x.w.id); if(o&&!act[x.w.id]) act[x.w.id]={o,x}; });
-  q.filter(x=>x.af||!act[x.w.id]).forEach(x=>{ used[x.id]=1; h+=amNxRowHtml(x,x.af?'あと':'',now,ph,!!sel&&sel.id===x.id); if(sel&&sel.id===x.id) h+=openFn(x); });   // 時刻の 表に 無い 物（あとの 作業・持ち越し）は 上に
+  q.filter(x=>x.af||!act[x.w.id]).forEach(x=>{ used[x.id]=1; h+=amNxRowHtml(x,'',now,ph,!!sel&&sel.id===x.id); if(sel&&sel.id===x.id) h+=openFn(x); });   // 時刻の 表に 無い 物（あとの 作業・持ち越し）は 上に
   oc.forEach(o=>{ const a=act[o.w.id];
     if(a&&a.o===o&&!used[a.x.id]){ used[a.x.id]=1; h+=amNxRowHtml(a.x,amKcTime(o,ph),now,ph,!!sel&&sel.id===a.x.id); if(sel&&sel.id===a.x.id) h+=openFn(a.x); return; }
-    const k=amKcSt(o); h+=`<div class="nxa-kcs ${k}"><span class="t num">${escapeHtml(amKcTime(o,ph))}</span><span class="n">${escapeHtml(o.w.icon||'')} ${escapeHtml(o.w.name||'')}</span><span class="s">${escapeHtml(amKcStTxt(o,k))}</span></div>`; });
+    const k=amKcSt(o), schedule=amNxScheduleText({w:o.w,o,due:o.e},now); h+=`<div class="nxa-kcs ${k}"><span class="t num">${escapeHtml(o.w.icon||'')}</span><span class="n">${escapeHtml(o.w.name||'')}<small>${escapeHtml(schedule)}${amNxScheduleTr(schedule)}</small></span><span class="s">${escapeHtml(amKcStTxt(o,k))}</span></div>`; });
   return `<section class="kcs nx">${amKcHead(oc.length)}${h||'<div class="kcs-none">きょうの 厨房の 作業は ありません</div>'}</section>`;
 }
 /* 印刷（管理者の 🧰）：A4 横。きょうの 日付・店の 名前。「きょう」の 欄は 空（手で ✓） */
@@ -17452,34 +17467,49 @@ function amNxBandRight(x,now){
   const n=amLogRange(from,Math.min(now+1,to)).filter(r=>r.w===x.w.id&&!r.re&&!r.af).length;
   return `<span class="nxa-band" role="img" aria-label="${b.label}">${b.ico} ${b.label}</span><small>${n}/${amSch(x.w)[bi]||0}</small>`;
 }
-function amNxScheduleText(x,now,brief=false){
-  const slot=amNxSlot(x,now), due=Number.isFinite(x.due)?x.due:slot&&slot.e;
-  const main=amNxSetAt(x); const time=isFinite(main)?amHM(main):slot&&isFinite(slot.s)?amHM(slot.s):'時刻なし';
-  const end=Number.isFinite(due)?amHM(due)+'まで':'期限なし';
-  const from=amNext3am(now)-86400000, to=amNext3am(now);
-  let count;
-  if(x.af) count='あとの作業';
-  else if(x.re||(slot&&slot.re)) count='再チェック';
-  else if(x.rep||amIsRep(x.w)) count=(slot&&slot.s<from?'持ち越し・':'')+amRepTag(x.w)+'・期間内1回';
-  else {
+function amNxScheduleAt(t,now){
+  if(!Number.isFinite(t)) return '';
+  const to=amNext3am(now), d=new Date(t);
+  const day=t>=to-86400000&&t<=to?'':t>to&&t<to+86400000?'あした ': (d.getMonth()+1)+'/'+d.getDate()+' ';
+  return day+amHM(t);
+}
+function amNxDuration(m){
+  return m<60?m+'分':Math.floor(m/60)+'時間'+(m%60?m%60+'分':'');
+}
+function amNxScheduleParts(x,now){
+  const slot=amNxSlot(x,now), main=amNxSetAt(x);
+  const at=x.lock&&Number.isFinite(x.lockAt)?x.lockAt:Number.isFinite(main)?main:slot?.s;
+  const due=x.due===undefined?slot?.e:x.due;
+  const start=Number.isFinite(at)?'開始 '+amNxScheduleAt(at,now):'';
+  const end=Number.isFinite(due)?'しめきり '+amNxScheduleAt(due,now):'';
+  const to=amNext3am(now), from=to-86400000;
+  let count='', kind='';
+  if(x.af) kind='あとの作業';
+  else if(x.re||slot?.re) kind='再チェック';
+  else if(x.rep||amIsRep(x.w)) kind=amRepTag(x.w);
+  else if(slot){
     const slots=(amIsTimed(x.w)?amOffSlots(x.w,now,[]):amSlots(x.w,now)).filter(v=>v.s>=from&&v.s<to&&!v.re);
-    const i=slot?slots.findIndex(v=>v.s===slot.s): -1;
-    count=slots.length?(i<0?'持ち越し':`今日${i+1}/${slots.length}回目`):'回数なし';
+    const i=slots.findIndex(v=>v.s===slot.s);
+    if(slots.length>1&&i>=0) count=slots.length+'回中'+(i+1)+'回目';
   }
-  if(brief) return end+'・'+count.replace(/^今日/,'');
-  if(!x.af&&!x.re&&!slot?.re&&x.w?.win?.[time.padStart(5,'0')]) return time+'〜'+amHM(due)+'｜'+count;
-  return `${time}→${end}｜${count}`;
+  const carry=x.s?.carry||x.o?.carry||slot?.s<from?'持ち越し':'';
+  return {start,end,count,kind,carry};
+}
+function amNxScheduleText(x,now,brief=false){
+  const {start,end,count,kind,carry}=amNxScheduleParts(x,now);
+  return [brief?'':start,end||(brief?'':'期限なし'),carry,kind,count].filter(Boolean).join(brief?'・':'　');
 }
 function amNxScheduleTr(text){
-  const en=text.replace(/時刻なし/g,'No time').replace(/期限なし/g,'No deadline').replace(/まで/g,' due').replace(/今日/g,'Today ').replace(/回目/g,'').replace(/済/g,'Done ').replace(/持ち越し/g,'Carried over').replace(/期間内1回/g,'Once per period').replace(/週1/g,'Weekly').replace(/月1/g,'Monthly').replace(/再チェック/g,'Recheck').replace(/あとの作業/g,'Follow-up').replace(/回数なし/g,'No count');
-  const ne=text.replace(/時刻なし/g,'समय छैन').replace(/期限なし/g,'म्याद छैन').replace(/まで/g,' सम्म').replace(/今日/g,'आज ').replace(/回目/g,' पटक').replace(/済/g,'सकियो ').replace(/持ち越し/g,'अघिदेखि बाँकी').replace(/期間内1回/g,'अवधिमा एक पटक').replace(/週1/g,'साप्ताहिक').replace(/月1/g,'मासिक').replace(/再チェック/g,'फेरि जाँच').replace(/あとの作業/g,'पछिको काम').replace(/回数なし/g,'गन्ती छैन');
+  const en=text.replace(/開始 /g,'Start ').replace(/しめきり /g,'Due ').replace(/あした/g,'tomorrow').replace(/(\d+)回中(\d+)回目/g,'Round $2 of $1').replace(/時刻なし/g,'No time').replace(/期限なし/g,'No deadline').replace(/まで/g,' due').replace(/今日/g,'Today ').replace(/回目/g,'').replace(/済/g,'Done ').replace(/持ち越し/g,'Carried over').replace(/期間内1回/g,'Once per period').replace(/週1/g,'Weekly').replace(/月1/g,'Monthly').replace(/再チェック/g,'Recheck').replace(/あとの作業/g,'Follow-up').replace(/回数なし/g,'No count');
+  const ne=text.replace(/開始 /g,'सुरु ').replace(/しめきり /g,'म्याद ').replace(/あした/g,'भोलि').replace(/(\d+)回中(\d+)回目/g,'$1 मध्ये $2 औँ पालो').replace(/時刻なし/g,'समय छैन').replace(/期限なし/g,'म्याद छैन').replace(/まで/g,' सम्म').replace(/今日/g,'आज ').replace(/回目/g,' पटक').replace(/済/g,'सकियो ').replace(/持ち越し/g,'अघिदेखि बाँकी').replace(/期間内1回/g,'अवधिमा एक पटक').replace(/週1/g,'साप्ताहिक').replace(/月1/g,'मासिक').replace(/再チェック/g,'फेरि जाँच').replace(/あとの作業/g,'पछिको काम').replace(/回数なし/g,'गन्ती छैन');
   return amTr2(en,ne);
 }
 function amNxRunSchedule(r,now){
-  const x=amNxItemOf(amNxRid(r),r.s); if(!x) return '';
-  if(!x.o){ if(amIsOff(x.w)) x.o=amOffNow(x.w,r.s).slot; else x.s=amStatus(x.w,r.s); }
+  const at=new Date(r.s).getTime(), x=amNxItemOf(amNxRid(r),at); if(!x) return '';
+  if(!x.o){ if(amIsOff(x.w)) x.o=amOffNow(x.w,at).slot; else x.s=amStatus(x.w,at); }
   x.due=x.o?x.o.e:x.s?amNxDue(x):Infinity; x.rep=amIsRep(x.w);
-  return `<small class="nx547-window">${escapeHtml(amNxScheduleText(x,now))}</small>`;
+  const text=amNxScheduleText(x,now);
+  return `<small class="nx547-window">${escapeHtml(text)}${amNxScheduleTr(text)}</small>`;
 }
 function amNxNext(now){ now=now||Date.now(); return amNxShown(amNxQueue(now,true),now,null); }   // 5.25 の 名前（試験・道具が 呼ぶ）。中身は 急ぐ順 そのもの
 /* 行の 右の 字：おくれ＝◯分 おくれ（持ち越し）／もうすぐ＝あと◯分（60分より 先は ◯時まで）／これから＝◯時まで／時刻の 前＝◯時から */
@@ -17577,17 +17607,30 @@ function amNxDoneUndo(key,id,at,inline=false){
 function am539DoneNames(x){
   if(!x.r.wsTeam)return x.r.by||'';return Object.values(state[x.key]||{}).filter(r=>r&&r.wsTeam===x.r.wsTeam&&!r.u).map(r=>r.by||'').filter(Boolean).join('・');
 }
+function amNxDoneSchedules(now){
+  const d=amLogDayMs(amLogDay(now)), map=new Map();
+  for(const o of amDayOcc(d,amOccCtx(d,d,now))){
+    if(o.rec) map.set(o.w.id+'|'+o.rec.t,o);
+  }
+  return x=>{
+    const o=!x.r.af&&map.get(x.w.id+'|'+x.t);
+    const text=o?amNxScheduleText({w:x.w,o,due:o.e},now):x.r.af?'あとの作業':x.r.re?'再チェック':'';
+    return text?'<small>'+escapeHtml(text)+amNxScheduleTr(text)+'</small>':'';
+  };
+}
 function amNxDoneColumn(now){
+  const schedule=amNxDoneSchedules(now);
   const rows=amNxDoneAll(now), e=escapeHtml;
   const row=x=>{
-    const text='<b>✓ '+e(x.r.af?amNxTrbName(amNxGvQid(x.r),now):x.w.name||'')+'</b><small>'+amHM(x.t)+'</small>';
+    const text='<b>✓ '+e(x.r.af?amNxTrbName(amNxGvQid(x.r),now):x.w.name||'')+'</b><small>済 '+amHM(x.t)+'</small>'+schedule(x);
     return now<x.until?'<button type="button" class="nxb nxa-done-row" data-k="'+e(x.key)+'" data-i="'+e(x.id)+'" data-at="'+e(x.r.at)+'" onclick="if(amFT()>=Number(this.dataset.hold))amNxDoneUndo(this.dataset.k,this.dataset.i,this.dataset.at,true)">'+text+'<small>↩ 取り消す</small></button>':'<div class="nxa-done-row">'+text+'</div>';
   };
   return '<section class="nxa-done-list"><div class="nxa-sec">終わった<small>Finished today / आज सकिएका</small></div>'+rows.map(row).join('')+'</section>';
 }
 function amNxDoneList(){
   if(!amNxOn()) return; _amfHold=amFT()+AM_HOLD_MS; const now=Date.now(), A=amNxDoneAll(now), e=escapeHtml;
-  const row=x=>{ const open=now<x.until; return `<div class="nxt-li calm nx547-done"${open?'':' style="opacity:.5"'}><span class="ic" aria-hidden="true">✓</span><div class="tx"><b>${e(x.r.af?amNxTrbName(amNxGvQid(x.r),now):x.w.name||'')}</b><small>${amHM(x.t).padStart(5,'0')}${am539DoneNames(x)?'・'+e(am539DoneNames(x)):''}</small>${open?`<div class="nxt-a single"><button type="button" class="nxt-ag" data-k="${e(x.key)}" data-i="${e(x.id)}" data-at="${e(x.r.at)}" onclick="amNxDoneUndo(this.dataset.k,this.dataset.i,this.dataset.at)">取り消す</button></div>`:'<small>この回は 終わりました</small>'}</div></div>`; };
+  const schedule=amNxDoneSchedules(now);
+  const row=x=>{ const open=now<x.until; return `<div class="nxt-li calm nx547-done"${open?'':' style="opacity:.5"'}><span class="ic" aria-hidden="true">✓</span><div class="tx"><b>${e(x.r.af?amNxTrbName(amNxGvQid(x.r),now):x.w.name||'')}</b><small>済 ${amHM(x.t).padStart(5,'0')}${am539DoneNames(x)?'・'+e(am539DoneNames(x)):''}</small>${schedule(x)}${open?`<div class="nxt-a single"><button type="button" class="nxt-ag" data-k="${e(x.key)}" data-i="${e(x.id)}" data-at="${e(x.r.at)}" onclick="amNxDoneUndo(this.dataset.k,this.dataset.i,this.dataset.at)">取り消す</button></div>`:'<small>この回は 終わりました</small>'}</div></div>`; };
   _amSheet(`<div class="nx-sh nxt"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="am-title">✓ きょう 終わった${amTr2('Finished today','आज सकिएका')}</div><div class="nxt-sec">終わった</div>${A.map(row).join('')||'<div class="nxt-none">ありません</div>'}<div class="nx-sh-n">その回の 間だけ 取り消せます（次の回 または 3:00 まで）。${amTr2('Undo during the same round','उही पालोमा रद्द गर्न सकिन्छ')}</div></div>`,'wide','nxdone');
 }
 
@@ -17782,7 +17825,7 @@ function amNxRunRowHtml(r,now,ph,dup,hoLab,wide=false,rank=0){   // 5.27：hoLab
   const L=amNxRunLabel(r), w=L.w, g=(w&&!r.sa)?amGoalOf(w):0, mn=amRunMin(r,now), ck=(w&&!r.sa&&amCkReq(w,null))?amNxCkMine(r,amCkNow(w,now),now):null, lg0=!g&&amNxIsLong(r,now), ov=(!!g&&mn>=g)||lg0, c=r.by?amNxCol(r.by):'#98a2b3';   // 5.36.2：lg0＝目標の 無い 作業が 戻る 時刻を すぎた
   const ct=amCtrChip(L.base,!wide);
   const xg=amNxLongX(r,now);   // 5.34 ⑥：目標の 2倍を すぎた 行は「目標の ◯倍」を うすく（5.36.2：どの 店も）
-  return `<div class="nx547-run${am539People(r).length>1||am539Practice(L.base,r.by)?' team':''}"><button type="button" class="nxb nxa-rn${ov?' over':''}${_amNx.ck===r.k?' sel':''}${ct?' ct':''}" data-w="r:${escapeHtml(r.k)}" data-k="${escapeHtml(r.k)}" style="--pc:${c};--pt:${amNxTint(c)}" onclick="amNxCkOpen(this.dataset.k)">${rank?`<span class="rk num">${rank}</span>`:''}${am539People(r).length===1&&am539People(r)[0].n===r.by&&!am539Practice(L.base,r.by)?amNxAv2(r.by,30):''}<span class="nm">${wide?amNxStamp(L.tag,18):''}<span>${hoLab?`<span class="nxa-ho">${hoLab}</span> `:''}${escapeHtml(L.name)}${ct}${dup?'<span class="wn">⚠ 別の 印も あります</span>':''}${am539People(r).length>1||am539People(r)[0]?.n!==r.by||am539Practice(L.base,r.by)||am539TeamState(r).rejected.length?am539PeopleHtml(r,L.base):''}</span>${amNxLongLateHtml(r,now)}<small>${escapeHtml(r.by||"名前なし")}・${mn}分たちました${g?" ／ めやす "+g+"分":""}</small></span><span class="tm num">${ck?`<br>✓${ck.n}/${ck.keys.length}`:''}${xg?`<br><small class="xg">目標の ${xg}倍</small>`:lg0?'<br><small class="xg">長い</small>':''}</span></button><button type="button" class="nxb nx547-end" data-k="${escapeHtml(r.k)}" onclick="amNxFinTap(this.dataset.k,true)">✓ 終わった<small>Done / सकियो</small></button></div>`;
+  return `<div class="nx547-run${am539People(r).length>1||am539Practice(L.base,r.by)?' team':''}"><button type="button" class="nxb nxa-rn${ov?' over':''}${_amNx.ck===r.k?' sel':''}${ct?' ct':''}" data-w="r:${escapeHtml(r.k)}" data-k="${escapeHtml(r.k)}" style="--pc:${c};--pt:${amNxTint(c)}" onclick="amNxCkOpen(this.dataset.k)">${rank?`<span class="rk num">${rank}</span>`:''}${am539People(r).length===1&&am539People(r)[0].n===r.by&&!am539Practice(L.base,r.by)?amNxAv2(r.by,30):''}<span class="nm">${wide?amNxStamp(L.tag,18):''}<span>${hoLab?`<span class="nxa-ho">${hoLab}</span> `:''}${escapeHtml(L.name)}${ct}${dup?'<span class="wn">⚠ 別の 印も あります</span>':''}${am539People(r).length>1||am539People(r)[0]?.n!==r.by||am539Practice(L.base,r.by)||am539TeamState(r).rejected.length?am539PeopleHtml(r,L.base):''}</span>${amNxLongLateHtml(r,now)}<small>${escapeHtml(r.by||"名前なし")}・${mn}分たちました${g?" ／ めやす "+g+"分":""}</small>${amNxRunSchedule(r,now)}</span><span class="tm num">${ck?`<br>✓${ck.n}/${ck.keys.length}`:''}${xg?`<br><small class="xg">目標の ${xg}倍</small>`:lg0?'<br><small class="xg">長い</small>':''}</span></button><button type="button" class="nxb nx547-end" data-k="${escapeHtml(r.k)}" onclick="amNxFinTap(this.dataset.k,true)">✓ 終わった<small>Done / सकियो</small></button></div>`;
 }
 /* 5.34 ⑥：戻る 時刻を すぎた 印の「目標の ◯倍」（始めてからの 分。小数 1けた・切り捨て）。目標の 無い 作業・あとの 作業は ''（長いかは amNxIsLong で 見る）。5.36.5：戻る 時刻より 前は ''（5.36 の 行と 同じ） */
 function amNxLongX(r,now){
@@ -17791,21 +17834,22 @@ function amNxLongX(r,now){
 }
 function amNxRowHtml(x,rk,now,ph,isSel,wide=false,first=rk===1,list=false){
   const cls=x.lock?'lock':x.k==='fire'?'late':x.k==='soon'?'soon':'later';
-  const ct=amCtrChip(x.w,!wide||typeof innerWidth!=="undefined"&&innerWidth<=950), mk=(x.handover?'<small class="nxa-ho" data-ho-pin>🤝 '+x.handover+'</small>':'')+(x.ho?`<small class="nxa-ho">${x.ho}</small>`:'')+(x.af?'<small>➡ あと</small>':'')+(x.re?'<small>🔁 再チェック</small>':'')+(x.rep?`<small>${escapeHtml(amRepTag(x.w))}</small>`:'');
+  const ct=amCtrChip(x.w,!wide||typeof innerWidth!=="undefined"&&innerWidth<=950), mk=(x.handover?'<small class="nxa-ho" data-ho-pin>🤝 '+x.handover+'</small>':'')+(x.ho?`<small class="nxa-ho">${x.ho}</small>`:'')+(x.af?'<small>➡ あとの作業</small>':'')+(x.re?'<small>🔁 再チェック</small>':'')+(x.rep?`<small>${escapeHtml(amRepTag(x.w))}</small>`:'');
   const dm=amNxDormOfId(x.id,now), cn=(!x.af&&amCkOn(x.w))?amCkNow(x.w,now):null, sub=dm.length?`<span class="sb">⏸ ${escapeHtml(dm.map(r=>r.by||'名前なし').join('・'))} の 印が 残っています${(cn&&cn.n)?`・✓ ${cn.n}／${cn.keys.length}`:''}</span>`:'';   // 5.36.5：だれでもに 戻った 印が 残っている 作業：その 人と ✓ の 数
 
-  const wn=amNxWhen2(x,now), slot=amNxSlot(x,now), start=amNxSetAt(x), min=Math.max(0,Math.floor((now-x.due)/60000));
-  const delay=min<60?min+'分':Math.floor(min/60)+'時間'+(min%60?min%60+'分':'');
-  const summary=amNxScheduleText(x,now,true);
-  const future=x.lock||slot?.s>now, at=Number.isFinite(start)?start:slot?.s;
-  const status=x.lock?'🔒 '+(Number.isFinite(x.lockAt)?amHM(x.lockAt)+' から':wn.t.replace('から',' から')):x.k==='fire'&&Number.isFinite(x.due)?delay+' おくれ':future&&Number.isFinite(at)?amHM(at)+' から':Number.isFinite(x.due)?'あと '+Math.ceil((x.due-now)/60000)+'分':wn.t;
+  const wn=amNxWhen2(x,now), future=x.lock||amNxSlot(x,now)?.s>now;
+  const {start,end,count,kind,carry}=amNxScheduleParts(x,now);
+  const min=Math.max(0,Math.floor((now-x.due)/60000)), late=!x.lock&&x.k==='fire'&&end;
+  const status=late?amNxDuration(min)+'おくれ':(x.lock?'🔒 ':'')+((future||!end)?start:end);
+  const left=!late&&!future&&end?'あと'+amNxDuration(Math.max(0,Math.ceil((x.due-now)/60000))):'';
+  const summary=[left||end,count].filter(Boolean).join('・');
   const missed=x.s?.cur&&x.k==='fire'&&x.due<=x.s.cur.s;
-  const note=[/持ち越し|きのう/.test(wn.t)&&!summary.includes(wn.t)?wn.t:'',wn.s?.includes('押せます')?wn.s:'',missed&&!summary.includes('持ち越し')?'前の枠が 抜けています':''].filter(Boolean).join('・');
+  const note=[carry||(/持ち越し/.test(wn.t)?wn.t:''),wn.t?.includes('きのう')?wn.t:'',wn.s?.includes('押せます')?wn.s:'',missed?'前の枠 抜け':'',!x.af&&!x.re&&!x.rep?kind:''].filter(Boolean).join('・');
   const tr=[(x.af?x.tro:x.w)?.en,(x.af?x.tro:x.w)?.ne].filter(Boolean).join(' / ');
   const title=x.base||x.name, tail=ct&&!mk&&title===x.name&&typeof innerWidth!=='undefined'&&innerWidth>=621&&innerWidth<=950;
   const chars=tail?Array.from(title):[];
   const name=tail?escapeHtml(chars.slice(0,-2).join(''))+'<span class="nx548-tail">'+escapeHtml(chars.slice(-2).join(''))+ct+'</span>':escapeHtml(title);
-  const html=`<button type="button" class="nxb nxa-it ${cls}${future&&x.k!=="fire"?" nx547-future":""}${am539Restricted(x.w)?' permission':''}${isSel?' sel':''}${first?' first':''}${typeof rk==='string'?' kcr':''}" data-w="${escapeHtml(x.id)}" onclick="${x.handoverRun?'amNxCkOpen(this.dataset.hoRun)':"amNxSel(this.dataset.w)"}"${x.handoverRun?' data-ho-run="'+escapeHtml(x.handoverRun)+'"':''}><span class="rk num">${rk}</span>${list?`<span class="nxa-mark">${amNxStamp(x.tag,wide?28:24)}${amNxGvMark(x,now)}</span>`:amNxStamp(x.tag,ph?24:28)}<span class="tx"><span class="nm">${am539Restricted(x.w)?'<small class="ws539-lock">🔒 権限の人だけ</small>':''}${name}${(x.base&&x.name.length>x.base.length)?`<small class="zs">${escapeHtml(x.name.slice(x.base.length))}</small>`:''}${mk}${tail?'':ct}</span>${tr?`<small class="nx547-tr">${escapeHtml(tr)}</small>`:""}${sub}</span><span class="tm num${min>=60&&x.k==='fire'?' nx547-hours':''}">${status?`<b>${escapeHtml(status)}</b>`:amNxBandRight(x,now)}<small class="nxa-schedule">${escapeHtml(missed?summary.replace('持ち越し','前の枠 抜け'):summary)}</small>${note?`<small>${escapeHtml(note)}</small>`:""}</span></button>`;
+  const html=`<button type="button" class="nxb nxa-it ${cls}${future&&x.k!=="fire"?" nx547-future":""}${am539Restricted(x.w)?' permission':''}${isSel?' sel':''}${first?' first':''}${typeof rk==='string'?' kcr':''}" data-w="${escapeHtml(x.id)}" onclick="${x.handoverRun?'amNxCkOpen(this.dataset.hoRun)':"amNxSel(this.dataset.w)"}"${x.handoverRun?' data-ho-run="'+escapeHtml(x.handoverRun)+'"':''}><span class="rk num">${rk}</span>${list?`<span class="nxa-mark">${amNxStamp(x.tag,wide?28:24)}${amNxGvMark(x,now)}</span>`:amNxStamp(x.tag,ph?24:28)}<span class="tx"><span class="nm">${am539Restricted(x.w)?'<small class="ws539-lock">🔒 権限の人だけ</small>':''}${name}${(x.base&&x.name.length>x.base.length)?`<small class="zs">${escapeHtml(x.name.slice(x.base.length))}</small>`:''}${mk}${tail?'':ct}</span>${tr?`<small class="nx547-tr">${escapeHtml(tr)}</small>`:""}${sub}</span><span class="tm num${min>=60&&x.k==='fire'?' nx547-hours':''}">${status?`<b${left&&x.due-now<1800000?' class="nx5491-soon"':''}>${escapeHtml(status)}</b>`:amNxBandRight(x,now)}${summary?`<small class="nxa-schedule">${escapeHtml(summary)}</small>`:""}${note?`<small>${escapeHtml(note)}</small>`:""}</span></button>`;
   return html;
 }
 /* 5.27.1（テス △1）：今いる人の 並び。きょうの 人（交代・朝3時の 後に 入った 人。入った 順）→ 前からの 人（新しい 順）。 */
@@ -17832,9 +17876,10 @@ function amNxOpenHtml(x,q,here,hold,now){
   const gvOk=x.k==='fire'&&!x.lock&&amGvOn(), fr=gvOk&&amIsFresh(x.w);   // 5.31：おくれの 行だけ「🏳 諦める」。鮮度管理には 出さず 一言   // 5.32：店の 設定で 使わない 時は 出さない・諦められない 札は 設定から
   const frH=fr?(amGvCfg().set?`<div class="nxa-fr">🔒 「${escapeHtml(amGvNgName(x.w))}」の 作業は 最後まで（諦められません）<small>This kind cannot be given up / यो प्रकारको काम छोड्न मिल्दैन</small></div>`:`<div class="nxa-fr">🧊 食品の 安全のため 最後まで<small>Food safety: finish this one / खाद्य सुरक्षा: अन्त्यसम्म</small></div>`):'';   // 5.32：設定の ある 店は 札に 合う 一般の 文（無い 店は 今までの 文）
   const acts=`<div class="nxa-acts">${x.lock?'':`<button type="button" class="nxb nxa-cl trb" data-w="${escapeHtml(x.id)}" onclick="amNxTrbAskI(this.dataset.w)">! 困った</button>`}${(gvOk&&!fr)?`<button type="button" class="nxb nxa-cl gv" data-w="${escapeHtml(x.id)}" onclick="amNxGvAskI(this.dataset.w)">🏳 諦める</button>`:''}<button type="button" class="nxb nxa-cl" data-w="${escapeHtml(x.w.id)}" onclick="${more}">くわしく・手順</button><button type="button" class="nxb nxa-cl" onclick="amNxShut()">とじる</button></div>`;
+  const schedule=amNxScheduleText(x,now);
   const cw=amNxCkWin(x), wn=cw&&x.k==='fire'?amNxWhen2(x,now):null, miss=(wn&&/^〜/.test(wn.t)&&wn.t!=='〜'+cw.b)?wn.t:'';   // 5.34（5.33 テス △2）：おくれの 時は「今も 押せます」・時間帯の 抜けた 枠が 行の 右と ちがう 時は それも 添える
   const cwH=cw?`<div class="nxa-ckw"><div>✓できる 時間 <b>${cw.a}〜${cw.b}</b>${x.k==='fire'?`<em class="lt">おくれ・今も 押せます${miss?`（抜けた 枠 ${escapeHtml(miss)}）`:''}</em>`:''}<details><summary aria-label="できる 時間の 説明">？</summary><small>${escapeHtml(cw.n)} ／ Check window / ✓ गर्न सकिने समय</small></details></div></div>`:'';   // 5.33：meta の 下に「✓できる 時間」（順番だけの 作業には 出さない）
-  return `<div class="nxa-open"><div class="nx547-meta">${meta}${cwH}</div>${stH}${amNxSkipHtml(amNxSkip(x.id,q))}${dmH}${frH}${am539Why(x.w)}${who}${acts}</div>`;
+  return `<div class="nxa-open"><div class="nx547-meta">${meta}<div class="nx5491-info">${escapeHtml(schedule)}${amNxScheduleTr(schedule)}</div>${cwH}</div>${stH}${amNxSkipHtml(amNxSkip(x.id,q))}${dmH}${frH}${am539Why(x.w)}${who}${acts}</div>`;
 }
 /* ✓ の 窓（取りかかり中の 行を 押す）：✓ が 要る 作業は 1行ずつ ✓（10行まで 送らずに 見える：広い 窓は 2列・せまい 窓は 44px の 行）。NG時の 行は 出さない。下に「✓ 終わった」 */
 function amNxCkHtml(r,now,B,ph){
