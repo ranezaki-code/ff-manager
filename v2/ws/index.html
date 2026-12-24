@@ -5189,7 +5189,10 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .ws-input .wsk-fields,#amw-band-box{container-type:inline-size;width:100%;min-width:0}
 @container (max-width:840px){.ws-slots{grid-template-columns:repeat(4,1fr)}}
 @container (max-width:520px){.ws-slots{grid-template-columns:repeat(2,1fr)}}
-.wsk-row button.ws-when{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+#wsk-root .wsk-row button.ws-when{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px;min-height:44px}
+.ws-when span{display:inline-flex;align-items:center;gap:5px;background:#E8EFFC;color:#16223A;border-radius:6px;padding:3px 7px;font-size:15px;font-weight:600;line-height:1.3;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ws-when i{font-style:normal;color:#1D4ED8}
+@media(max-width:1049px){.mh-one .mh-word{display:none}.ws-when span{font-size:14px;padding:2px 5px}}
 @media(max-width:600px){
 .ws-input .ws-modes button,.ws-input .wsk-switch button{padding:6px;font-size:13px}
 .ws-input .ws-modes{gap:3px}
@@ -5199,7 +5202,7 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 
 /* 管理の一覧と編集欄 */
 .am-editing .am-legend,.am-editing label>span{font-size:13px}
-#wsk-root .wsk-row button.ws-when,#wsk-root .ws-old,#wsk-root .wsk-work small{display:block;white-space:normal;overflow:visible;-webkit-line-clamp:unset}
+#wsk-root .ws-old,#wsk-root .wsk-work small{display:block;white-space:normal;overflow:visible;-webkit-line-clamp:unset}
 :is(#wsk-root,.wsk-dialog,.am-editing,#staff-view) :is(.help-btn,.nm-ud,.tg-up,.tg-dn,.nxo-i.num,.btn-secondary){min-width:44px;min-height:44px}
 #wsk-root .wsk-filter button,#wsk-root .wsk-weeks button{min-width:44px}
 :is(#wsk-root,.wsk-dialog,.am-editing) :is(.am-tr,.rg-cl,.rg-hint,.rg-t,.rg-bd,.am-ztag,.rg-tr2,.am-hint,.am-zoombtn,.amw-lbl,.dash-range,.dash-range label,.amw-f>span,.rg-f>span,.tg-f span,[style*="font-size:11px"],[style*="font-size:12px"]),#staff-view small{font-size:13px!important}
@@ -5207,7 +5210,6 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 #wsk-root .wsk-duration thead th{white-space:nowrap}
 #wsk-root .ws-modes button{min-height:44px}
 @media(max-width:1049px){
- #wsk-root .wsk-row button.ws-when{font-size:13px;word-break:normal;padding:2px;letter-spacing:-.3px}
 }
 @media(min-width:768px) and (max-width:1049px){
  .wsk-list .wsk-row{grid-template-columns:1.4fr 1.65fr .65fr .9fr .62fr 44px}
@@ -6447,7 +6449,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.53.0';
+const APP_VERSION = '5.54.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14649,10 +14651,10 @@ function wskTable(){
       const days=amIsRep(w)?amRepText(w):w.days?.length&&w.days.length<7?w.days.map(n=>'日月火水木金土'[n]).join(''):'毎日', off=p.off?.[id];
       const undo=tag&&(d>cur||wsk.changes||off)?wskBtn('元に戻す','wskUndo('+i+')'):'';
       const {mh,n,goal}=amMhOne(w), count=wskMhCount(w);
-      const one='<button class="mh-one" type="button" onclick="wskQuick('+i+',\'goal\')"><span class="mh-cap">1回のMH </span>'+amMhText(mh)+(mh===null?'':'<small>'+n+'人・めやす'+goal+'分</small>')+'</button>';
+      const one='<button class="mh-one" type="button" onclick="wskQuick('+i+',\'goal\')"><span class="mh-cap">1回のMH </span>'+amMhText(mh)+(mh===null?'':'<small>'+n+'人・<span class="mh-word">めやす</span>'+goal+'分</small>')+'</button>';
       const daily='<span class="mh-day"><span class="mh-cap">1日のMH </span>'+amMhText(mh===null?null:mh*count)+'<small>'+count+'回</small></span>';
       const meta=off?'':(days==='毎日'?'':cell(days,'days'))+wskBtn('1回 '+amMhText(mh)+(mh===null?'':'MH（'+n+'人・'+goal+'分）'),"wskQuick("+i+",'goal')")+'<span>1日 '+amMhText(mh===null?null:mh*count)+(mh===null?'':'MH')+'</span>';
-      return '<div data-wsk="'+i+'"><div class="wsk-row">'+'<div><button class="wsk-work" '+(p.off?.[id]?'disabled':'onclick="wskEdit('+i+')"')+'>'+amNxStamp(w.kind,34)+'<span>'+escapeHtml(w.name)+(tag?' <em>'+tag+'</em>':'')+'<small>'+escapeHtml(place(w))+'</small></span></button><div class="wsk-mini">'+meta+'</div>'+undo+'</div>'+(p.off?.[id]?'':cell(when.replace(/時 (\d+回)/g,'時$1'),'time')+cell(days,'days')+one+daily+wskBtn('›','wskEdit('+i+')'))+'</div>'+(d>cur&&tag==='直す'&&old&&label(old)!==when?'<small class="ws-old">今週は '+escapeHtml(label(old))+'</small>':'')+(next&&d===cur?'<small>来週は別の設定です</small>':'')+'<div id="wsk-q'+i+'"></div></div>';
+      return '<div data-wsk="'+i+'"><div class="wsk-row">'+'<div><button class="wsk-work" '+(p.off?.[id]?'disabled':'onclick="wskEdit('+i+')"')+'>'+amNxStamp(w.kind,34)+'<span>'+escapeHtml(w.name)+(tag?' <em>'+tag+'</em>':'')+'<small>'+escapeHtml(place(w))+'</small></span></button><div class="wsk-mini">'+meta+'</div>'+undo+'</div>'+(p.off?.[id]?'':'<button type="button" class="ws-when" aria-label="いつ '+escapeHtml(when)+'" onclick="wskQuick('+i+',\'time\')">'+wskWhenHtml(w)+'</button>'+cell(days,'days')+one+daily+wskBtn('›','wskEdit('+i+')'))+'</div>'+(d>cur&&tag==='直す'&&old&&label(old)!==when?'<small class="ws-old">今週は '+escapeHtml(label(old))+'</small>':'')+(next&&d===cur?'<small>来週は別の設定です</small>':'')+'<div id="wsk-q'+i+'"></div></div>';
     }).join('')+wskMhFooter(works,d)+'</div>';
 }
 function wskFilter(j){
@@ -14699,7 +14701,7 @@ function wskBandText(b){ return wskBandTime(b)+'（'+b.label+'）'; }
 function wskCounts(w){
   return amSch(w).map((n,i)=>Number.isInteger(w?.sch7?.[i])&&w.sch7[i]>6?w.sch7[i]:n);
 }
-function wskBandLabel(a){
+function wskBandGroups(a){
   const groups=[];
   for(let i=0;i<a.length;i++){
     if(!a[i]) continue;
@@ -14707,6 +14709,15 @@ function wskBandLabel(a){
     while(a[i+1]===a[start]) i++;
     groups.push({time:wskBandTime(AM_BANDS[start],AM_BANDS[i]),n:a[start]*(i-start+1)});
   }
+  return groups;
+}
+// 一覧の「いつ」：1つの時刻・時間帯を1枚の札にする。回数は2回以上の時だけ出す。
+function wskWhenHtml(w){
+  const list=amIsTimed(w)?amTimes(w).map(t=>({time:amTimeTxt(t)+(w.win?.[t]?'〜'+amTimeTxt(w.win[t]):''),n:1})):wskBandGroups(wskCounts(w));
+  return list.length?list.map(g=>'<span>'+escapeHtml(g.time)+(g.n>1?'<i>'+g.n+'回</i>':'')+'</span>').join(''):'休み';
+}
+function wskBandLabel(a){
+  const groups=wskBandGroups(a);
   if(!groups.length) return '休み';
   if(groups.length>1&&groups.every(g=>g.n===groups[0].n)) return groups.map(g=>g.time).join('・')+' '+groups[0].n+'回ずつ';
   return groups.map(g=>g.time+' '+g.n+'回').join('・');
