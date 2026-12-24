@@ -355,6 +355,61 @@ check('30週0個の3商品があっても横ばいの各商品は差1個以内',
 S.PM=S.PM.slice(0,3);clearAllocCache();clearRiceCache();
 all().every((a,i)=>withGap[i]>0&&Math.abs(a.reduce((x,y)=>x+y,0)-withGap[i])<=1)`));
 check('原価率で予測だけを混ぜる',F.blend(pair,100,90).w===.5&&Math.abs(F.mean(F.blend(pair,100,40).a)-(.76*F.mean(pair.A.a)+.24*F.mean(pair.B.a)))<1e-12);
+// 公開版で週全体を別々に計算してから、境の前後の枠を照合する。
+const published=require('node:child_process').execFileSync('git',['cat-file','blob','f27a850:ff/index.html'],{encoding:'utf8',maxBuffer:8e6});
+function december(src,date,mode){
+  const a=app(src);
+  a(fixture.replaceAll('2026.4.20',date.replaceAll('-','.')).replaceAll('2026-04-20',date));
+  a(`
+    S.PM[1].isInvest=true; S.budget.investCounts.p1=7;
+    S.PM.push({id:'n',category:cat+'新商品',name:'試験新',enabled:true,cost:40,shopPrice:108,disc:0});
+    S.budget.newProductCounts.n=8; S.checks={};
+    S.catCfg[cat].hist=[{to:'2026-12-25 10:00',slots:[2,3,5,10,14,17],ah:6}];
+    let saves=0;saveS=()=>{saves++;clearAllocCache();clearRiceCache()};confirm=()=>true;renderCatCfgArea=()=>{};
+    function cells(){
+      clearAllocCache();clearRiceCache();
+      return S.PM.flatMap(p=>DAYS.flatMap((_,d)=>_slotsD(p.category,d).map(h=>[p.id,d,h,getProdCnt(p.id,d,h),getInvestExtra(p.id,d,h),orderCnt(p.id,d,h)])));
+    }
+  `);
+  if(mode!=null)a("S.budget.probFrom={'2026-01-01':"+mode+"}");
+  return a;
+}
+const boundary='2026-12-22', mix=december(html,boundary);
+const priorCells=december(published,boundary,false)('cells()'), nextCells=december(published,boundary,true)('cells()');
+const expectedCells=priorCells.map((r,i)=>r[1]*24+r[2]<75?r:nextCells[i]);
+for(const date of ['2026-12-24','2026-12-26','2027-01-05']){
+  check('全枠と発注・前の時間設定 '+date,JSON.stringify(mix("window._dateTodayOverride='"+date+"';cells()"))===JSON.stringify(expectedCells));
+}
+check('深夜と境ちょうど',mix('!probSlot(null,2,26)&&probSlot(null,2,27)&&!probSlot(null,3,2)&&probSlot(null,3,3)'));
+check('予算は作成表の合計',mix(`const made=cells();calcPlanBreakdown().every(r=>r.sum.cnt===made.filter(c=>c[0]===r.p.id).reduce((s,c)=>s+c[3]+c[4],0))`));
+check('見比べても保存せず元の数',mix(`const pane={};document.getElementById=()=>pane;probCompare();saves===0&&JSON.stringify(made)===JSON.stringify(cells())`));
+check('完売後の追加は発注・予算・印刷に1回',mix(`
+const slot=made.find(c=>c[0]==='p1'&&c[1]===4), h=slot[2];
+S.soldOuts={['4_'+h+'_p1']:[{added:2},{added:1}]};
+const o=orderCnt('p1',4,h), b=calcPlanBreakdown().find(r=>r.p.id==='p1');
+o.base+o.extra===slot[3]+slot[4]+3&&probExtra('p1',4,h)===slot[4]+3&&
+b.sum.cnt===made.filter(c=>c[0]==='p1').reduce((s,c)=>s+c[3]+c[4],3)`));
+check('印刷の数と案内の除外',mix(`
+let paper='';doPrint=x=>paper=x;currentProdDay=4;printMakePlan();
+paper.includes('試験1</td><td class="pcnt">'+(o.base+o.extra)+'</td>')&&!paper.includes(t('prob.notice'))`));
+check('新商品の写しは重ねない',mix(`S.weeks[S.activeWeek].investDone={n:{4:{6:3}}};S.checks['4_6_n']=true;clearAllocCache();!probSlot(getP('n'),4,6)&&getInvestExtra('n',4,6)===3`));
+check('案内は2週だけ・3言語・表示で保存しない',mix(`
+const note={};document.getElementById=id=>id==='prob-notice'?note:pane;
+renderTodayBand=renderWeekMenuBand=renderZeroMakeBand=_ffTabScroll=()=>{};
+['en','ne','ja'].every(lang=>{
+  LANG=lang;
+  return ['2026-12-15','2026-12-22','2026-12-29','2027-01-05'].every((date,i)=>{
+    S.weekStart=date;renderProdDayTabs();
+    return note.textContent===(i===1||i===2?I18N[lang]['prob.notice']:'');
+  });
+})&&saves===0`));
+for(const [date,mode] of [['2026-12-15',false],['2026-12-29',true]]){
+  check('既定の週 '+date,JSON.stringify(december(html,date)('cells()'))===JSON.stringify(december(published,date,mode)('cells()')));
+}
+const back=december(html,boundary);
+check('今までを予約',back(`window._dateTodayOverride='2026-12-24';probSetting('probFrom',false);probOn()&&!probAt('2026-12-29')`));
+check('予約を取り消す',back(`probSetting('probFrom',null,'2026-12-29');probAt('2026-12-29')`));
+check('前の記録と境の週',back(`S.budget.probFrom={'2026-12-01':false};!probAt('2026-12-29')&&probSlot(null,3,3)&&!probSlot(null,3,2)`));
 // 点検用の作り物。両方式に同じ需要を渡す。最初の4週は同じ数を作る。
 function simulate(ratio,drift=1,extra=false,weeks=16,seeds=8,initial=null){
   const demand=[8,12,18,25,35,50,80,120];

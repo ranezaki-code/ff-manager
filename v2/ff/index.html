@@ -787,6 +787,7 @@ html.embedded-in-hub .card:has(button[onclick="resetSetup()"]){display:none!impo
     <!-- Tab 3: 作成表 -->
     <div class="tab-panel" id="tab3">
       <div id="today-band" style="margin:0 0 8px"></div><!-- 今日の日付（大きく）と、今日ではない日を見ている時の赤い帯（renderTodayBand。2026-10-19） -->
+      <small id="prob-notice"></small>
       <div class="day-tabs" id="prod-day-tabs"></div>
       <div id="week-menu-band" style="margin:8px 0 0"></div><!-- 今週のメニュー（出す⇄休む。renderWeekMenuBand。2026-10-09） -->
       <div id="zero-make-band" style="display:none;margin:8px 0 0"></div><!-- 週に作成0の商品の帯（0件なら出さない。renderZeroMakeBand） -->
@@ -1617,6 +1618,7 @@ const I18N = {
     'mk.doneDispose':'完成 {0}／廃棄 {1}',
     'mk.prepTitle':'🍱 まちかど 事前準備',
     'mk.wdBadge':'⤵撤退',
+    'prob.notice':'12/25（金）の朝から、新しい計算の数です',
     'prob.base':'計算の土台',
     'prob.old':'今まで',
     'prob.new':'新しい',
@@ -2220,6 +2222,7 @@ const I18N = {
     'mk.doneDispose':'Ready {0} / discard {1}',
     'mk.prepTitle':'🍱 Machikado prep',
     'mk.wdBadge':'⤵Low',
+    'prob.notice':'The new calculation applies from Friday morning, Dec 25.',
     'prob.base':'Calculation',
     'prob.old':'Current',
     'prob.new':'New',
@@ -2789,6 +2792,7 @@ const I18N = {
     'mk.doneDispose':'तयार {0} / फाल्ने {1}',
     'mk.prepTitle':'🍱 माचिकाडो तयारी',
     'mk.wdBadge':'⤵कम',
+    'prob.notice':'डिसेम्बर २५ शुक्रबार बिहानदेखि नयाँ हिसाब लागू हुन्छ।',
     'prob.base':'गणना',
     'prob.old':'पुरानो',
     'prob.new':'नयाँ',
@@ -4387,7 +4391,7 @@ function _ffEraTab(cat,i){
     (S.PM||[]).forEach(p=>{ if(!p||p.category!==cat)return; const wl=getWithdraw(p.id), so=_wdSoldRecent(p.id);   // 撤退の印も前の設定の撤退客数で
       for(let d=0;d<7;d++)sl.forEach(h=>{
         const cell={b:_prodCntBase0(p.id,d,h),x:getInvestExtra0(p.id,d,h),wl,so};
-        if(probOn())cell.forecast=_allocCache.get('確率|'+p.id+'|'+d+'|'+h);
+        if(probSlot(p,d,h))cell.forecast=_allocCache.get('確率|'+p.id+'|'+d+'|'+h);
         tab[d+'|'+h+'|'+p.id]=cell;
       }); });
   }finally{
@@ -4668,7 +4672,11 @@ function packSizeOf(p){ return Math.max(1,Math.round(Number(p&&p.packSize)||1));
 function packShareNorm(p){ const par=packParentOf(p); if(!par)return 1; const kids=packChildren(par.id); if(!kids.length)return 1; const tot=kids.reduce((s,k)=>s+Math.max(0,Number(k.packShare)||0),0); return tot>0?Math.max(0,Number(p.packShare)||0)/tot:1/kids.length; }
 function packShareSum(pid){ return packChildren(pid).reduce((s,k)=>s+Math.max(0,Number(k.packShare)||0),0); }
 // 発注・親の1行用：親なら 子の作成数×本/パック（本数）、ふつうの商品はそのまま
-function orderCnt(pid,d,h){ const p=getP(pid); if(!p)return {base:0,extra:0}; if(isPackParent(p)){ let base=0,extra=0; packChildren(pid).forEach(c=>{ const n=packSizeOf(c); base+=getProdCnt(c.id,d,h)*n; extra+=getInvestExtra(c.id,d,h)*n; }); return {base,extra}; } return {base:getProdCnt(pid,d,h),extra:getInvestExtra(pid,d,h)}; }
+// 切り替え週の発注・予算・印刷は、作成表と同じく完売後の追加も1回だけ含める。
+function probExtra(pid,d,h){
+  return getInvestExtra(pid,d,h)+(S.weekStart===PROB_WEEK?getSoldOutTotal(pid,d,h):0);
+}
+function orderCnt(pid,d,h){ const p=getP(pid); if(!p)return {base:0,extra:0}; if(isPackParent(p)){ let base=0,extra=0; packChildren(pid).forEach(c=>{ const n=packSizeOf(c); base+=getProdCnt(c.id,d,h)*n; extra+=probExtra(c.id,d,h)*n; }); return {base,extra}; } return {base:getProdCnt(pid,d,h),extra:probExtra(pid,d,h)}; }
 // ---------- ケース容量・最低陳列数・投入日と終売日（2026-10-07 店長の決定 2A：まず警告と印だけ。数は変えない） ----------
 //   ケース容量：S.catCfg[本体カテゴリ].caseCap[時間帯]={rows,cols,per}（段×列×1列の個数）。空なら警告なし。新商品カテゴリは本体と同じケース。
 //   時間帯の合計＝そのカテゴリ（新商品も合算）の 作成数＋投資＋完売の追加。合計＞容量 なら ⚠（作成表の見出し・印刷）。
@@ -4886,10 +4894,10 @@ function withdrawInfo(pid,dayIdx,slotH){
 // 作成表（画面・マスの記録メニュー・印刷）に出す撤退の印（2026-10-22 店長「FFの撤退は品切れ防止時は出さない」）
 //   品切れ防止がONの商品は、作る時間帯のマスに撤退の印を出さない（below=false・guard=true）。作成数は変えない（印だけ）。
 //   ランキングの「撤退ライン以下の割合」（withdrawRatio）は客数の事実なので、今までどおり withdrawInfo のまま。
-function withdrawMark(pid,dayIdx,slotH){ const w=withdrawInfo(pid,dayIdx,slotH); if(probOn())w.below=false; const p=getP(pid); if(w.below&&p&&p.noStockout){ w.below=false; w.guard=true; } return w; }
+function withdrawMark(pid,dayIdx,slotH){ const w=withdrawInfo(pid,dayIdx,slotH); w.prob=probSlot(getP(pid),dayIdx,slotH); if(w.prob)w.below=false; const p=getP(pid); if(w.below&&p&&p.noStockout){ w.below=false; w.guard=true; } return w; }
 function withdrawText(w){ return tf('mk.wdText',Math.round(w.sc),Math.round(w.wl)); }
 // マスの左下の小さな印（調整の印＝左上、サーマル＝右上と重ねない）
-function withdrawBadge(w,abs){ if(probOn()||!w||!w.below)return ''; return `<span title="${withdrawText(w)}" style="${abs?'position:absolute;left:2px;bottom:2px;z-index:1;':''}font-size:9px;font-weight:800;color:#6b21a8;background:#f3e8ff;border:1px solid #d8b4fe;border-radius:6px;padding:0 3px;white-space:nowrap;line-height:1.4">${t('mk.wdBadge')}</span>`; }
+function withdrawBadge(w,abs){ if(!w||!w.below||(w.prob??probOn()))return ''; return `<span title="${withdrawText(w)}" style="${abs?'position:absolute;left:2px;bottom:2px;z-index:1;':''}font-size:9px;font-weight:800;color:#6b21a8;background:#f3e8ff;border:1px solid #d8b4fe;border-radius:6px;padding:0 3px;white-space:nowrap;line-height:1.4">${t('mk.wdBadge')}</span>`; }
 // 週のマスのうち撤退ライン以下の割合（ランキングの表示用）
 function withdrawRatio(pid){ const p=getP(pid), cfg=p&&S.catCfg[p.category]; if(!cfg)return 0; let n=0,b=0; for(let d=0;d<7;d++)cfg.slots.forEach(h=>{ if(!getSlotMake(p,h))return; n++; if(withdrawInfo(pid,d,h).below)b++; }); return n?b/n:0; }
 
@@ -5267,18 +5275,30 @@ const FFProbability=((Math,Float64Array)=>{
 // 店ごとの設定と実績を、計算用の週列に直す。実績欄は前週の販売。
 let _probPreview=null;
 const _probFits=new WeakMap();
+const PROB_START='2026-12-25 03:00';
+const PROB_WEEK=_addDaysYmd(PROB_START.slice(0,10),-3);
 function probAt(date,key='probFrom'){
   if(!date)return false;
   const from=S.budget?.[key]||{};
   const last=Object.keys(from).filter(k=>k<=date).sort().pop();
-  return last?!!from[last]:key==='priceNetFrom'&&!!S.budget?.priceNet;
+  if(key==='probFrom'&&date===PROB_WEEK)return true;
+  return last?!!from[last]:key==='probFrom'?date>=PROB_WEEK:key==='priceNetFrom'&&!!S.budget?.priceNet;
 }
 function probOn(){ return _probPreview??probAt(S.weekStart); }
 function probPrice(p){ return p.shopPrice/(probAt(S.weekStart,'priceNetFrom')?1:1.08); }
 function probPriced(p){ return p?.cost>0&&p.shopPrice>0; }
 // 親を休ませてパックだけ出す新商品は、子の1日分を今までどおり配る。
 function probLegacyPack(p){ return p?.packOf&&p.category?.endsWith('新商品')&&!packParentOf(p); }
-function probUse(p){ return probOn()&&probPriced(p)&&!probLegacyPack(p); }
+function probUse(p,d,h){ return (d==null?probOn():probSlot(p,d,h))&&probPriced(p)&&!probLegacyPack(p); }
+// 週の配りはそのままに、枠の開始時刻で使う数だけを選ぶ。
+function probSlot(p,d,h,preview=_probPreview){
+  if(preview!=null)return preview;
+  if(S.weekStart!==PROB_WEEK)return probAt(S.weekStart);
+  const date=_addDaysYmd(S.weekStart,d+Math.floor(h/24));
+  if(date+' '+String(h%24).padStart(2,'0')+':00'<PROB_START)return false;
+  // 新商品の「1日分」の写しが正なら、今までの方式でチェックした枠。
+  return !(p&&investLegacyKind(p)==='new'&&!investGridOf(p.id)&&investDoneOf(p.id)?.[d]?.[h]>0);
+}
 function probCustRows(rows){
   const entered=(rows||[]).filter(r=>!_custRowZero(r));
   if(!entered.length||entered.length===7)return rows;
@@ -5401,10 +5421,10 @@ function probCell(p,d,h){
   _allocCache.set(key,cell);
   return cell;
 }
-function probSwitchDate(){
+function probSwitchDate(key='probFrom'){
   const today=_todayYmdP();
   let date=S.weekStart>today?S.weekStart:nextWeekStartYmd();
-  while(Object.values((date===S.weekStart?S.checks:S.weeks?.[weekKeyFromDate(date)]?.checks)||{}).some(Boolean))date=_addDaysYmd(date,7);
+  while((key==='probFrom'&&date===PROB_WEEK)||Object.values((date===S.weekStart?S.checks:S.weeks?.[weekKeyFromDate(date)]?.checks)||{}).some(Boolean))date=_addDaysYmd(date,7);
   return date;
 }
 function probWeekText(key,date){
@@ -5414,7 +5434,7 @@ function probWeekText(key,date){
 function probLocked(date){
   return date<=_todayYmdP()||Object.values((date===S.weekStart?S.checks:S.weeks?.[weekKeyFromDate(date)]?.checks)||{}).some(Boolean);
 }
-function probSetting(key,on,date=probSwitchDate()){
+function probSetting(key,on,date=probSwitchDate(key)){
   if(key==='priceNet')key='priceNetFrom';
   if(key!=='probFrom'&&key!=='priceNetFrom')return;
   if(probLocked(date))return;
@@ -5425,7 +5445,9 @@ function probSetting(key,on,date=probSwitchDate()){
   }else{
     if(probAt(date,key)===on)return;
     if(from[date]===undefined&&!confirm(probWeekText('prob.confirm',date)))return;
-    if(probAt(_addDaysYmd(date,-1),key)===on)delete from[date];
+    const prior=Object.keys(from).filter(k=>k<date).sort().pop();
+    const fallback=key==='probFrom'?(prior?!!from[prior]:date>=PROB_WEEK):probAt(_addDaysYmd(date,-1),key);
+    if(fallback===on)delete from[date];
     else from[date]=on;
   }
   // 後の週に作成済みの枠があれば、その週の設定を残す。
@@ -5444,6 +5466,7 @@ function probControls(){
   const date=probSwitchDate();
   const bookings=[];
   function pair(label,key,a,b){
+    const date=probSwitchDate(key);
     for(const d of Object.keys(S.budget?.[key]||{}).sort()){
       if(!/^\d{4}-\d\d-\d\d$/.test(d)||d<=_todayYmdP())continue;
       bookings.push({d,html:`<span>${d} ${label} ${probAt(d,key)?b:a} <button type="button" ${probLocked(d)?'disabled':''} onclick="probSetting('${key}',null,'${d}')">${t('prob.undo')}</button></span>`});
@@ -5492,7 +5515,7 @@ function probCompare(){
         let total=0;
         for(let d=0;d<7;d++)for(const h of _slotsD(p.category,d)){
           const detail=getProdCntDetail(p.id,d,h);
-          total+=detail.total+getInvestExtra(p.id,d,h);
+          total+=detail.total+probExtra(p.id,d,h);
           const q=mode&&(_ffEraCell(p.id,d,h)?.forecast||_allocCache.get('確率|'+p.id+'|'+d+'|'+h));
           if(q){ row.model=q.model; row.c.a+=q.c.a; row.c.b+=q.c.b; row.forced+=detail.forced||0; }
         }
@@ -5553,7 +5576,7 @@ function _prodCntBase0(pid,dayIdx,slotH){
   // 時間帯別購入率の係数(k)があれば「客数×係数」で配分、学習(adj)は完売/余りの記録でその時間帯だけ増減、
   // 天気・イベント調整（③）は今開いている週のデータが無ければ必ず ×1。
   // マスへの配り方は週単位の最大剰余法（getProdWeekAlloc：週合計＝週の目標）。週客数が無い(wt=0)時は自然算出0として続行（品切れ防止を効かせる）
-  const choice=probUse(p)?probCell(p,dayIdx,slotH):null;
+  const choice=probUse(p,dayIdx,slotH)?probCell(p,dayIdx,slotH):null;
   if(choice?.missingDaily)return ZERO;
   let natural=choice?choice.n:(getProdWeekAlloc(pid)[dayIdx+'|'+slotH]||0);
   // 撤退ライン（2026-10-06 店長の決定 B）：数は減らさず、印で知らせるだけ（withdrawInfo／withdrawBadge）。
@@ -6124,9 +6147,11 @@ function investDoneOf(pid){
 // そのマスの固定された投資の数。固定されていなければ null
 function investFixed(pid,d,h){
   // 比較で別の方式を試す時だけ、元の週で写した新商品の追加数を持ち込まない。
-  if(_probPreview!=null&&_probPreview!==probAt(S.weekStart)){
+  if(_probPreview!=null){
     const p=getP(pid);
-    if(investLegacyKind(p)==='new'&&probPriced(p)&&!probLegacyPack(p)&&!investGridOf(pid))return null;
+    if(investLegacyKind(p)==='new'&&probPriced(p)&&!probLegacyPack(p)&&!investGridOf(pid)){
+      if(_probPreview!==probSlot(p,d,h,null))return null;
+    }
   }
   const g=investDoneOf(pid); if(!g||!_isPlainObj(g[d]))return null;
   const v=g[d][h]; if(v===undefined||v===null)return null;
@@ -6198,7 +6223,7 @@ function getInvestExtra0(pid,dayIdx,slotH){
   // マス目が無い商品：毎週効く設定（以前の入れ方）
   const kind=investLegacyKind(p);
   const isInvest=kind==='invest', isNew=kind==='new';
-  if(isNew&&S.activeWeek&&probUse(p))return 0;
+  if(isNew&&S.activeWeek&&probUse(p,dayIdx,slotH))return 0;
   if(!isInvest&&!isNew)return 0;
   // 曜日指定（投資のみ）：選択外の曜日は0
   if(isInvest){
@@ -9225,6 +9250,8 @@ function renderProdDayTabs(){
       ${tDayLbl(i)}<br><span class="day-date" style="font-size:10px;${i===currentProdDay?'':'color:#666'}">${dt.getMonth()+1}/${dt.getDate()}</span>${todayDot}
     </div>`;
   }).join('');
+  const notice=document.getElementById('prob-notice');
+  if(notice)notice.textContent=[PROB_WEEK,_addDaysYmd(PROB_WEEK,7)].includes(S.weekStart)?t('prob.notice'):'';
   document.getElementById('prod-day-tabs').innerHTML=tabsHTML+`<div class="day-tab-bar" style="flex:1;align-self:flex-end"></div>`;
   _ffTabScroll();   // いま見ている日のタブが見える所まで送る（2026-10-19）
   renderWeekMenuBand();   // 今週のメニュー（曜日タブの下。2026-10-09）
@@ -9326,7 +9353,7 @@ function mkPrepPrintRows(di,slotH){
   mkCats.forEach(cat=>{
     if(!S.catOn[cat])return; const cfg=S.catCfg[cat]; if(!cfg||!_ffSlotOn(cat,di,slotH))return;
     S.PM.filter(p=>p.enabled&&p.category===cat&&slotShows(p,di,slotH)).forEach(p=>{
-      const cnt=getProdCnt(p.id,di,slotH)+getInvestExtra(p.id,di,slotH); if(cnt<=0)return;
+      const cnt=getProdCnt(p.id,di,slotH)+probExtra(p.id,di,slotH); if(cnt<=0)return;
       hasMk=true;
       if(p.mkType==='弁当')bento+=cnt;
       if(p.mkType==='調理パン'){const _b=(p.mkBread||'').trim(); if(_b)breadCnt[_b]=(breadCnt[_b]||0)+cnt*breadFactor(p);}
@@ -9388,7 +9415,7 @@ function thawTomorrowAgg(dayIdx){
   ['まちかど厨房','まちかど厨房新商品'].forEach(cat=>{
     if(!S.catOn[cat])return; const cfg=S.catCfg[cat]; if(!cfg||!cfg.slots)return;
     S.PM.filter(p=>p.enabled&&p.category===cat).forEach(p=>{
-      let tot=0; _slotsD(cat,nd).forEach(h=>tot+=getProdCnt(p.id,nd,h)+getInvestExtra(p.id,nd,h));
+      let tot=0; _slotsD(cat,nd).forEach(h=>tot+=getProdCnt(p.id,nd,h)+probExtra(p.id,nd,h));
       if(tot<=0)return;
       getIngs(p).forEach(ing=>{ if(ing.pt){ const u=ingUse(ing); if(u!=='tekiryo') agg[ing.n]=(agg[ing.n]||0)+tot*(_USE_FACTOR[u]||1); } });
     });
@@ -9486,7 +9513,7 @@ function printMakePlan(){
       if(!S.catOn[cat])return;
       const cfg=S.catCfg[cat]; if(!cfg||!_ffSlotOn(cat,di,slotH))return;
       const rows=S.PM.filter(p=>p.enabled&&p.category===cat&&slotShows(p,di,slotH))
-        .map(p=>({p,cnt:getProdCnt(p.id,di,slotH)+getInvestExtra(p.id,di,slotH)}))
+        .map(p=>({p,cnt:getProdCnt(p.id,di,slotH)+probExtra(p.id,di,slotH)}))
         .filter(o=>o.cnt>0);
       if(!rows.length)return;
       const doneH=slotH+PREP_HOURS, disposeH=slotH+PREP_HOURS+_ffAh(cat,di,slotH), md=getMarkdownTime(cat,slotH,di);
@@ -9742,7 +9769,7 @@ function renderMachikadoPrep(dayIdx,cfg,prods){
     const mAgg={thaw:{},wash:{},fry:{},range:{},other:{},post:{},none:{}};   // 調理方法ごとに食材を集約（食材は主方法に1回だけ）
     const addTo=(b,k,cnt,ing)=>{ if(!b[k])b[k]={qty:0,ct:false,tekiryo:false}; const u=ingUse(ing||{}); if(u==='tekiryo')b[k].tekiryo=true; else b[k].qty+=cnt*(_USE_FACTOR[u]||1); if(ing&&ing.ct)b[k].ct=true; };
     prods.forEach(p=>{
-      const cnt=getProdCnt(p.id,dayIdx,slotH)+getInvestExtra(p.id,dayIdx,slotH);
+      const cnt=getProdCnt(p.id,dayIdx,slotH)+probExtra(p.id,dayIdx,slotH);
       if(cnt<=0)return;
       if(p.mkType)typeCount[p.mkType]=(typeCount[p.mkType]||0)+cnt;
       if(p.mkType==='調理パン'){const _b=(p.mkBread||'').trim(); if(_b)breadCnt[_b]=(breadCnt[_b]||0)+cnt*breadFactor(p);}
@@ -9790,7 +9817,7 @@ function renderMachikadoPrep(dayIdx,cfg,prods){
   let thawHtml='';
   if(dayIdx<6){
     const nd=dayIdx+1,thawAgg={};
-    prods.forEach(p=>{let tot=0;_slotsD(p.category,nd).forEach(h=>tot+=getProdCnt(p.id,nd,h)+getInvestExtra(p.id,nd,h));if(tot<=0)return;getIngs(p).forEach(ing=>{if(ing.pt){const u=ingUse(ing);if(u!=='tekiryo')thawAgg[ing.n]=(thawAgg[ing.n]||0)+tot*(_USE_FACTOR[u]||1);}});});
+    prods.forEach(p=>{let tot=0;_slotsD(p.category,nd).forEach(h=>tot+=getProdCnt(p.id,nd,h)+probExtra(p.id,nd,h));if(tot<=0)return;getIngs(p).forEach(ing=>{if(ing.pt){const u=ingUse(ing);if(u!=='tekiryo')thawAgg[ing.n]=(thawAgg[ing.n]||0)+tot*(_USE_FACTOR[u]||1);}});});
     // 食材は必ず 1食材＝1行（縦並び）。横に「、」でつながない
     const thawItems=Object.keys(thawAgg).sort(thawCmp).map(n=>`<div data-thaw-item style="padding:1px 0">${thawLabel(n)}<span style="color:#1d4ed8;font-weight:700"> ×${_fmtQ(thawAgg[n])}</span></div>`);
     if(thawItems.length)thawHtml=`<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 11px;margin-top:10px">
@@ -12211,21 +12238,26 @@ function calcPlanBreakdown(){
     const hasJi=ji.total>0;
     const hr=hasJi?ji.haiki/ji.total:1.0;       // 実績廃棄率（実績なし＝100%想定）
     const nr=hasJi?ji.nebiki/ji.total:0;        // 実績値引率
-    const forecast=probUse(p), price=probOn()&&probPriced(p)?probPrice(p):p.shopPrice;
+    const forecast=probUse(p);
     const perDay=DAYS.map((_,di)=>{
-      let nat=0,forced=0,extra=0,sold=0;
+      let nat=0,forced=0,extra=0,make=0,baseMake=0,waste=0,disc=0;
       _slotsD(p.category,di).forEach(h=>{
-        const d=getProdCntDetail(p.id,di,h), x=getInvestExtra(p.id,di,h);
-        nat+=d.natural; forced+=d.forced; extra+=x;
-        if(forecast&&d.total+x>0){
-          const era=_ffEraCell(p.id,di,h), q=era?era.forecast:probCell(p,di,h);
-          if(q&&!q.missingDaily)sold+=FFProbability.expected(q.model,q.c,d.total+x);
+        const d=getProdCntDetail(p.id,di,h), x=probExtra(p.id,di,h);
+        const natural=S.weekStart===PROB_WEEK?d.total-d.forced:d.natural;
+        nat+=natural; forced+=d.forced; extra+=x;
+        const mode=probSlot(p,di,h), price=mode&&probPriced(p)?probPrice(p):p.shopPrice;
+        const n=natural+d.forced+x;
+        make+=n*price; baseMake+=(n-x)*price;
+        if(mode&&forecast){
+          const era=_ffEraCell(p.id,di,h), q=n&&(era?era.forecast:probCell(p,di,h));
+          const sold=q&&!q.missingDaily?FFProbability.expected(q.model,q.c,d.total+x):0;
+          waste+=(n-sold)*price;
+        }else{
+          waste+=(natural*hr+d.forced+x)*price;
+          disc+=natural*nr*p.disc;
         }
       });
-      const cnt=nat+forced+extra;
-      const make=cnt*price, cost=cnt*p.cost, baseCost=(nat+forced)*p.cost, baseMake=(nat+forced)*price;
-      const waste=forecast?(cnt-sold)*price:nat*hr*price+(forced+extra)*price;
-      const disc=forecast?0:nat*nr*p.disc;
+      const cnt=nat+forced+extra, cost=cnt*p.cost, baseCost=(nat+forced)*p.cost;
       const sales=make-waste-disc;
       return {nat,forced,extra,cnt,make,baseMake,cost,baseCost,waste,disc,urihen:waste+disc,sales,profit:sales-cost};
     });
