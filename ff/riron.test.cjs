@@ -104,6 +104,48 @@ const model=fit(seq([12,11,13,12]));
 check('品切れ防止の損',F.make(model,0,100,40,3,true).loss===3);
 check('まとめ',F.make(model,1,100,40,3,false).n%3===0);
 const point={a:new Float64Array(161),t:0}; point.a[100]=1;
+const dayPlan=run('probDayPlan'), unit=F.mean(point.a);
+function synthetic(means,step=2,batch=1,protect=false){
+  const slots=means.map((m,i)=>({start:6+i*step,end:6+(i+1)*step,a:m/unit,b:m/unit}));
+  return dayPlan(slots,4,47,c=>F.make(point,c.a,100,47,batch,protect),protect);
+}
+const small=synthetic(Array(4).fill(13/28));
+const weekly=7*total(small.map(q=>q.n));
+check('週13個・4枠から2枠 '+weekly,weekly>=10&&weekly<=18&&small.filter(q=>q.n).length===2&&small[1].group===6&&small[3].group===10);
+const high=synthetic([3,4,5,6],4);
+const partial=dayPlan([6,9,12,15].map(start=>({start,end:start+3,a:3/unit,b:3/unit,scale:n=>n/35/unit})),
+  4,47,c=>F.make(point,c.a,100,47,1,false),false,0,{A:{days:[1]},B:{days:[1]}});
+check('多い商品・隣の1時間をまとめられても4枠',partial.every(q=>q.n===F.make(point,3/unit,100,47,1,false).n));
+check('9枠の増減',synthetic(Array(9).fill(.5)).filter(q=>q.n).length===4);
+const off=app(html);
+off(fixture);
+check('手動オフと深夜の品切れ防止',off(`
+S.budget.probFrom={'2026-01-01':true};
+S.catCfg[cat].slots=[18,20,22,24];
+const item=S.PM[3];item.minSlots={20:false};item.batchUnit=2;
+clearAllocCache();
+getProdCnt(item.id,0,20)===0&&[18,22,24].every(h=>{
+  const n=getProdCnt(item.id,0,h);
+  return n>=2&&n%2===0&&orderCnt(item.id,0,h).base===n;
+})`));
+check('多い商品・全枠の見込みと数',high.every((q,i)=>q.c.a===(3+i)/unit&&q.n===F.make(point,q.c.a,100,47,1,false).n&&q.n>0));
+check('品切れ防止は元の範囲で最低1まとめ',synthetic([.1,.2,.3,.4],2,2,true).every((q,i)=>q.loss===2&&Math.abs(q.c.a*unit-(i+1)/10)<1e-9));
+for(const batch of [1,2]){
+  const means=[.5,.6,1.3,.4], plan=synthetic(means,2,batch);
+  const profit=(m,n)=>100*F.expected(point,m/unit,n)-47*n;
+  let best=0;
+  for(let mask=1;mask<16;mask++){
+    let sum=0;
+    for(let i=0;i<4;i++)if(mask>>i&1){
+      const m=means[i]+((mask>>(i+1)&1)?0:means[i+1]||0);
+      let gain=0;
+      for(let n=0;n<=12;n+=batch)gain=Math.max(gain,profit(m,n));
+      sum+=gain;
+    }
+    best=Math.max(best,sum);
+  }
+  check('枠と個数の総当たり '+batch,Math.abs(best-total(plan.map(q=>profit(q.c.a*unit,q.n))))<1e-8);
+}
 for(const batch of [1,2,3]){
   const m=F.mean(point.a)*2;
   let best=0,profit=0;
@@ -204,7 +246,7 @@ saveS=renderCatCfgArea=()=>{};
 probSetting('probFrom',true); !probOn()&&!S.budget.probFrom&&asks===1`));
 check('予約の取消と再予約の確認',ui(`
 accept=true;probSetting('probFrom',true);probSetting('probFrom',false);probSetting('probFrom',true);
-probOn()&&asks===3&&probControls().match(/aria-pressed="true"/g).length===2`));
+probOn()&&asks===3&&probControls().match(/aria-pressed="true"/g).length===1`));
 check('週合計・0個の案内・品切れ防止',ui(`
 const pane={};document.getElementById=()=>pane;
 S.PM[0].cost=S.PM[3].cost=120;
@@ -292,7 +334,9 @@ check('火曜始まりの確認文',sw("probWeekText('prob.confirm','2026-04-21'
 check('3言語の見比べと切りかえ',sw(`
 ['en','ne','ja'].every(lang=>{
   LANG=lang;probCompare();
-  return pane.innerHTML.includes(I18N[lang]['prob.warn'])&&probControls().includes(I18N[lang]['prob.compare']);
+  const controls=probControls();
+  return pane.innerHTML.includes(I18N[lang]['prob.warn'])&&!controls.includes('probFrom')&&
+    ['prob.price','prob.gross','prob.net','prob.compare'].every(k=>controls.includes(I18N[lang][k]));
 })`));
 const reverse=app(html);
 reverse(fixture);
@@ -317,7 +361,7 @@ S.checks={done:true};probSetting('priceNetFrom',true);
 probSetting('probFrom',true,'2026-05-04');
 const listed=probControls(), gross=probPrice(S.PM[0]);
 probSetting('priceNetFrom',null,'2026-04-27');
-gross===100&&listed.includes('2026-04-27')&&listed.includes('2026-05-04')&&
+gross===100&&listed.includes('2026-04-27')&&!listed.includes('2026-05-04')&&listed.includes(t('prob.undo'))&&
 !probAt('2026-04-27','priceNetFrom')&&probAt('2026-05-04')`));
 check('過去・作成済みの週の税は固定',settings(`
 probSetting('priceNetFrom',true,'2026-04-13');probSetting('priceNetFrom',true,'2026-04-20');

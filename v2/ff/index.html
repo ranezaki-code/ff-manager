@@ -1619,7 +1619,6 @@ const I18N = {
     'mk.prepTitle':'🍱 まちかど 事前準備',
     'mk.wdBadge':'⤵撤退',
     'prob.notice':'12/25（金）の朝から、新しい計算の数です',
-    'prob.base':'計算の土台',
     'prob.old':'今まで',
     'prob.new':'新しい',
     'prob.price':'店頭売価',
@@ -1632,6 +1631,7 @@ const I18N = {
     'prob.warn':'先週の数が前の週の5倍以上です。打ちまちがいがないか見てください',
     'prob.daily':'1日の数を入れてください',
     'prob.why':'もう1個作った時の売上の見込みと原価を比べて決めます。',
+    'prob.group':'{0}時にまとめて作るほうが利益が残ります',
     'prob.slots':'作る時間帯なし',
     'prob.sale':'この実績の週はセールだった（計算の学習に入れない）',
     'prob.seed':'1日の数は初めの見込みに使います。作成数には足しません。',
@@ -2223,7 +2223,6 @@ const I18N = {
     'mk.prepTitle':'🍱 Machikado prep',
     'mk.wdBadge':'⤵Low',
     'prob.notice':'The new calculation applies from Friday morning, Dec 25.',
-    'prob.base':'Calculation',
     'prob.old':'Current',
     'prob.new':'New',
     'prob.price':'Shelf price',
@@ -2236,6 +2235,7 @@ const I18N = {
     'prob.warn':'Last week was at least five times the week before. Check the entry.',
     'prob.daily':'Enter a daily quantity.',
     'prob.why':'We compare expected extra sales with the cost of making one more.',
+    'prob.group':'Making these together at {0}:00 is more profitable.',
     'prob.slots':'No production slots',
     'prob.sale':'Sale week (exclude from learning)',
     'prob.seed':'Daily quantities set the initial forecast and are not added again.',
@@ -2793,7 +2793,6 @@ const I18N = {
     'mk.prepTitle':'🍱 माचिकाडो तयारी',
     'mk.wdBadge':'⤵कम',
     'prob.notice':'डिसेम्बर २५ शुक्रबार बिहानदेखि नयाँ हिसाब लागू हुन्छ।',
-    'prob.base':'गणना',
     'prob.old':'पुरानो',
     'prob.new':'नयाँ',
     'prob.price':'बिक्री मूल्य',
@@ -2806,6 +2805,7 @@ const I18N = {
     'prob.warn':'गत हप्ताको सङ्ख्या अघिल्लो हप्ताको कम्तीमा ५ गुणा छ। जाँच्नुहोस्।',
     'prob.daily':'दैनिक सङ्ख्या राख्नुहोस्।',
     'prob.why':'थप एक बनाउँदा हुने अनुमानित बिक्री र लागत तुलना गर्छौं।',
+    'prob.group':'{0} बजे एकैपटक बनाउँदा बढी नाफा हुन्छ।',
     'prob.slots':'बनाउने समय छैन',
     'prob.sale':'छुटको हप्ता (गणनामा नसमेट्ने)',
     'prob.seed':'दैनिक सङ्ख्या सुरुको अनुमानमा मात्र प्रयोग हुन्छ।',
@@ -5248,11 +5248,12 @@ const FFProbability=((Math,Float64Array)=>{
     if(!(price>0&&cost>0&&(valid(c)||(valid(c?.a)&&valid(c?.b)))))return null;
     if(model.A&&model.w==null)model=blend(model,price,cost);
     const q=demand(model,c);
-    let n=0;
+    let n=0,profit=0;
     for(;;){
       let gain=0;
       for(let i=0;i<batch;i++)gain+=q.next()*price;
-      if(!(gain>cost*batch))return {n,loss:!n&&protect&&gain<cost*batch?batch:0};
+      if(!(gain>cost*batch))return {n,profit,loss:!n&&protect&&gain<cost*batch?batch:0};
+      profit+=gain-cost*batch;
       n+=batch;
     }
   }
@@ -5405,21 +5406,84 @@ function probCell(p,d,h){
   if(_allocCache.has(key))return _allocCache.get(key);
   const par=packParentOf(p)||p, main=mainCatOf(par.category), mk='見込み|'+main;
   if(!_allocCache.has(mk))_allocCache.set(mk,probHistory(main));
-  const raw=_allocCache.get(mk).get(par.id), r=getProdSlotRange(p,h);
-  if(!raw||!r)return null;
+  const raw=_allocCache.get(mk).get(par.id);
+  if(!raw)return null;
   const price=probPrice(p), model=FFProbability.blend(raw,price,+p.cost);
   const share=par===p?1:packShareNorm(p)/packSizeOf(p);
-  const scale=Math.max(0,getSlotCust(d,...r)/1000*share*getSlotCoef(p.category,h)*getLearnAdj(p.id,d,h)*gaibuFactor(main,d,h)*probCorrection(p,d));
-  const c={a:scale*model.A.days[d],b:scale*model.B.days[d]};
   const missing=probNeedsDaily(par,model);
-  const batch=getBatchUnit(p), tag=[c.a,c.b,price,p.cost,batch,!!p.noStockout,missing].join('|');
+  const batch=getBatchUnit(p), correction=probCorrection(p,d);
   const memo=model.choices||(model.choices=new Map());
   if(memo.size>512)memo.clear();
-  if(!memo.has(tag))memo.set(tag,missing?{n:0,missingDaily:true}:FFProbability.make(model,c,price,+p.cost,batch,p.noStockout));
-  const q=memo.get(tag);
-  const cell=q&&{...q,model,c};
-  _allocCache.set(key,cell);
-  return cell;
+  function choice(c){
+    const tag=[c.a,c.b,price,p.cost,batch,!!p.noStockout,missing].join('|');
+    if(!memo.has(tag))memo.set(tag,missing?{n:0,profit:0,missingDaily:true}:FFProbability.make(model,c,price,+p.cost,batch,p.noStockout));
+    return memo.get(tag);
+  }
+  const slots=[];
+  for(const hour of S.catCfg[p.category].slots){
+    if(!getSlotMake(p,hour)||!probSlot(p,d,hour))continue;
+    const [start,end]=getProdSlotRange(p,hour);
+    const k=getSlotCoef(p.category,hour), adj=getLearnAdj(p.id,d,hour), ext=gaibuFactor(main,d,hour);
+    const scale=count=>Math.max(0,count/1000*share*k*adj*ext*correction);
+    const v=scale(getSlotCust(d,start,end));
+    slots.push({start,end,scale,a:v*model.A.days[d],b:v*model.B.days[d]});
+  }
+  const plan=probDayPlan(slots,FULLPRICE_HOURS[main]||4,+p.cost,choice,p.noStockout||missing,d,model);
+  slots.forEach(({start},i)=>_allocCache.set('確率|'+p.id+'|'+d+'|'+start,{...plan[i],model}));
+  return _allocCache.get(key);
+}
+function probDayPlan(slots,hours,cost,choice,protect,d,model){
+  // 同じ開始・終了の見込みと最適数は一度だけ求める。翌日の先頭は動かさない。
+  const all=slots.map((_,i)=>i), cache=slots.map(()=>new Map());
+  function span(i,j){
+    const s=slots[i], end=Math.max(s.end,Math.min(s.start+hours,slots[j]?.start??slots.at(-1).end));
+    if(cache[i].has(end))return cache[i].get(end);
+    const c={a:s.a,b:s.b};
+    for(let k=i+1;k<j&&slots[k].start<end;k++){
+      const x=slots[k];
+      if(x.end<=end){ c.a+=x.a; c.b+=x.b; }
+      else{
+        const v=x.scale(getSlotCust(d,x.start,end));
+        c.a+=v*model.A.days[d]; c.b+=v*model.B.days[d];
+      }
+    }
+    const q={...choice(c),c};
+    cache[i].set(end,q);
+    return q;
+  }
+  const base=all.map(i=>span(i,i+1));
+  if(protect||all.length<2||slots.every((s,i)=>!i||s.start>=slots[i-1].start+hours))return base;
+  function score(ids){
+    let profit=0;
+    for(let k=0;k<ids.length;k++)profit+=span(ids[k],ids[k+1]??all.length).profit;
+    return {ids,profit};
+  }
+  function best(rows){
+    const max=Math.max(...rows.map(x=>x.profit));
+    if(!max)return rows[0];
+    return rows.filter(x=>x.profit>0&&max-x.profit<cost*.01)
+      .reduce((a,b)=>b.ids.length>a.ids.length||b.ids.length===a.ids.length&&b.profit>a.profit?b:a);
+  }
+  let win=score(all);
+  if(all.length<=8){
+    const rows=[win];
+    for(let mask=1;mask<(1<<all.length)-1;mask++)rows.push(score(all.filter(i=>mask>>i&1)));
+    win=best(rows);
+  }else{
+    for(;;){
+      const used=new Set(win.ids);
+      const next=best([win,...all.map(i=>score(all.filter(k=>used.has(k)!==(k===i))))]);
+      if(next.profit<=win.profit)break;
+      win=next;
+    }
+  }
+  const plan=all.map(()=>({n:0,c:{a:0,b:0}}));
+  win.ids.forEach((i,k)=>{
+    const j=win.ids[k+1]??all.length;
+    plan[i]=span(i,j);
+    if(plan[i].n)for(let l=i+1;l<j;l++)plan[l].group=slots[i].start;
+  });
+  return plan;
 }
 function probSwitchDate(key='probFrom'){
   const today=_todayYmdP();
@@ -5463,7 +5527,7 @@ function probSale(on){
   weeks[S.activeWeek]=on; saveS();
 }
 function probControls(){
-  const date=probSwitchDate();
+  const date=probSwitchDate('priceNetFrom');
   const bookings=[];
   function pair(label,key,a,b){
     const date=probSwitchDate(key);
@@ -5471,7 +5535,7 @@ function probControls(){
       if(!/^\d{4}-\d\d-\d\d$/.test(d)||d<=_todayYmdP())continue;
       bookings.push({d,html:`<span>${d} ${label} ${probAt(d,key)?b:a} <button type="button" ${probLocked(d)?'disabled':''} onclick="probSetting('${key}',null,'${d}')">${t('prob.undo')}</button></span>`});
     }
-    return `<div role="group" aria-label="${label}" style="display:flex;align-items:center;gap:3px">${label}
+    return `<div role="group" aria-label="${label}" style="display:flex;align-items:center;gap:3px;flex-wrap:wrap">${label}
       ${[a,b].map((name,i)=>`<button type="button" aria-pressed="${probAt(date,key)===!!i}" onclick="probSetting('${key}',${!!i})">${name}</button>`).join('')}</div>`;
   }
   return `<style>
@@ -5482,7 +5546,7 @@ function probControls(){
     #prob-result :is(th,td):first-child,#prob-result td:last-child{text-align:left}
     #prob-result th[colspan]{background:#e0f2fe;color:#164e63}
     #prob-result strong{display:block;font-size:19px}
-  </style><div class="prob-bar">${pair(t('prob.base'),'probFrom',t('prob.old'),t('prob.new'))}<span>${probWeekText('prob.from',date)}</span>${pair(t('prob.price'),'priceNetFrom',t('prob.gross'),t('prob.net'))}
+  </style><div class="prob-bar">${pair(t('prob.price'),'priceNetFrom',t('prob.gross'),t('prob.net'))}<span>${probWeekText('prob.from',date)}</span>
     ${bookings.sort((a,b)=>a.d.localeCompare(b.d)).map(x=>x.html).join('')}
     <button type="button" onclick="probCompare()">${t('prob.compare')}</button></div><div id="prob-result" aria-live="polite" style="overflow:auto"></div>`;
 }
@@ -6064,6 +6128,9 @@ function openCellMenu(pid,dayIdx,slotH){
   const so=getSoldOutEvents(pid,dayIdx,slotH);
   const soSum=so.reduce((s,e)=>s+(e.added||0),0);
   const plan=getProdCnt(pid,dayIdx,slotH)+getInvestExtra(pid,dayIdx,slotH);
+  const era=_ffEraCell(pid,dayIdx,slotH);
+  const group=plan+soSum===0&&probUse(p,dayIdx,slotH)
+    ?(era?era.forecast:_allocCache.get('確率|'+pid+'|'+dayIdx+'|'+slotH))?.group:null;
   const li=getLearnInfo(pid,dayIdx,slotH);
   const k=getSlotCoef(p.category,slotH);
   const wd=withdrawMark(pid,dayIdx,slotH);
@@ -6089,7 +6156,7 @@ function openCellMenu(pid,dayIdx,slotH){
     <div style="font-size:13px;color:#64748b;margin:2px 0 14px">${tf('cell.head',tDayLbl(dayIdx),fmtHour(slotH),fmtProdRange(p,slotH,dayIdx))}　${t('cell.plan')} <b style="color:#1d4ed8;font-size:15px">${isSkip?'—':plan}</b>${isSkip?'':t('cell.pcs')}${soSum?`　${tf('cell.extra',soSum)}`:''}</div>
     ${rows}
     <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:9px 12px;font-size:12px;color:#475569;line-height:1.7;margin-top:4px">
-      ${probUse(p)?probExplanation(p):`
+      ${group!=null?tf('prob.group',group%24):probUse(p,dayIdx,slotH)?probExplanation(p):`
       ${t('cell.learn')}<br>
       ${tf('cell.recent',li.so,li.lo,adjTxt)}${skuReasonText(pid)?`<br><span style="color:#3730a3">${skuReasonText(pid)}</span>`:''}${riceAdj(pid,dayIdx,slotH)?`<br><span style="color:#92400e;font-weight:700">${tf('rice.cellLine',riceAdj(pid,dayIdx,slotH)>0?t('rice.more'):t('rice.less'),(riceAdj(pid,dayIdx,slotH)>0?'+':'')+riceAdj(pid,dayIdx,slotH))}</span>`:''}${packParentOf(p)?`<br>${tf('cell.pack',packSizeOf(p),escapeHtmlP(packParentOf(p).name),Math.round(packShareNorm(p)*100),packSizeOf(p),packIcon(packParentOf(p)),packUnitWord(packParentOf(p)))}`:''}${wd.below?`<br><span style="color:#6b21a8;font-weight:700">⤵ ${withdrawText(wd)}</span>`:''}${k!==1?`<br>${tf('cell.coef',k.toFixed(2))}`:''}${gaibuPct(p.category,dayIdx,slotH)?`<br>${tf('cell.gaibu',_gbFmt(gaibuPct(p.category,dayIdx,slotH)))}${gaibuWhy(p.category,dayIdx,slotH)?tf('cell.gaibuWhy',escapeHtmlP(gaibuWhy(p.category,dayIdx,slotH))):''}${t('cell.gaibuTab')}`:''}
       `}
