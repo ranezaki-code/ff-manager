@@ -4661,7 +4661,7 @@ button[data-action="startRequest"] small{display:block;font-size:13px;line-heigh
 #nx-wrap .nxa-it:not(.nxa-clean)>.tm.num b{white-space:normal;word-break:keep-all;overflow-wrap:normal;font-weight:900}
 #nx-wrap .nxa-it>.tm.num .nxa-schedule{word-break:keep-all;overflow-wrap:normal;white-space:normal}
 #nx-wrap .nx547-run .nx547-window .am-tr{display:none}
-#nx-wrap .nxa-it .nx550-n{white-space:nowrap}
+#nx-wrap .nxa-it .nx550-n,#nx-wrap .nxa-it:not(.nxa-clean)>.tm.num small.nx550-note{white-space:nowrap}
 @media(min-width:1100px){#nx-wrap .nxa-it:not(.nxa-clean)>.tm.num .nxa-schedule{white-space:nowrap;max-width:none}#nx-wrap .nxa-it:not(.nxa-clean)>.tm.num{max-width:none;min-width:max-content}}
 /* 狭い画面では 回数は 行を 押した 後に 出す */
 @media(max-width:1099px){#nx-wrap .nxa-it .nx550-n{display:none}}
@@ -15919,7 +15919,7 @@ function amTplAdd(key){
       if(only) document.querySelector('#wsk-scope button:last-child').click();
       return 0;
     }
-    todo.forEach((w,i)=>wskPut(day,null,{id:'w_'+(t0+i).toString(36),...JSON.parse(JSON.stringify(w)),lead:AM_LEAD_NEW},only));
+    todo.forEach((w,i)=>wskPut(day,null,{id:'w_'+(t0+i).toString(36),...JSON.parse(JSON.stringify(w))},only));
     _tpl.key=''; _tpl.off={}; amSave(); amCloseSheet(); wskGo(3,day);
     return todo.length;
   }
@@ -17477,7 +17477,7 @@ function amNxDuration(m){
 }
 function amNxScheduleParts(x,now){
   const slot=amNxSlot(x,now), main=amNxSetAt(x);
-  const at=x.lock&&Number.isFinite(x.lockAt)?x.lockAt:Number.isFinite(main)?main:slot?.s;
+  const at=Number.isFinite(main)?main:Number.isFinite(slot?.s)?slot.s:x.lockAt;
   const due=x.due===undefined?slot?.e:x.due;
   const start=Number.isFinite(at)?'開始 '+amNxScheduleAt(at,now):'';
   const end=Number.isFinite(due)?'しめきり '+amNxScheduleAt(due,now):'';
@@ -17848,7 +17848,7 @@ function amNxRowHtml(x,rk,now,ph,isSel,wide=false,first=rk===1,list=false){
   const title=x.base||x.name, tail=ct&&!mk&&title===x.name&&typeof innerWidth!=='undefined'&&innerWidth>=621&&innerWidth<=950;
   const chars=tail?Array.from(title):[];
   const name=tail?escapeHtml(chars.slice(0,-2).join(''))+'<span class="nx548-tail">'+escapeHtml(chars.slice(-2).join(''))+ct+'</span>':escapeHtml(title);
-  const html=`<button type="button" class="nxb nxa-it ${cls}${future&&x.k!=="fire"?" nx547-future":""}${am539Restricted(x.w)?' permission':''}${isSel?' sel':''}${first?' first':''}${typeof rk==='string'?' kcr':''}" data-w="${escapeHtml(x.id)}" onclick="${x.handoverRun?'amNxCkOpen(this.dataset.hoRun)':"amNxSel(this.dataset.w)"}"${x.handoverRun?' data-ho-run="'+escapeHtml(x.handoverRun)+'"':''}><span class="rk num">${rk}</span>${list?`<span class="nxa-mark">${amNxStamp(x.tag,wide?28:24)}${amNxGvMark(x,now)}</span>`:amNxStamp(x.tag,ph?24:28)}<span class="tx"><span class="nm">${am539Restricted(x.w)?'<small class="ws539-lock">🔒 権限の人だけ</small>':''}${name}${(x.base&&x.name.length>x.base.length)?`<small class="zs">${escapeHtml(x.name.slice(x.base.length))}</small>`:''}${mk}${tail?'':ct}</span>${tr?`<small class="nx547-tr">${escapeHtml(tr)}</small>`:""}${sub}</span><span class="tm num${min>=60&&x.k==='fire'?' nx547-hours':''}">${status?`<b${left&&x.due-now<1800000?' class="nx5491-soon"':''}>${escapeHtml(status)}</b>`:amNxBandRight(x,now)}${summary?`<small class="nxa-schedule">${escapeHtml(left||end)}${count?`<span class="nx550-n">${left||end?'・':''}${escapeHtml(count)}</span>`:''}</small>`:""}${note?`<small>${escapeHtml(note)}</small>`:""}</span></button>`;
+  const html=`<button type="button" class="nxb nxa-it ${cls}${future&&x.k!=="fire"?" nx547-future":""}${am539Restricted(x.w)?' permission':''}${isSel?' sel':''}${first?' first':''}${typeof rk==='string'?' kcr':''}" data-w="${escapeHtml(x.id)}" onclick="${x.handoverRun?'amNxCkOpen(this.dataset.hoRun)':"amNxSel(this.dataset.w)"}"${x.handoverRun?' data-ho-run="'+escapeHtml(x.handoverRun)+'"':''}><span class="rk num">${rk}</span>${list?`<span class="nxa-mark">${amNxStamp(x.tag,wide?28:24)}${amNxGvMark(x,now)}</span>`:amNxStamp(x.tag,ph?24:28)}<span class="tx"><span class="nm">${am539Restricted(x.w)?'<small class="ws539-lock">🔒 権限の人だけ</small>':''}${name}${(x.base&&x.name.length>x.base.length)?`<small class="zs">${escapeHtml(x.name.slice(x.base.length))}</small>`:''}${mk}${tail?'':ct}</span>${tr?`<small class="nx547-tr">${escapeHtml(tr)}</small>`:""}${sub}</span><span class="tm num${min>=60&&x.k==='fire'?' nx547-hours':''}">${status?`<b${left&&x.due-now<1800000?' class="nx5491-soon"':''}>${escapeHtml(status)}</b>`:amNxBandRight(x,now)}${summary?`<small class="nxa-schedule">${escapeHtml(left||end)}${count?`<span class="nx550-n">${left||end?'・':''}${escapeHtml(count)}</span>`:''}</small>`:""}${note?`<small${/^\d+:\d\d ?から ?押せます$/.test(note)?' class="nx550-note"':''}>${escapeHtml(note)}</small>`:""}</span></button>`;
   return html;
 }
 /* 5.27.1（テス △1）：今いる人の 並び。きょうの 人（交代・朝3時の 後に 入った 人。入った 順）→ 前からの 人（新しい 順）。 */
@@ -20424,7 +20424,6 @@ function amEditWork(id, preset, copyOf, tplKey){
   { const lb=(amSheetName()==='works')?document.querySelector('#am-sheet .rg-body'):null; if(lb) _amRg.sc=lb.scrollTop; }   // 一覧の 位置を 控える（戻った時に 同じ所に 戻す）
   const real=id?(typeof wsk!=='undefined'&&wsk.edit?wsk.active:amWork(id)):null, src=(!id&&copyOf)?(typeof wsk!=='undefined'&&wsk.edit?wsk.active:amWork(copyOf)):null, td=(!id&&!src&&tplKey)?(typeof tplKey==='object'?{k:'sample',w:()=>tplKey}:AM_RG_TPLS.find(x=>x.k===tplKey)):null;
   const w=real||src||(td?td.w():null);
-  if(td&&w) w.lead=AM_LEAD_NEW;
   const days=(w&&Array.isArray(w.days)&&w.days.length)?w.days:[0,1,2,3,4,5,6];
   /* preset==='off'＝「＋ 売場以外の作業を追加」から開いた時。_amForm＝この窓の 出す所・決め方・時刻・続き（押して切り替える物）の今の値 */
   const isOff=w?amIsOff(w):preset==='off';
