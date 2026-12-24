@@ -91,10 +91,8 @@ test('ふりかえりの4回と1回・詳細の回数',()=>{
     assert.equal(vm.runInContext('wsk.cells[0].length',c),total);
   }
 });
-test('22時から翌2時まで・終わりのない新しい幅は保存不可',()=>{
-  const c=context(),f={range:true,how:'time',times:['22:00'],win:{}};
-  assert.equal(c.wskMissingEnd(f),0);
-  f.win['22:00']='02:00';assert.equal(c.wskMissingEnd(f),-1);
+test('22時から翌2時まで',()=>{
+  const c=context(),f={how:'time',times:['22:00'],win:{'22:00':'02:00'}};
   const x=c.amOffSlots(f,at(23,0),[]).find(x=>x.s===at(22,0));
   assert.equal(x.e,at(26,0));assert.equal(x.o,x.s);
 });
@@ -112,8 +110,9 @@ function browserProbe(){
   for(let j=0;j<12;j++){ wskGo(j);check(j); }
   wskGo(3);
   const idx=wsk.rows.findIndex(amIsTimed), beforeSave=JSON.stringify(state.amWorks);
-  wskEdit(idx,1);wskMode(true);amSaveWork(wsk.rows[idx].id);
-  if(!wsk.edit||!document.querySelector('#wsk-error')?.innerText.includes('終わりの時刻を 入れてください')||JSON.stringify(state.amWorks)!==beforeSave) errors.push('終了未入力');
+  { let said='';const alert0=window.alert;window.alert=v=>said=v;
+    wskEdit(idx,1);const start=document.querySelector('#amw-times .wsk-range input');start.value='';start.dispatchEvent(new Event('input',{bubbles:true}));amSaveWork(wsk.rows[idx].id);window.alert=alert0;
+    if(!wsk.edit||!said.includes('始まりを入れてください')||JSON.stringify(state.amWorks)!==beforeSave) errors.push('始まり未入力'); }
   window.confirm=()=>true;wskClose();wskGo(3);
   const visible=[...document.querySelectorAll('[data-wsk]')].filter(r=>r.getBoundingClientRect().bottom<=innerHeight);
   if(innerWidth===1180&&visible.length<9) errors.push('作業が9行未満');
@@ -126,7 +125,6 @@ function browserProbe(){
   wskGo(3,day);
   const i=wsk.rows.findIndex(amIsTimed),w=wsk.rows[i],before=JSON.stringify(state.amWorks);
   wskQuick(i,'time');check('その場');
-  if(wsk.mode!==1) wskQuick(i,'time',1);
   const fields=document.querySelectorAll('.wsk-quick input');
   fields[1].value='12:30';wskApply(i,'time');
   if(before!==JSON.stringify(state.amWorks)||!amWorks(wskAt(day)).find(a=>a.id===w.id)?.win) errors.push('混入');
@@ -147,7 +145,7 @@ function weekProbe(){
   wskQuick(x,'time',0);
   document.querySelector('.wsk-quick input').value='10:30';
   document.querySelector('#wsk-scope button:last-child').click();wskApply(x,'time');
-  wskEdit(-1);document.getElementById('amw-name').value='追加の 見本';wskMode(false);
+  wskEdit(-1);document.getElementById('amw-name').value='追加の 見本';
   _amForm.times=['03:05'];amFormSync();amSaveWork('');
   check(!wsk.edit,'add');
   const added=amWorks(t).find(w=>w.name==='追加の 見本');
@@ -218,7 +216,7 @@ test('E2 画面で今週と来週の臨時作業を編集・登録から削除�
      const work=()=>amWorks(wskAt(day)).find(w=>w.name===name);
      const add=()=>{
        wskGo(3,day);wskEdit(-1);document.getElementById('amw-name').value=name;
-       wskMode(false);_amForm.times=['16:00'];amFormSync();
+       _amForm.times=['16:00'];amFormSync();
        document.querySelector('#wsk-scope button:last-child').click();
        if(!wskOnly()) throw Error('追加の範囲');
        amSaveWork('');
@@ -445,13 +443,12 @@ test('D その場と内容で時刻へ戻す・I J 390幅の翻訳と操作段',
      wskGo(3);
      for(const range of [true,false]){
        if(quick){
-         wskQuick(0,'time',range?1:0);
+         wskQuick(0,'time');
          const inputs=document.querySelectorAll('.wsk-quick input');
-         if(range){inputs[1].value='16:00';inputs[3].value='21:30';}
+         inputs[1].value=range?'16:00':'';inputs[3].value=range?'21:30':'';
          wskApply(0,'time');
        }else{
-         wskEdit(0,1);wskMode(range);
-         if(range){_amForm.win={'13:00':'16:00','18:00':'21:30'};amFormSync();}
+         wskEdit(0,1);_amForm.win=range?{'13:00':'16:00','18:00':'21:30'}:{};amFormSync();
          amSaveWork('clock');
        }
        const w=amWork('clock');

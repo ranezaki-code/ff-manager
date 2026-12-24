@@ -7,7 +7,7 @@ function setup(){
     wskChangeScope:()=>false,wskOnly:()=>false,wskRender(){},wskWeek:()=>1,wskValidate:()=>'',wskCompat(){},
     amFormSeg(k,v){c._amForm[k]=v;},amTimeKey:t=>+t.slice(0,2)*60+ +t.slice(3),amTimes:w=>w.times||[],
     amTimeBands:()=>[0,0,0,1,0,0,0]});
-  const names=['amSch','amSchFold','wskApply','wskMode','amSlots'];
+  const names=['amSch','amSchFold','wskApply','amSlots'];
   const fn=n=>{
     const i=src.indexOf('function '+n+'('), e=src.indexOf('\n',i);
     return src.slice(i,src.slice(i,e).split('//')[0].trimEnd().endsWith('}')?e:src.indexOf('\n}',i)+2);
@@ -53,15 +53,6 @@ test('一覧の連続、離れた時間、回数違い、休み',()=>{
   assert.equal(c.wskBandLabel([0,1,2,0,0,0,0]),'6〜9時 1回・9〜12時 2回');
   assert.equal(c.wskBandLabel(zero),'休み');
 });
-test('決め方を戻すと終了と追加途中の入力が残る',()=>{
-  const c=setup(), start={value:'12:00',parentNode:{style:{display:'flex'}}},end={value:'14:00'};
-  c.document={getElementById:id=>id==='wsk-end'?end:start};
-  c._amForm={range:true,times:['06:00'],win:{'06:00':'18:00'},singleTimes:[]};
-  c.wskMode(false);c._amForm.times[0]='08:00';c.wskMode(true);
-  assert.equal(c._amForm.win['06:00'],'18:00');
-  assert.equal(start.value,'12:00');assert.equal(end.value,'14:00');
-  c.wskMode(false);assert.equal(c._amForm.times[0],'08:00');
-});
 test('未変更は保存せず、別の札の変更でも以前の値を保持、時刻と幅の保存形式',()=>{
   const c=setup(), a=[8,...zero.slice(1)], w={id:'x',sch7:a,sch:c.amSchFold(a)};
   let writes=0,saved,values=a;
@@ -71,7 +62,7 @@ test('未変更は保存せず、別の札の変更でも以前の値を保持�
   c.wskApply(0,'time');assert.equal(writes,0);
   values=[8,0,2,0,0,1,0];c.wskApply(0,'time');
   assert.equal(writes,1);assert.deepEqual(saved,{id:'x',sch7:values,sch:[4,2,0,1]});
-  c.wsk.mode=1;values=['12:00','18:00'];c.wskApply(0,'time');
+  c.wsk.mode=0;values=['12:00','18:00'];c.wskApply(0,'time');
   assert.deepEqual(saved,{id:'x',times:['12:00'],win:{'12:00':'18:00'},how:'time',sch7:[0,0,0,1,0,0,0],sch:[0,1,0,0]});
 });
 
@@ -92,11 +83,10 @@ function browserProbe(){
   for(let j=0;j<7;j++)q('.ws-slot button:last-child').click();
   check(value()===6&&q('.ws-slot button:last-child').disabled,'上限');
   const mode=i=>q('.ws-modes').children[i].click();
-  mode(1);q('.wsk-range input').value='06:00';q('.wsk-range input:last-of-type').value='18:00';
-  mode(0);q('.wsk-range input').value='12:00';mode(1);
-  check(q('.wsk-range input:last-of-type').value==='18:00','終了');
-  mode(0);check(q('.wsk-range input').value==='12:00','時刻');
-  mode(2);check(value()===6,'時間帯');
+  mode(0);wskLaneAdd(q('.wsk-fields'),360);q('.ws-end').click();
+  check(q('.wsk-range input').value==='06:00'&&q('.wsk-range input:last-of-type').value==='08:00','帯で足す');
+  mode(1);mode(0);check(q('.wsk-range input:last-of-type').value==='08:00','終了');
+  mode(1);check(value()===6,'時間帯');
   wskApply(0,'time');check(writes===1&&amWorks()[0].sch7[0]===6,'決定');
   wskEdit(0,1);q('.ws-slot button').click();amSaveWork('sample');
   check(amWorks()[0].sch7[0]===5,'設定の保存');
