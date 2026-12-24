@@ -15,7 +15,7 @@ function setup(){
     _amSheet:html=>{c.html=html;},amNxOn:()=>false,amTagUse:()=>({}),amTagAll:()=>[],
     AM_TAG_MAX:20,AM_TAG_PAL:[],_tg:{},wsk:{page:4},wskRender(){},amTagInfo:()=>({known:true,n:'種類A'})});
   vm.runInContext(src.match(/const AM_BANDS = \[[\s\S]*?\n\];/)[0],c);
-  for(const name of ('wskBandTime wskBandText amMhNum amMhPrune amMhSave amMhNumberInput amMhOpen amNamesSheet amNamesAdd amPrePairEditOpen amPrePairItemsError amPreSetPairItems amTagEditor amTagsRaw amTagOk amTagRec amTagId amTagPut amTagName amTagTr amTagPanelIf amTagSame amTagNm').split(' ')){
+  for(const name of ('wskBandTime wskBandText amMhNum amMhPrune amMhSave amMhNumberInput amMhOpen amOrdGrip amOrdStop amOrdPlace amNamesMove amPrePairEditChange amNamesSheet amNamesAdd amPrePairEditOpen amPrePairItemsError amPreSetPairItems amTagEditor amTagsRaw amTagOk amTagRec amTagId amTagPut amTagName amTagTr amTagPanelIf amTagSame amTagNm').split(' ')){
     const start=src.indexOf('function '+name+'(');
     assert.ok(start>=0,name);
     const line=src.slice(start,src.indexOf('\n',start));
@@ -65,4 +65,48 @@ test('種類名と英語の更新は同じ鍵の色と順番を残す',()=>{
   c.amTagName('a','例 B');c.amTagTr('a','en','Sample B');
   assert.deepEqual(plain(c.state),{amTags:{a:{c:'#abcdef',o:3,n:'例 B',en:'Sample B'}}});
   assert.equal(c.writes,2);
+});
+
+function order(list){
+  const c=setup(), names=['A','B','C'];
+  c.wsk.page=list==='names'?7:9;
+  c.staffList=()=>c.state.staffOrder||names;
+  c.amSheetName=()=>'';
+  c.amSnack=(_,u,label,fn)=>{assert.equal(label,'元に戻す');c.undo=fn;};
+  c.cancelAnimationFrame=c.amOrdRefresh=()=>{};
+  c.nodes['mi-edit-rows']={isConnected:true};
+  c.items=names.map(ja=>({ja,en:ja+' en',ne:''}));
+  c.amPrePairEditRead=()=>plain(c.items);
+  c.amPrePairEditRows=items=>{c.items=plain(items);c.nodes['mi-edit-rows'].firstElementChild={};};
+  c.finish=commit=>{
+    const ids=list==='names'?['A','B','C']:['0','1','2'];
+    c._ordDrag={list,id:ids[0],ids,pos:2,events:new AbortController(),rows:[],
+      b:{isConnected:true,hasPointerCapture:()=>false,getClientRects:()=>[{}]}};
+    c.amOrdStop(commit);c.amOrdStop(commit);
+  };
+  return c;
+}
+test('名前は中止で書かず、確定と元に戻すで各1回だけ保存',()=>{
+  const c=order('names');
+  c.finish(false);assert.equal(c.writes,0);
+  c.finish(true);assert.equal(c.writes,1);
+  assert.deepEqual(plain(c.state),{staffOrder:['B','C','A']});
+  c.undo();assert.equal(c.writes,2);
+  assert.deepEqual(plain(c.state.staffOrder),['A','B','C']);
+});
+test('別端末で移動元・移動先が消えたら保存しない。元に戻すでも復活させない',()=>{
+  for(const missing of ['A','C']){
+    const c=order('names'),latest=['A','B','C'].filter(x=>x!==missing);
+    c.staffList=()=>latest;c.finish(true);assert.equal(c.writes,0);
+    const d=order('names');d.finish(true);d.staffList=()=>latest;d.undo();assert.equal(d.writes,1);
+  }
+});
+test('身だしなみは中止・移動・元に戻すで書かず、保存時だけ1回',()=>{
+  const c=order('items'),original=plain(c.items);
+  c.finish(false);assert.deepEqual(c.items,original);
+  c.finish(true);assert.deepEqual(c.items,[original[1],original[2],original[0]]);
+  c.items[2].en='edited';c.undo();original[0].en='edited';assert.deepEqual(c.items,original);
+  c.finish(true);assert.equal(c.writes,0);
+  assert.equal(c.amPreSetPairItems(c.items),true);assert.equal(c.writes,1);
+  assert.deepEqual(plain(c.state.amPrePairItems),[original[1],original[2],original[0]]);
 });
