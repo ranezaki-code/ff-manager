@@ -5009,7 +5009,7 @@ const FFProbability=((Math,Float64Array)=>{
   // 同じ客数・上限の枠をまとめる。廃棄2個なら、1枠で2個か2枠で1個ずつ。
   // 81〜95個は厳密値から連続的に正規近似へ移す。全数販売は常に上側を使う。
   function capped(w,groups){
-    const sold=Math.round(w.n), loss=w.made-sold, exact=w.made<96||loss===0;
+    const sold=w.sold??Math.round(w.n), loss=w.made-sold, exact=w.made<96||loss===0;
     const a=new Float64Array(exact?loss+1:1), b=new Float64Array(Math.max(...groups.map(j=>Math.min(j.q,96)))+1);
     return r=>{
       let mean=0,variance=0,used=0;
@@ -5306,6 +5306,15 @@ function probCustRows(rows){
   const avg=Array.from({length:24},(_,h)=>entered.reduce((s,r)=>s+(Number(r[h])||0),0)/entered.length);
   return Array.from({length:7},(_,d)=>_custRowZero(rows[d])?avg:rows[d]);
 }
+// 客数が7日とも空の週は、いちばん近い前の週（無ければ後の週）の客数で補う。
+function probFillCust(date,byDate,own){
+  const entered=rows=>Array.isArray(rows)&&rows.some(r=>!_custRowZero(r));
+  if(entered(own))return probCustRows(own);
+  const custOf=d=>byDate.get(d)===S.activeWeek?S.cust:S.weeks[byDate.get(d)]?.cust;
+  const dates=[...byDate.keys()].sort();
+  const near=dates.filter(d=>d<date).reverse().concat(dates.filter(d=>d>date)).find(d=>entered(custOf(d)));
+  return near?probCustRows(custOf(near)):own;
+}
 function probHasActual(r){
   if(!r)return false;
   return (+r.teika||0)+(+r.nebiki||0)+(+r.haiki||0)>=1;
@@ -5331,12 +5340,12 @@ function probHistory(main){
     const actual=k===S.activeWeek?S:S.weeks?.[k], selling=sk?S.weeks[sk]:null;
     // 月曜のメニューだけもう一つ前の週を見る。客数は全曜日とも実績を入れた週。
     const earlier=S.weeks?.[byDate.get(_addDaysYmd(date,-14))];
-    const rows=probCustRows(actual?.cust);
+    const rows=probFillCust(date,byDate,actual?.cust);
     return {k,ji:actual?.ji||{},rows,menu:selling?.menu,monday:earlier?.menu||selling?.menu,
       sale:!!S.budget?.saleWeeks?.[k],out:selling?.soldOuts||{},
       dates:Array.from({length:7},(_,d)=>_addDaysYmd(date,d===6?-8:d-7))};
   });
-  calendar.push({dates:Array.from({length:7},(_,d)=>_addDaysYmd(plan,d)),rows:probCustRows(S.cust),ji:{},out:{},menu:weekMenuOf(S.activeWeek)});
+  calendar.push({dates:Array.from({length:7},(_,d)=>_addDaysYmd(plan,d)),rows:probFillCust(plan,byDate,S.cust),ji:{},out:{},menu:weekMenuOf(S.activeWeek)});
   const products=S.PM.filter(p=>S.catCfg[p.category]?.slots&&mainCatOf(p.category)===main&&!p.packOf);
   const entered=calendar.map(w=>products.some(p=>probHasActual(w.ji[p.id])));
   // 26週より前は初めて実績のある週だけ拾い、客数の集計や学習はしない。
@@ -5357,7 +5366,7 @@ function probHistory(main){
     const until=launch&&_addDaysYmd(launch,56);
     const ranges=S.catCfg[p.category].slots.filter(h=>getSlotMake(p,h)).map(h=>getProdSlotRange(p,h)).filter(Boolean);
     const weeks=calendar.map((w,j)=>{
-      const r=w.ji[p.id], n=actual[j]?Math.max(0,+r.teika||0):null;
+      const r=w.ji[p.id], n=actual[j]?Math.max(0,+r.teika||0)+Math.max(0,+r.nebiki||0):null;   // 値引で売れた分も、買った人として数える
       const planning=j===calendar.length-1;
       const listed=planning?p.enabled:probPastListed(entered[j],actual[j],j,first,lastActual,p.enabled);
       let mask=0;
@@ -5376,10 +5385,13 @@ function probHistory(main){
         return c/1000;
       });
       const out=Object.keys(w.out).some(key=>ids.includes(key.replace(/^\d+_\d+_/,''))&&w.out[key]?.some(e=>e&&!(e.remain>0)));
-      const sold=Math.round(n), discounted=Math.round(Math.max(0,+r?.nebiki||0));
-      return {mask,days,slots,sold,made:sold+discounted+Math.round(Math.max(0,+r?.haiki||0)),c:days.reduce((a,b)=>a+b,0),fresh:!!launch&&w.dates.some(date=>date>=launch&&date<until),
+      const full=Math.round(Math.max(0,+r?.teika||0)), discounted=Math.round(Math.max(0,+r?.nebiki||0)), wasted=Math.round(Math.max(0,+r?.haiki||0));
+      // sold は「枠が売り切れたか」の読みに使う。値引も一度売れ残った印なので、売れ残りは 廃棄と値引の多い方で数える。
+      const made=full+discounted+wasted, sold=made-Math.max(discounted,wasted);
+      return {mask,days,slots,sold,made,c:days.reduce((a,b)=>a+b,0),fresh:!!launch&&w.dates.some(date=>date>=launch&&date<until),
         n,left:r?.nebiki>0||r?.haiki>0,out,u:out?_unmetOfSalesWeek(p.id,w.k):0,sale:w.sale};
     });
+    if(!weeks.some(w=>w.mask&&!w.sale&&w.c>0&&w.n!=null))weeks.forEach(w=>{ w.sale=false; });
     const last=weeks[weeks.length-1], daily=investLegacyKind(p)==='new'?S.budget.newProductCounts[p.id]:0;
     const seed=last.c?daily*last.days.filter((_,d)=>last.mask>>d&1).length/last.c:0;
     return {id:p.id,weeks,seed,prior,start:Math.max(0,weeks.findIndex(w=>w.mask))};
@@ -5391,7 +5403,7 @@ function probHistory(main){
   if(entries.has(key))return entries.get(key);
   const models=FFProbability.fit(items);
   const result=new Map(items.map((it,i)=>[it.id,{...models[i],
-    hasHistory:it.prior||it.weeks.some(w=>w.mask&&!w.sale&&w.c>0&&w.n!=null)}]));
+    hasHistory:it.prior||it.weeks.some(w=>w.n!=null)}]));
   if(entries.size>=8)entries.delete(entries.keys().next().value);
   entries.set(key,result);
   memo.set(main,{key,result,entries});
@@ -5423,7 +5435,7 @@ function probCell(p,d,h){
   for(const hour of S.catCfg[p.category].slots){
     if(!getSlotMake(p,hour)||!probSlot(p,d,hour))continue;
     const [start,end]=getProdSlotRange(p,hour);
-    const k=getSlotCoef(p.category,hour), adj=getLearnAdj(p.id,d,hour), ext=gaibuFactor(main,d,hour);
+    const k=getSlotCoef(p.category,hour), adj=getLearnAdj(p.id,d,hour)/probAdjMean(p), ext=gaibuFactor(main,d,hour);
     const scale=count=>Math.max(0,count/1000*share*k*adj*ext*correction);
     const v=scale(getSlotCust(d,start,end));
     slots.push({start,end,scale,a:v*model.A.days[d],b:v*model.B.days[d]});
@@ -5431,6 +5443,21 @@ function probCell(p,d,h){
   const plan=probDayPlan(slots,FULLPRICE_HOURS[main]||4,+p.cost,choice,p.noStockout||missing,d,model);
   slots.forEach(({start},i)=>_allocCache.set('確率|'+p.id+'|'+d+'|'+start,{...plan[i],model}));
   return _allocCache.get(key);
+}
+// 商品の作る枠ぜんぶの、完売・余りの記録の平均（客数の重み）。これで割ると、週の見込みの合計は変わらない。
+function probAdjMean(p){
+  const key='記録の平均|'+p.id;
+  if(_allocCache.has(key))return _allocCache.get(key);
+  let sum=0, customers=0;
+  for(let d=0;d<7;d++)for(const h of S.catCfg[p.category].slots){
+    const range=getSlotMake(p,h)&&getProdSlotRange(p,h);
+    if(!range)continue;
+    const c=getSlotCust(d,...range);
+    sum+=c*getLearnAdj(p.id,d,h); customers+=c;
+  }
+  const mean=sum>0&&customers>0?sum/customers:1;
+  _allocCache.set(key,mean);
+  return mean;
 }
 function probDayPlan(slots,hours,cost,choice,protect,d,model){
   // 同じ開始・終了の見込みと最適数は一度だけ求める。翌日の先頭は動かさない。
@@ -5641,7 +5668,7 @@ function _prodCntBase0(pid,dayIdx,slotH){
   // 天気・イベント調整（③）は今開いている週のデータが無ければ必ず ×1。
   // マスへの配り方は週単位の最大剰余法（getProdWeekAlloc：週合計＝週の目標）。週客数が無い(wt=0)時は自然算出0として続行（品切れ防止を効かせる）
   const choice=probUse(p,dayIdx,slotH)?probCell(p,dayIdx,slotH):null;
-  if(choice?.missingDaily)return ZERO;
+  if(choice?.missingDaily)return noStockout?{total:batch,natural:0,forced:batch}:ZERO;
   let natural=choice?choice.n:(getProdWeekAlloc(pid)[dayIdx+'|'+slotH]||0);
   // 撤退ライン（2026-10-06 店長の決定 B）：数は減らさず、印で知らせるだけ（withdrawInfo／withdrawBadge）。
   //   以前は sc<撤退客数×0.5 で 0、sc<撤退客数 で比例して減らしていた。撤退客数を4週平均にしたら週0になる商品が出たため、減らすのを止めた。

@@ -296,7 +296,7 @@ probHistory(cat);
 const weeks=JSON.parse(_probFits.get(S).get(cat).key).map(it=>it.weeks);
 function skipped(w){return w.mask===127&&w.n===null}
 `);
-check('値引だけの実績の間は入力漏れ',lineup('weeks[1][0].n===0&&skipped(weeks[1][1])&&weeks[1][3].mask===0'));
+check('値引だけの実績の間は入力漏れ',lineup('weeks[1][0].n===1&&skipped(weeks[1][1])&&weeks[1][3].mask===0'));
 check('廃棄だけの実績後も有効なら入力漏れ',lineup('weeks[2][0].n===0&&skipped(weeks[2].at(-2))'));
 check('途中から出た商品は出る前に並ばない',lineup('weeks[3].slice(0,3).every(w=>!w.mask)&&weeks[3][3].mask===127'));
 check('カテゴリ全体の未入力と計画週',lineup('weeks.every(a=>skipped(a[5]))&&weeks[1].at(-1).mask===0&&weeks[2].at(-1).mask===127'));
@@ -531,6 +531,32 @@ for(const ratio of [.32,.49,.59]){
   // 乱数のぶれで0.09%下回ったため、3つの原価率とも今までの98%以上とする。
   check('3割作り足す利益 '+ratio,next.profit>=old.profit*.98);
 }
+// 2026-12-24 店の記録の抜け：客数が空の週・値引・余りの記録・実績なしの新商品
+function shop(change){
+  const x=app(html);
+  x(fixture);
+  return JSON.parse(x(`(()=>{
+    const keys=Object.keys(S.weeks), W=k=>S.weeks[k];
+    S.budget.probFrom={'2026-01-01':true};
+    const p=S.PM[0]; p.noStockout=false; p.cost=47; p.shopPrice=108;
+    for(const k of keys){ W(k).ji.p0={teika:20,nebiki:0,haiki:6}; W(k).soldOuts={}; W(k).leftovers={}; W(k).cust=S.cust.map(r=>r.slice()); }
+    S.ji=W(S.activeWeek)?.ji||S.ji; S.ji.p0={teika:20,nebiki:0,haiki:6};
+    ${change}
+    clearAllocCache(); clearCustFillCache();
+    let n=0; for(let d=0;d<7;d++)for(const h of S.catCfg[p.category].slots)n+=getProdCntDetail(p.id,d,h).total;
+    return JSON.stringify(n);
+  })()`));
+}
+const usual=shop(''), empty='Array.from({length:7},()=>Array(24).fill(0))';
+console.log('抜けの試験 ふだん',usual);
+check('ふだんは0個でない',usual>0);
+check('今週の客数が空でも同じ',Math.abs(shop('S.cust='+empty+'; if(W(S.activeWeek))W(S.activeWeek).cust=S.cust;')-usual)<=1);
+check('前の週の客数が全部空でも同じ',Math.abs(shop('for(const k of keys)if(k!==S.activeWeek)W(k).cust='+empty+';')-usual)<=1);
+check('新商品：実績の週の客数が空でも0個にしない',shop("p.category+='新商品'; S.catCfg[p.category]=S.catCfg[p.category]||{...S.catCfg[mainCatOf(p.category)]}; S.catOn[p.category]=true; for(const k of keys)if(k!==S.activeWeek)delete W(k).ji.p0; S.cust="+empty+"; if(W(S.activeWeek))W(S.activeWeek).cust=S.cust;")>0);
+check('全部の週がセールの印でも0個にしない',shop('S.budget.saleWeeks=Object.fromEntries(keys.concat(S.activeWeek).map(k=>[k,true]));')>0);
+check('定価15＋値引5 は 定価20 と同じ',shop('for(const k of keys)W(k).ji.p0={teika:15,nebiki:5,haiki:6}; S.ji.p0={teika:15,nebiki:5,haiki:6};')===usual);
+check('全部の枠に余りの記録が続いても、量は同じ',shop("for(const k of keys)for(let d=0;d<7;d++)for(const h of S.catCfg[p.category].slots)W(k).leftovers[d+'_'+h+'_p0']=true;")===usual);
+check('実績も1日の数も無い新商品：品切れ防止は効く',shop("p.category+='新商品'; S.catCfg[p.category]=S.catCfg[p.category]||{...S.catCfg[mainCatOf(p.category)]}; S.catOn[p.category]=true; p.noStockout=true; for(const k of keys)delete W(k).ji.p0; delete S.ji.p0;")===7*4);
 const extra=simulate(.49,1,true);
 console.log('作り足しの利益比',extra[1].profit/extra[0].profit);
 check('半分作り足す',extra[1].profit>=extra[0].profit*.9);
