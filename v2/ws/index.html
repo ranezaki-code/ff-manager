@@ -14926,6 +14926,7 @@ function amOrdStop(commit=false){
   _ordDrag=null; d.events.abort(); cancelAnimationFrame(d.frame);
   if(d.b.hasPointerCapture(d.pid)) d.b.releasePointerCapture(d.pid);
   d.folded?.forEach(r=>r.style.display='');
+  if(d.folded?.length&&d.rows[0]) d.rows[0].style.marginTop='';
   d.rows.forEach(r=>{ r.style.transform=''; r.classList.remove('ord-held'); });
   if(commit&&d.b.isConnected&&d.b.getClientRects().length&&amOrdPlace(d.id,d.kind,d.ids[d.pos],d.list)) return;
   amOrdRefresh();
@@ -14938,8 +14939,13 @@ function amOrdStart(e,b){
   let sc=b.parentElement;
   while(sc&&(!/auto|scroll/.test(getComputedStyle(sc).overflowY)||sc.scrollHeight<=sc.clientHeight)) sc=sc.parentElement;
   sc=sc||document.scrollingElement;
-  const folded=kind==null&&!b.dataset.list?[...rows[i].querySelectorAll('.ord-work,.tg-row')]:[];
+  const folded=kind==null&&!b.dataset.list?rows.flatMap(r=>[...r.querySelectorAll('.ord-work,.tg-row')]):[];
+  const top=b.getBoundingClientRect().top;
   folded.forEach(r=>r.style.display='none');
+  // たたんだ分だけ一覧の上を空け、つかんだ行を指の下に残す。
+  if(folded.length) for(let j=0,gap=0;j<2;j++){
+    gap=Math.max(0,gap+top-b.getBoundingClientRect().top); rows[0].style.marginTop=gap+'px';
+  }
   const rects=rows.map(r=>r.getBoundingClientRect()), start=sc.scrollTop, y0=e.clientY;
   const d=_ordDrag={folded,b,id,kind,list:b.dataset.list,rows,ids:peers.map(x=>x.dataset.id),pid:e.pointerId,pos:i,events:new AbortController()};
   b.setPointerCapture(d.pid); rows[i].classList.add('ord-held');
