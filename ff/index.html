@@ -1614,7 +1614,7 @@ const I18N = {
     'mk.doneDispose':'完成 {0}／廃棄 {1}',
     'mk.prepTitle':'🍱 まちかど 事前準備',
     'mk.wdBadge':'⤵撤退',
-    'prob.notice':'12/25（金）の朝から、新しい計算の数です',
+    'prob.notice':'12/29（火）の週から、新しい計算の数です',
     'prob.old':'今まで',
     'prob.new':'新しい',
     'prob.price':'店頭売価',
@@ -2218,7 +2218,7 @@ const I18N = {
     'mk.doneDispose':'Ready {0} / discard {1}',
     'mk.prepTitle':'🍱 Machikado prep',
     'mk.wdBadge':'⤵Low',
-    'prob.notice':'The new calculation applies from Friday morning, Dec 25.',
+    'prob.notice':'The new calculation applies from the week of Tuesday, Dec 29.',
     'prob.old':'Current',
     'prob.new':'New',
     'prob.price':'Shelf price',
@@ -2788,7 +2788,7 @@ const I18N = {
     'mk.doneDispose':'तयार {0} / फाल्ने {1}',
     'mk.prepTitle':'🍱 माचिकाडो तयारी',
     'mk.wdBadge':'⤵कम',
-    'prob.notice':'डिसेम्बर २५ शुक्रबार बिहानदेखि नयाँ हिसाब लागू हुन्छ।',
+    'prob.notice':'डिसेम्बर २९ मङ्गलबारको हप्तादेखि नयाँ हिसाब लागू हुन्छ।',
     'prob.old':'पुरानो',
     'prob.new':'नयाँ',
     'prob.price':'बिक्री मूल्य',
@@ -4667,7 +4667,7 @@ function packShareSum(pid){ return packChildren(pid).reduce((s,k)=>s+Math.max(0,
 // 発注・親の1行用：親なら 子の作成数×本/パック（本数）、ふつうの商品はそのまま
 // 切り替え週の発注・予算・印刷は、作成表と同じく完売後の追加も1回だけ含める。
 function probExtra(pid,d,h){
-  return getInvestExtra(pid,d,h)+(S.weekStart===PROB_WEEK?getSoldOutTotal(pid,d,h):0);
+  return getInvestExtra(pid,d,h);
 }
 function orderCnt(pid,d,h){ const p=getP(pid); if(!p)return {base:0,extra:0}; if(isPackParent(p)){ let base=0,extra=0; packChildren(pid).forEach(c=>{ const n=packSizeOf(c); base+=getProdCnt(c.id,d,h)*n; extra+=probExtra(c.id,d,h)*n; }); return {base,extra}; } return {base:getProdCnt(pid,d,h),extra:probExtra(pid,d,h)}; }
 // ---------- ケース容量・最低陳列数・投入日と終売日（2026-10-07 店長の決定 2A：まず警告と印だけ。数は変えない） ----------
@@ -5269,8 +5269,9 @@ const FFProbability=((Math,Float64Array)=>{
 // 店ごとの設定と実績を、計算用の週列に直す。実績欄は前週の販売。
 let _probPreview=null;
 const _probFits=new WeakMap();
-const PROB_START='2026-12-25 03:00';
-const PROB_WEEK=_addDaysYmd(PROB_START.slice(0,10),-3);
+// 2026-12-24 夕：店の画面で確かめ終わるまで、始まりを 12/25 から 12/29 の週に延ばした
+const PROB_START='2026-12-29 00:00';
+const PROB_WEEK=PROB_START.slice(0,10);
 function probAt(date,key='probFrom'){
   if(!date)return false;
   const from=S.budget?.[key]||{};
@@ -12330,7 +12331,7 @@ function calcPlanBreakdown(){
       let nat=0,forced=0,extra=0,make=0,baseMake=0,waste=0,disc=0;
       _slotsD(p.category,di).forEach(h=>{
         const d=getProdCntDetail(p.id,di,h), x=probExtra(p.id,di,h);
-        const natural=S.weekStart===PROB_WEEK?d.total-d.forced:d.natural;
+        const natural=d.natural;
         nat+=natural; forced+=d.forced; extra+=x;
         const mode=probSlot(p,di,h), price=mode&&probPriced(p)?probPrice(p):p.shopPrice;
         const n=natural+d.forced+x;

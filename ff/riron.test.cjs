@@ -1,5 +1,8 @@
 const fs=require('node:fs'), vm=require('node:vm');
-const html=fs.readFileSync('ff/index.html','utf8');
+const shipped=fs.readFileSync('ff/index.html','utf8');
+// 週の途中（12/25 3:00）で切りかわる作りの試験は、始まりの定数だけを前の値にして流す。本番の始まりは 12/29 の週（下の「始まり」の試験）
+const html=shipped.replace(/\r\n/g,'\n').replace("const PROB_START='2026-12-29 00:00';\nconst PROB_WEEK=PROB_START.slice(0,10);","const PROB_START='2026-12-25 03:00';\nconst PROB_WEEK='2026-12-22';");
+if(html===shipped.replace(/\r\n/g,'\n'))throw Error('始まりの定数が見つからない');
 function app(src){
   const script=[...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
   const noop=()=>{}, doc={addEventListener:noop,getElementById:()=>null,querySelectorAll:()=>[],documentElement:{style:{},classList:{add:noop}}};
@@ -427,12 +430,12 @@ for(const date of ['2026-12-24','2026-12-26','2027-01-05']){
 check('深夜と境ちょうど',mix('!probSlot(null,2,26)&&probSlot(null,2,27)&&!probSlot(null,3,2)&&probSlot(null,3,3)'));
 check('予算は作成表の合計',mix(`const made=cells();calcPlanBreakdown().every(r=>r.sum.cnt===made.filter(c=>c[0]===r.p.id).reduce((s,c)=>s+c[3]+c[4],0))`));
 check('見比べても保存せず元の数',mix(`const pane={};document.getElementById=()=>pane;probCompare();saves===0&&JSON.stringify(made)===JSON.stringify(cells())`));
-check('完売後の追加は発注・予算・印刷に1回',mix(`
+check('完売後の追加は発注・予算・印刷に入れない（刷り直しで二重に作らないため）',mix(`
 const slot=made.find(c=>c[0]==='p1'&&c[1]===4), h=slot[2];
 S.soldOuts={['4_'+h+'_p1']:[{added:2},{added:1}]};
 const o=orderCnt('p1',4,h), b=calcPlanBreakdown().find(r=>r.p.id==='p1');
-o.base+o.extra===slot[3]+slot[4]+3&&probExtra('p1',4,h)===slot[4]+3&&
-b.sum.cnt===made.filter(c=>c[0]==='p1').reduce((s,c)=>s+c[3]+c[4],3)`));
+o.base+o.extra===slot[3]+slot[4]&&probExtra('p1',4,h)===slot[4]&&
+b.sum.cnt===made.filter(c=>c[0]==='p1').reduce((s,c)=>s+c[3]+c[4],0)`));
 check('印刷の数と案内の除外',mix(`
 let paper='';doPrint=x=>paper=x;currentProdDay=4;printMakePlan();
 paper.includes('試験1</td><td class="pcnt">'+(o.base+o.extra)+'</td>')&&!paper.includes(t('prob.notice'))`));
@@ -557,6 +560,10 @@ check('全部の週がセールの印でも0個にしない',shop('S.budget.sale
 check('定価15＋値引5 は 定価20 と同じ',shop('for(const k of keys)W(k).ji.p0={teika:15,nebiki:5,haiki:6}; S.ji.p0={teika:15,nebiki:5,haiki:6};')===usual);
 check('全部の枠に余りの記録が続いても、量は同じ',shop("for(const k of keys)for(let d=0;d<7;d++)for(const h of S.catCfg[p.category].slots)W(k).leftovers[d+'_'+h+'_p0']=true;")===usual);
 check('実績も1日の数も無い新商品：品切れ防止は効く',shop("p.category+='新商品'; S.catCfg[p.category]=S.catCfg[p.category]||{...S.catCfg[mainCatOf(p.category)]}; S.catOn[p.category]=true; p.noStockout=true; for(const k of keys)delete W(k).ji.p0; delete S.ji.p0;")===7*4);
+{
+  const x=app(shipped);
+  check('始まり：12/22 の週は前の計算、12/29 の週から新しい計算',x("S.budget.probFrom={};!probAt('2026-12-22')&&probAt('2026-12-29')&&probAt('2027-01-05')"));
+}
 const extra=simulate(.49,1,true);
 console.log('作り足しの利益比',extra[1].profit/extra[0].profit);
 check('半分作り足す',extra[1].profit>=extra[0].profit*.9);
