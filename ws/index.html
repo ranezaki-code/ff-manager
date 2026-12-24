@@ -4954,6 +4954,20 @@ button[data-action="startRequest"] small{display:block;font-size:13px;line-heigh
 .wsk-values .wsk-line{min-height:44px}
 .wsk-values .nxa-st{display:inline-grid;vertical-align:middle;place-items:center;background:var(--tc);color:white;border-radius:8px}
 .wsk-values small{margin:0}
+.ord-row,.ord-name{display:flex;align-items:center;gap:8px;min-height:48px}
+.ord-row{border-bottom:1px solid #DCE3EC}
+.ord-name,.ord-work span,.ord-name span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ord-name{border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:0}
+.ord-row small{white-space:nowrap}
+.ord-work{padding-left:24px;background:#F4F8FC}
+button.ord-grip{touch-action:none;user-select:none;-webkit-touch-callout:none;cursor:grab;flex:0 0 44px;width:44px;min-height:44px;padding:0;font:bold 26px/1 sans-serif;border:0;border-radius:9px;background:#EDF3FA;color:#31577B}
+.ord-held{position:relative;z-index:5;background:white;box-shadow:0 3px 12px #18395744;overflow-anchor:none}
+.ord-held .ord-grip{cursor:grabbing;background:#CEE5FF}
+@media(max-width:599px){
+.am-reg.nxo #nxo-works .nxo-r:has(.ord-grip){grid-template-columns:44px minmax(0,1fr) 44px 44px 44px}
+.am-reg.nxo #nxo-works .ord-grip{grid-area:2/5}
+}
+
 .wsk-content #tasklist-view{padding:0;background:none}
 .wsk-content #tasklist-view [hidden]{display:none!important}
 @media(max-width:1000px){
@@ -6303,7 +6317,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.50.0';
+const APP_VERSION = '5.51.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14316,6 +14330,7 @@ function wskBtn(label,action,cls=''){
 function wskDate(d){ return d.slice(5).split('-').map(Number).join('/'); }
 function wskShift(d,n){ return amLogDay(wskAt(d)+n*604800000); }
 function wskGo(page,day){
+  if(typeof _ordDrag!=='undefined'&&_ordDrag) amOrdStop();
   if(!isAdmin) return;
   if(document.querySelector('.wsk-quick')&&!confirm('入力を 取り消しますか？')) return;
   if(wsk.edit&&amFormDirty()&&!confirm('保存せずに 戻りますか？')) return;
@@ -14608,13 +14623,110 @@ function wskGv(){
   if(!c.set&&c.legacy.length) return alert('鮮度管理の 種類を 先に 決めてください');
   amGvSet({off:c.off?0:1,ng:c.ng}); wskRender();
 }
+var _ordDrag=null, _ordOpen=new Set();
+function amOrdGrip(id,name,num,kind){
+  if(!isAdmin) return '';
+  return `<button type="button" class="ord-grip" data-id="${escapeHtml(String(id))}"${kind==null?'':' data-kind="'+escapeHtml(String(kind))+'"'} aria-label="${escapeHtml(name)} ${num}番。上下に動かす" onpointerdown="amOrdStart(event,this)" onkeydown="amOrdKey(event,this)">≡</button>`;
+}
+function amOrdToggle(k){
+  if(!isAdmin||_ordDrag) return;
+  if(_ordOpen.has(k)) _ordOpen.delete(k); else _ordOpen.add(k);
+  wskRender();
+}
+function amOrdList(){
+  if(!isAdmin) return '';
+  const works=amNxOrdered();
+  return '<small>≡ をつかんで動かす</small><div>'+amTagSorted().map((t,i)=>{
+    const ws=works.filter(w=>String(w.kind??'')===t.k), open=_ordOpen.has(t.k), nums=amDenseNums(ws);
+    const rows=open?ws.map(w=>{
+      const name=amIsOff(w)?w.name||'':amBaseName(w);
+      return `<div class="ord-row ord-work"><span>${escapeHtml(name)}</span><small>${nums[w.id]}番</small>${amOrdGrip(w.id,name,nums[w.id],t.k)}</div>`;
+    }).join(''):'';
+    return `<div class="ord-group"><div class="ord-row"><button type="button" class="ord-name" aria-expanded="${open}" data-k="${escapeHtml(t.k)}" onclick="amOrdToggle(this.dataset.k)">${amNxStamp(t.k,28)}<span>${escapeHtml(t.n)}</span><small>${i+1}番 ・ ${ws.length}件</small></button>${amOrdGrip(t.k,t.n,i+1)}</div>${rows}</div>`;
+  }).join('')+'</div>';
+}
+// 表示した時の番号ではなく、離した先の行を最新の一覧から探す。
+function amOrdPlace(id,kind,target){
+  if(!isAdmin||id===target) return;
+  if(kind&&amTagRec(kind)?.del) return;
+  const ids=kind==null?amTagSorted().map(t=>t.k):amNxOrdered().filter(w=>String(w.kind??'')===kind).map(w=>w.id);
+  const i=ids.indexOf(id), j=ids.indexOf(target);
+  if(i<0||j<0) return;
+  if(kind==null) amTagMove(id,j-i); else amNxWPlace(id,j);
+  return true;
+}
+function amOrdPeers(b){
+  return [...b.closest('.wsk-values,.nxo-l').querySelectorAll('.ord-grip')].filter(x=>x.dataset.kind===b.dataset.kind);
+}
+function amOrdKey(e,b){
+  if(!isAdmin||_ordDrag||!['ArrowUp','ArrowDown'].includes(e.key)) return;
+  e.preventDefault(); e.stopPropagation();
+  const peers=amOrdPeers(b), to=peers[peers.indexOf(b)+(e.key==='ArrowUp'?-1:1)];
+  if(!to) return;
+  const {id,kind}=b.dataset, scope=b.closest('.wsk-values')?'.wsk-values':'#am-sheet';
+  amOrdPlace(id,kind,to.dataset.id);
+  [...document.querySelectorAll(scope+' .ord-grip')].find(x=>x.dataset.id===id&&x.dataset.kind===kind)?.focus();
+}
+function amOrdRefresh(){
+  if(!isAdmin) return;
+  if(typeof wsk!=='undefined'&&currentView==='dashboard'&&wsk.page===4) wskRender();
+  if(amSheetName()==='nxord'||(amSheetName()==='works'&&amNxOn())) amNxOrderPanel();
+}
+function amOrdStop(commit=false){
+  const d=_ordDrag; if(!d) return;
+  _ordDrag=null; d.events.abort(); cancelAnimationFrame(d.frame);
+  if(d.b.hasPointerCapture(d.pid)) d.b.releasePointerCapture(d.pid);
+  d.rows.forEach(r=>{ r.style.transform=''; r.classList.remove('ord-held'); });
+  if(commit&&d.b.isConnected&&d.b.getClientRects().length&&amOrdPlace(d.id,d.kind,d.ids[d.pos])) return;
+  amOrdRefresh();
+}
+function amOrdStart(e,b){
+  if(!isAdmin||_ordDrag||!e.isPrimary||e.button!==0) return;
+  const peers=amOrdPeers(b), i=peers.indexOf(b), {id,kind}=b.dataset;
+  const rows=peers.map(x=>x.closest(kind==null?'.ord-group,.nxo-r':'.ord-work,.rg-card'));
+  let sc=b.parentElement;
+  while(sc&&(!/auto|scroll/.test(getComputedStyle(sc).overflowY)||sc.scrollHeight<=sc.clientHeight)) sc=sc.parentElement;
+  sc=sc||document.scrollingElement;
+  const rects=rows.map(r=>r.getBoundingClientRect()), start=sc.scrollTop, y0=e.clientY;
+  const d=_ordDrag={b,id,kind,rows,ids:peers.map(x=>x.dataset.id),pid:e.pointerId,pos:i,events:new AbortController()};
+  b.setPointerCapture(d.pid); rows[i].classList.add('ord-held');
+  let y=y0;
+  function paint(){
+    const dy=y-y0+sc.scrollTop-start, cur=rects[i];
+    let pos=i;
+    while(pos+1<rows.length&&cur.bottom+dy>rects[pos+1].top+rects[pos+1].height/2) pos++;
+    while(pos>0&&pos<=i&&cur.top+dy<rects[pos-1].bottom-rects[pos-1].height/2) pos--;
+    d.pos=pos;
+    rows.forEach((r,j)=>{
+      const shift=j===i?Math.max(rects[0].top-cur.top,Math.min(dy,rects.at(-1).bottom-cur.bottom)):
+        j>i&&j<=pos?-cur.height:j<i&&j>=pos?cur.height:0;
+      r.style.transform=shift?'translateY('+shift+'px)':'';
+    });
+  }
+  function tick(){
+    if(!b.isConnected||!isAdmin) return amOrdStop();
+    const box=sc.getBoundingClientRect(), edge=Math.min(innerHeight,box.bottom)-y, top=y-Math.max(0,box.top);
+    if(Math.abs(y-y0)>4&&Math.min(edge,top)<52){
+      sc.scrollTop+=(edge<top?1:-1)*Math.min(8,Math.ceil((52-Math.min(edge,top))/7)); paint();
+    }
+    d.frame=requestAnimationFrame(tick);
+  }
+  const on=(type,fn)=>window.addEventListener(type,fn,{capture:true,signal:d.events.signal});
+  on('pointermove',a=>{ if(a.pointerId===d.pid){ y=a.clientY; paint(); } });
+  on('pointerup',a=>{ if(a.pointerId===d.pid){ y=a.clientY; paint(); amOrdStop(true); } });
+  on('pointerdown',()=>amOrdStop());
+  on('keydown',a=>{ if(a.key==='Escape'){ a.preventDefault(); a.stopImmediatePropagation(); amOrdStop(); } });
+  on('blur',a=>{ if(a.target===window) amOrdStop(); });
+  for(const type of ['pointercancel','lostpointercapture','visibilitychange','pagehide']) on(type,()=>amOrdStop());
+  tick();
+}
 function wskSettings(i){
   if(i===10) return wskScreen();
   if(i===11) return '';
   const values={4:[amTagSorted().length+'種類',amWorks().length+'件'],6:[(state.amMh?.days?.[amLogDay(Date.now())]?.mh??'未設定')+' MH'],7:[staffList().length+'人'],9:[amPrePairItems().length+'項目']};
   const notes={4:['種類の 名前と 印','作業の 並びと 役割','厨房の 予定を 直す','印刷する 日を 選ぶ'],5:['作業の 場所を 決める'],6:['必要な 時間を 見る・書き出す'],7:['名前の 追加と 整理'],8:['担当する 人を 選ぶ'],9:['始める前に 確かめること']};
   let detail='';
-  if(i===4){ const use=amTagUse(); detail=amTagSorted().map((t,j)=>'<div class="wsk-line"><span>'+amNxStamp(t.k,28)+' '+escapeHtml(t.n)+'</span><small>'+(j+1)+'番 ・ '+(use[t.k]||0)+'件</small></div>').join(''); }
+  if(i===4) detail=amOrdList();
   if(i===6) detail=AM_BANDS.map((b,j)=>'<div class="wsk-line"><b>'+b.label+' '+b.s+'-'+b.e+'時</b><span>人の比 '+(state.amMh?.ratio?.[j]??'−')+'　レジ '+(state.amMh?.register?.[j]??'−')+'人</span></div>').join('');
   if(i===7) detail=staffList().map(n=>'<div class="wsk-line"><b>'+escapeHtml(n)+'</b></div>').join('');
   if(i===9) detail=amPrePairItems().map((a,j)=>'<div class="wsk-line"><span>'+escapeHtml(a.ja)+'</span><small>'+(j+1)+'番</small></div>').join('');
@@ -14628,6 +14740,7 @@ function wskSettings(i){
   return '<div class="wsk-card">'+(items[i]||[]).map(([label,action],j)=>'<div class="wsk-line"><div><b>'+label+'</b><br><small>'+notes[i][j]+'</small></div>'+wskBtn((values[i]?.[j]||'ひらく')+' ›',action)+'</div>').join('')+'</div>'+(detail?'<div class="wsk-card wsk-values">'+detail+'</div>':'');
 }
 function wskRender(){
+  if(typeof _ordDrag!=='undefined'&&_ordDrag) return;
   if(!isAdmin||currentView!=='dashboard'||wsk.edit) return;
   const root=document.getElementById('wsk-root'), now=Date.now(), i=wsk.page, act=wskActions(now);
   if(!wsk.day||wsk.day<wskWeek()) wsk.day=wskWeek();
@@ -14647,7 +14760,7 @@ function wskRender(){
   const scroll=root.querySelector('.wsk-content')?.scrollTop||0, menu=root.querySelector('nav')?.scrollTop||0;
   const nav=wskTitles.map((name,j)=>(groups[j]?'<small>'+groups[j]+'</small>':'')+wskBtn(name,'wskGo('+j+')',i===j?'wsk-on':'').replace('</button>',(!j?badge:'')+'</button>')).join('');
   root.className='wsk-root'+(i<0?' wsk-menu':'');
-  root.innerHTML='<nav>'+nav+'</nav><div class="wsk-content">'+wskBtn('‹ 管理','wskGo(-1)','wsk-back')+'<h2>'+(wskTitles[i]||'管理')+'</h2><div id="wsk-body"></div></div>';
+  root.innerHTML='<nav>'+nav+'</nav><div class="wsk-content">'+wskBtn('‹ 管理','wskGo(-1)','wsk-back')+'<h2>'+(i===4?'種類と順番':wskTitles[i]||'管理')+'</h2><div id="wsk-body"></div></div>';
   root.parentElement.style.padding='0';
   root.style.setProperty('--room',Math.max(380,innerHeight-root.getBoundingClientRect().top)+'px');
   root.querySelector('h2').hidden=i===3;
@@ -15431,6 +15544,7 @@ function updateMapBadge(){
    kind：'card'＝点検カード（下に名前のボタンを固定）／true・'wide'＝広い窓／そのほか＝ふつう。
    name：同じ名前の窓を描き直す時は、送った位置（スクロール）を保つ（表の下の方を押しても、上に戻らないように） */
 function _amSheet(html, kind, name){
+  if(typeof _ordDrag!=='undefined'&&_ordDrag) amOrdStop();
   let m=document.getElementById('am-sheet');
   if(!m){ m=document.createElement('div'); m.id='am-sheet'; m.className='am-overlay'; document.body.appendChild(m); m.addEventListener('click',e=>{ if(e.target===m)amOverlayTap(); }); }   // 5.13 B：窓の外（暗い所）を押した時は amOverlayTap（入れた物が ある「作業の内容」の窓は 閉じない）
   if(m.dataset.name==='ho-edit'||m.dataset.name==='handover') amHoClearEditDraft(m);
@@ -15452,7 +15566,9 @@ function amNxCarryK(id){ try{ const rs=amNxRunsOrDorm(id); return rs.length?Stri
 function amNxCarryGet(id){ const k=amNxCarryK(id), c=k?_amNxCarry[k]:null; return (c&&c.w===id)?c:null; }
 function amNxCarryPrune(){ const m=amRunMap(); Object.keys(_amNxCarry).forEach(k=>{ if(!amRunOk(m[k])) delete _amNxCarry[k]; }); }
 function amNxCarryPut(c){ try{ if(!c||c.af||!amNxOn()) return; const v=c.vals||{}; if(!Object.keys(v).length&&!c.df) return; const k=amNxCarryK(c.id); if(!k) return; if(c.rk&&c.rk!==k) return; _amNxCarry[k]={w:c.id, vals:Object.assign({},v), df:!!c.df}; }catch(_){} }
-function amCloseSheet(){ if(typeof wsk!=='undefined'){
+function amCloseSheet(){
+  if(typeof _ordDrag!=='undefined'&&_ordDrag) amOrdStop();
+  if(typeof wsk!=='undefined'){
   if(wsk.page===0&&currentView==='dashboard'&&document.getElementById('am-sheet')?.classList.contains('show')) queueMicrotask(wskRender);
   wsk.edit=false; wsk.templates=null; } const m=document.getElementById('am-sheet'); if(m){ if(m.classList.contains('wsk-editor')){ m.style.height=''; document.body.append(m); }  if(m.dataset.name==='handover') amHoKeepTaskDraft(m); if(m.dataset.name==='ho-edit'||m.dataset.name==='handover') amHoClearEditDraft(m); if(m.dataset.name==='names'){ try{ const H=window.parent!==window&&window.parent.V2APP; if(H&&H.namesDone) H.namesDone(); }catch(_){} }   /* 5.27：名前の 窓を 閉じたら 入口の タブを ワークスケジュールに 戻す */ m.classList.remove('show','wsk-editor'); m.dataset.name=''; } amNxCarryPut(_amCard); _amCard=null; amCardDraftSave(); if(_amMoving){ _amMoving=null; } amMoveBar(); if(_amfSel) amFSel(null); }   // 5.8：窓を閉じたら、地図の青いわくを 1 の行に戻す（列の行を押して開いたカードの間は 囲ったまま・閉じたら戻る）
 /* ===== 5.13（2026-10-18・店長「全部おすすめで」）：登録の窓の「守り」A〜E。保存の形は 変えない ===== */
@@ -17327,13 +17443,23 @@ function amTagRank(){
 function amTagSorted(){ const r=amTagRank(); return amTagAll().filter(t=>!t.del).sort((a,b)=>r[a.k]-r[b.k]); }
 /* 種類を 1つ 上／下へ（管理者）。全部の 種類に o を 書く（変わった 物だけ。鍵ごと・欄ごとの 合成なので 2台でも 消えない） */
 function amTagMove(k,dir){
-  if(!isAdmin) return; const L=amTagSorted(), i=L.findIndex(t=>t.k===k), j=i+(+dir); if(i<0||j<0||j>=L.length) return;
-  const x=L[i]; L[i]=L[j]; L[j]=x;
+  if(!isAdmin) return; const L=amTagSorted(), i=L.findIndex(t=>t.k===k), j=i+(+dir); if(i<0||!Number.isInteger(j)||j===i||j<0||j>=L.length) return;
+  const x=L.splice(i,1)[0], changed=[]; L.splice(j,0,x);
   const nt=Object.assign({},amTagsRaw()); let n=0;
-  L.forEach((tg,idx)=>{ const old=amTagRec(tg.k), r=old?Object.assign({},old):{}; if(r.o!==idx+1){ r.o=idx+1; nt[tg.k]=r; n++; } });
+  L.forEach((tg,idx)=>{ const old=amTagRec(tg.k), r=old?Object.assign({},old):{}; if(r.o!==idx+1){ changed.push([tg.k,r.o,idx+1]); r.o=idx+1; nt[tg.k]=r; n++; } });
   if(n){ state.amTags=nt; amSave(); }
-  renderMapView(); if(amSheetName()==='nxord'||(amSheetName()==='works'&&amNxOn())) amNxOrderPanel(); else amTagPanelIf();
-  amSnack(`種類「${x.n}」を ${dir<0?'上':'下'}へ`,false);
+  renderMapView(); amOrdRefresh(); amTagPanelIf();
+  amSnack(`種類「${x.n}」を ${dir<0?'上':'下'}へ`,false,'元に戻す',()=>{
+    if(!isAdmin) return;
+    const tags={...amTagsRaw()}; let count=0;
+    for(const [key,old,after] of changed){
+      const r=amTagRec(key); if(!r||r.del||r.o!==after) continue;
+      const rec={...r}; if(old===undefined) delete rec.o; else rec.o=old;
+      if(Object.keys(rec).length) tags[key]=rec; else delete tags[key];
+      count++;
+    }
+    if(count){ state.amTags=tags; amSave(); renderMapView(); amOrdRefresh(); amTagPanelIf(); amSnack('元に戻しました',false); }
+  });
 }
 /* 作業の 順（売場も 売場以外も 1本）：seq の 小さい順 → seq の 無い 作業は 今までの 高・中・低 → 登録の 順（売場の作業どうしの 前後は amOrdered と 同じ） */
 function amNxOrdered(works){
@@ -17356,9 +17482,16 @@ function amNxWPlace(id,pos,dir){
   const sq=x=>amSeqOf(by[x.id]||x,null), p=arr.indexOf(w), prev=arr[p-1]||null, next=arr[p+1]||null; let n=0;
   const renum=()=>{ n=amSeqRenumber(arr,by,id); };
   if(arr.every(x=>sq(x)!=null)&&by[id]){ const ps=prev?sq(prev):0, ns=next?sq(next):ps+2000, mid=Math.floor((ps+ns)/2); if(mid>ps&&mid<ns){ by[id].seq=mid; n=1; } else renum(); } else renum();
-  if(n) amSave();
-  _amSeqUndo=()=>{ _amSeqUndo=null; amSeqRestore(snap); if(amSheetName()==='nxord'||(amSheetName()==='works'&&amNxOn())) amNxOrderPanel(); renderMapView(); amSnack('元に戻しました',false); };
-  if(amSheetName()==='nxord'||(amSheetName()==='works'&&amNxOn())) amNxOrderPanel(); renderMapView();
+  if(!n) return;
+  const changed=snap.filter(([key,old])=>by[key]&&sq(by[key])!==old).map(([key,old])=>[key,old,sq(by[key])]);
+  amSave();
+  _amSeqUndo=()=>{
+    _amSeqUndo=null; if(!isAdmin) return;
+    const now=new Map(amSeqSnap());
+    amSeqRestore(changed.filter(([key,,after])=>now.get(key)===after));
+    amOrdRefresh(); renderMapView(); amSnack('元に戻しました',false);
+  };
+  amOrdRefresh(); renderMapView();
   amSnack(`${amIsOff(w)?(w.name||''):amBaseName(w)} を ${dir?(dir<0?'上へ':'下へ'):(pos+1)+'番へ'}`,false,'元に戻す',amSeqUndoRun);
 }
 /* ▶ の 印 → 列の 1件の 鍵（あとの作業は 元の作業＋元の記録の 時刻） */
@@ -18389,7 +18522,7 @@ function amRgKindNum(id){ const w=amWork(id); return w?amDenseNums(amNxOrdered()
 function amRgNxHtml(v){
   const can=amRgNxCan();
   const tags=amTagSorted(), L=(_amRg.sort==='seq'?amNxOrdered():amRgOrder(v)).filter(amRgPass), use=amTagUse(), kOf=w=>String(w.kind==null?'':w.kind);
-  const th=tags.map((t,i)=>`<div class="nxo-r"><span class="nxo-i num">${i+1}</span>${amNxStamp(t.k,26)}<span class="nxo-n"><b>${escapeHtml(t.n)}</b><small>${use[t.k]||0}件${t.hide?'・隠している':''}</small></span><button type="button" class="nxo-b" data-k="${escapeHtml(t.k)}" onclick="amTagMove(this.dataset.k,-1)" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" class="nxo-b" data-k="${escapeHtml(t.k)}" onclick="amTagMove(this.dataset.k,1)" aria-label="下へ"${i<tags.length-1?'':' disabled'}>↓</button></div>`).join('');
+  const th=tags.map((t,i)=>`<div class="nxo-r"><span class="nxo-i num">${i+1}</span>${amNxStamp(t.k,26)}<span class="nxo-n"><b>${escapeHtml(t.n)}</b><small>${use[t.k]||0}件${t.hide?'・隠している':''}</small></span><button type="button" class="nxo-b" data-k="${escapeHtml(t.k)}" onclick="amTagMove(this.dataset.k,-1)" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" class="nxo-b" data-k="${escapeHtml(t.k)}" onclick="amTagMove(this.dataset.k,1)" aria-label="下へ"${i<tags.length-1?'':' disabled'}>↓</button>${amOrdGrip(t.k,t.n,i+1)}</div>`).join('');
   const groups=tags.map(t=>({k:t.k, n:t.n})), known={}; groups.forEach(x=>{ known[x.k]=1; });
   L.forEach(w=>{ const k=kOf(w); if(!known[k]){ known[k]=1; groups.push({k, n:k?amKindName(k):'（種類を 決めていない）'}); } });
   /* 5.26（テス：遠くへ 動かしやすく）：番号を 押す → その 作業を 動かす 形（同じ 種類の 行に「ここへ」・上に「いちばん上へ／いちばん下へ／やめる」）。↑↓ は 今までどおり */
@@ -20096,7 +20229,7 @@ function amRgNxCard(w,v,ws,i,nums,can,mvHere,mvW){
   const num=can?`<button type="button" class="nxo-i num" data-w="${id}" onclick="_nxo.mv=(_nxo.mv===this.dataset.w?'':this.dataset.w);amOpenWorks()" aria-label="${nums[w.id]}番（押すと 動かす）">${nums[w.id]}</button>`:'';
   const addW=amNxOn()&&_amMoving?amWork(_amMoving):null;
   const me=mvHere&&mvW.id===w.id, moving=escapeHtml(String(mvW?mvW.id:''));
-  const controls=can?`<button type="button" class="nxo-same" data-w="${id}" onclick="amNxWSame(this.dataset.w)" aria-pressed="${same}"${i?'':' disabled'}>上と同じ</button>`+(mvHere&&!me?`<button type="button" class="nxo-here" data-w="${moving}" onclick="amNxWPlace(this.dataset.w,${i})">ここへ</button>`:`<button type="button" class="nxo-b" data-w="${id}" onclick="amNxWMove(this.dataset.w,-1)" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" class="nxo-b" data-w="${id}" onclick="amNxWMove(this.dataset.w,1)" aria-label="下へ"${i<ws.length-1?'':' disabled'}>↓</button>`):'';
+  const controls=can?`<button type="button" class="nxo-same" data-w="${id}" onclick="amNxWSame(this.dataset.w)" aria-pressed="${same}"${i?'':' disabled'}>上と同じ</button>`+(mvHere&&!me?`<button type="button" class="nxo-here" data-w="${moving}" onclick="amNxWPlace(this.dataset.w,${i})">ここへ</button>`:`<button type="button" class="nxo-b" data-w="${id}" onclick="amNxWMove(this.dataset.w,-1)" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" class="nxo-b" data-w="${id}" onclick="amNxWMove(this.dataset.w,1)" aria-label="下へ"${i<ws.length-1?'':' disabled'}>↓</button>`)+amOrdGrip(w.id,amIsOff(w)?w.name||'':amBaseName(w),nums[w.id],w.kind??''):'';
   return `<div class="amw-row rg-card${amIsOff(w)?' rg-off':''}${amRgRest(w)?' rest':''}${open?' open':''}" data-row="${id}"><div class="nxo-r${tied?' same':''}${me?' mv':''}">${num}<button type="button" class="rg-tg rg-nx-tg" data-w="${id}" onclick="amRgTap(this.dataset.w)" aria-expanded="${open}">${body}</button>${addW?(addW.id!==w.id&&String(addW.kind||'')===String(w.kind||'')?`<button type="button" class="nxo-here" data-w="${id}" onclick="amRowTap(this.dataset.w)">ここへ</button>`:''):controls}</div>${open?amRgEx(w,v):''}</div>`;
 }
 function amRgListHtml(v,mv){
@@ -20133,6 +20266,7 @@ function amRgKindSel(all){
 }
 /* 検索の文字を 打っている間は、カードの 並びだけ 描き直す（入れている欄・上の絞りは さわらない） */
 function amRgRefresh(){
+  if(typeof _ordDrag!=='undefined'&&_ordDrag) return;
   const el=document.getElementById('rg-list'); if(!el||amSheetName()!=='works'){ return; }
   const v=amWorksView(); el.innerHTML=amRgListHtml(v,_amMoving);
   const tg=document.getElementById('rg-kind-order');
@@ -20161,6 +20295,7 @@ function amRgHere(e,id){ if(e) e.stopPropagation(); if(!isAdmin||_amMoving) retu
 function amRgMoveStart(e,id){ if(e) e.stopPropagation(); amMoveStart(id); }
 function amRgDup(e,id){ if(e) e.stopPropagation(); if(!isAdmin||_amMoving||!amWork(id)) return; _amfHold=amFT()+AM_HOLD_MS; amEditWork('',undefined,id); }
 function amOpenWorks(){
+  if(typeof _ordDrag!=='undefined'&&_ordDrag) return;
   if(!isAdmin)return;
   if(_amMoving&&!amWork(_amMoving)) _amMoving=null;
   const bo=document.querySelector('#am-sheet .rg-body'), prev=amSheetName(), keep=(bo&&prev==='works')?bo.scrollTop:(prev==='edit'?(_amRg.sc||0):0);   // 同じ窓の 描き直しは 今の位置／「作業の内容」から 戻った時は 開く前の位置（一覧に戻ると 位置を 失う、を 直した）
@@ -21987,6 +22122,7 @@ function renderDashTab(){
 function wsGameFxOn(){ return !wsViewHidden('game'); }
 function wsViewHidden(v){ return !window.WS_LEGACY && ['timeline','retire','thanks','game','store','floor','off'].indexOf(v) >= 0; }   // 5.27（店長 10/26「売り場以外ってタブは消していいかも」）：⏰ 売場以外 の 作業は、新しい 画面＝急ぐ順の 列／オフ＝売場マップの「⏰ 地図に ない 作業」で 見て 記録する
 function setView(v, openStaff = true){
+  if(typeof _ordDrag!=='undefined'&&_ordDrag) amOrdStop();
   if(isAdmin&&(v==='dashboard'||v==='tasklist')&&typeof wsk!=='undefined'){
     if(v==='tasklist') wsk.page=11;
     else if(currentView!=='dashboard') wsk.page=window.innerWidth<768?-1:0;
