@@ -6304,7 +6304,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.49.1';
+const APP_VERSION = '5.50.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -19599,7 +19599,9 @@ function amMhRead(box){
   const total=box.dataset.total===''?null:Number(box.dataset.total);
   if(hours.validity.badInput||minutes.validity.badInput||total!==null&&(!Number.isFinite(total)||total<=0)) return {err:'1回のMHは 0より 大きい 数に してください'};
   const min=total===null?null:total/n, rounded=Math.round(min);
-  if(min!==null&&(rounded<1||rounded>AM_GOAL_MAX)) return {err:'めやすが '+rounded+'分に なります。1〜'+AM_GOAL_MAX+'分に してください'};
+  // 前から入っている大きい数は、MHにさわらない保存まで止めない。
+  const touched=minutes.value!==minutes.defaultValue||n!==+people.defaultValue;
+  if(touched&&min!==null&&(rounded<1||rounded>AM_GOAL_MAX)) return {err:'めやすが '+rounded+'分に なります。1〜'+AM_GOAL_MAX+'分に してください'};
   if(box.dataset.personal){
     const values={};
     if(n!==+people.defaultValue) values.mhN=n;
