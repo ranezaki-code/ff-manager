@@ -5464,6 +5464,25 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 #wsk-root .ord-row button{padding-inline:6px}
 #wsk-root .wsk-band{font-size:13px;gap:4px}
 }
+
+/* 5.68：名前の札 */
+.ord-sub{padding:10px 10px 4px;color:#5B6B82;font-size:13px;font-weight:700}
+.ord-nogrip{flex:none;width:44px}
+.nxa-avw{position:relative;flex:none;display:inline-flex}
+.nxa-avw i{position:absolute;right:-6px;bottom:-5px;font-size:15px;font-style:normal;line-height:1}
+.nxa-who .wt{container-type:inline-size}
+.nxa-who b.nm{display:block;line-height:1.2}
+.nxa-who b.nm span{display:block;white-space:nowrap}
+.nxa-names .nxa-who b.nm{font-size:clamp(11px,calc(100cqw / var(--n)),16px)!important}
+.nxa-names .nxa-who b.nm.two{font-size:clamp(11px,calc(100cqw / var(--n)),14px)!important}
+.nxa-names .nxa-who .wt small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.25}
+#nx-wrap .nxa-names .nxa-who,#am-sheet .nxa-names .nxa-who{height:60px!important;min-height:60px!important;padding:4px 8px!important;gap:10px!important}
+.nxa-prn{margin-top:6px;color:#5B6B82;font-size:13px}
+.nxa-prn small{margin-left:8px;font-size:12px}
+@media(max-width:950px) and (min-width:621px){#nx-wrap .nxa-open .nxa-names,#nx-wrap .nxa-names{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #nx-wrap .nxa-names .nxa-who{gap:8px!important;padding:4px 6px!important}
+ #nx-wrap .nxa-names .nxa-who b.nm{font-size:clamp(11px,calc(100cqw / var(--n)),14px)!important}}
+.am-reg.nxo #nxo-works span.nxo-i{display:grid;place-items:center;align-self:center;width:44px;text-align:center;font-size:15px}
 </style>
 <!-- 統合アプリ(app.html)内で開かれた時だけ重複UIを隠す＋Gist同期を停止（単体URLでは従来通り） -->
 <script>window.__EMBEDDED=false;try{if(location.search.indexOf('embedded=1')>=0){window.__EMBEDDED=true;document.documentElement.classList.add('embedded-in-hub');}}catch(e){}</script>
@@ -6642,7 +6661,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.67.0';
+const APP_VERSION = '5.68.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15214,14 +15233,22 @@ function amOrdToggle(k){
   if(_ordOpen.has(k)) _ordOpen.delete(k); else _ordOpen.add(k);
   wskRender();
 }
+/* 1つの種類の中の並び。時刻が無い（時間帯ごと）作業は決めた順、時刻の作業は早い順。手で動かせるのは、同じ組（時間帯ごとどうし・同じ時刻どうし）だけ。 */
+function amOrdKind(ws){
+  const key=w=>amIsTimed(w)?amTimeKey(amTimes(w)[0]):-1, seq=new Map(ws.map((w,i)=>[w.id,i])), nums={}, at={};
+  const list=ws.slice().sort((a,b)=>key(a)-key(b)||seq.get(a.id)-seq.get(b.id)); let n=0;
+  list.forEach((w,i)=>{ const p=list[i-1], sq=amSeqOf(w); at[w.id]=key(w); if(!p||key(p)!==key(w)||sq==null||sq!==amSeqOf(p)) n++; nums[w.id]=n; });
+  const peers=w=>list.filter(x=>at[x.id]===at[w.id]);
+  return {list,nums,at,peers,head:w=>{ const i=list.indexOf(w), t=at[w.id]>=0; return list.some(x=>at[x.id]<0)&&at[list.at(-1).id]>=0&&(!i||t!==(at[list[i-1].id]>=0))?'<div class="ord-sub">'+(t?'時刻の作業（早い順）':'時間帯ごとの作業'+(list.filter(x=>at[x.id]<0).length>1?'（≡ で順番を変える）':''))+'</div>':''; }};
+}
 function amOrdList(editable=false){
   if(!isAdmin) return '';
   const works=amNxOrdered();
   return '<small>≡ をつかんで動かす</small><div>'+amTagSorted().map((t,i)=>{
-    const ws=works.filter(w=>String(w.kind??'')===t.k), open=_ordOpen.has(t.k), nums=amDenseNums(ws);
-    const rows=open?ws.map(w=>{
+    const ws=works.filter(w=>String(w.kind??'')===t.k), open=_ordOpen.has(t.k), od=amOrdKind(ws), nums=od.nums;
+    const rows=open?od.list.map(w=>{
       const name=amIsOff(w)?w.name||'':amBaseName(w);
-      return `<div class="ord-row ord-work"><span>${escapeHtml(name)}</span><small>${nums[w.id]}番</small>${amOrdGrip(w.id,name,nums[w.id],t.k)}</div>`;
+      return `${od.head(w)}<div class="ord-row ord-work"><span>${escapeHtml(name)}</span><small>${amIsTimed(w)?amTimes(w).map(t=>w.win?wskLabel(w,t):amTimeTxt(t)).join('・'):nums[w.id]+'番'}</small>${od.peers(w).length>1?amOrdGrip(w.id,name,nums[w.id],t.k).replace('<button ','<button data-t="'+od.at[w.id]+'" '):'<span class="ord-nogrip"></span>'}</div>`;
     }).join(''):'';
     return `<div class="ord-group"><div class="ord-row"><button type="button" class="ord-name" aria-expanded="${open}" data-k="${escapeHtml(t.k)}" onclick="amOrdToggle(this.dataset.k)">${amNxStamp(t.k,28)}<span class="ord-t">${escapeHtml(t.n)}</span><small>${i+1}番・${ws.length}件</small></button>${editable?wskBtn(wsk.tag===t.k?'閉じる':'直す','wskTag('+JSON.stringify(t.k)+')'):''}${amOrdGrip(t.k,t.n,i+1)}</div>${editable&&wsk.tag===t.k?amTagEditor(t,i):''}${rows}</div>`;
   }).join('')+'</div>';
@@ -15245,7 +15272,7 @@ function amOrdPlace(id,kind,target,list){
   return true;
 }
 function amOrdPeers(b){
-  return [...b.closest('.wsk-values,.nxo-l,.nm-l,#mi-edit-rows').querySelectorAll('.ord-grip')].filter(x=>x.dataset.kind===b.dataset.kind);
+  return [...b.closest('.wsk-values,.nxo-l,.nm-l,#mi-edit-rows').querySelectorAll('.ord-grip')].filter(x=>x.dataset.kind===b.dataset.kind&&x.dataset.t===b.dataset.t);
 }
 function amOrdKey(e,b){
   if((!isAdmin&&!(b.dataset.list==='names'&&amNamesAllowed()))||_ordDrag||!['ArrowUp','ArrowDown'].includes(e.key)) return;
@@ -15332,7 +15359,8 @@ function wskLearnLast(){
 }
 function wskLearnWorks(){
   const rank=amTagRank();
-  return amNxOrdered().slice().sort((a,b)=>(rank[a.kind]??99)-(rank[b.kind]??99));
+  const t=w=>amIsTimed(w)?amTimeKey(amTimes(w)[0]):-1;
+  return amNxOrdered().slice().sort((a,b)=>(rank[a.kind]??99)-(rank[b.kind]??99)||t(a)-t(b));
 }
 function wskLearnCell(w,n,done){
   const no=am539Restricted(w)&&!am539AllowedIds(w).includes('name:'+n), use=am539Tracked(w), state=done?'できる':no?'できる人に入っていません':use?'練習中':'記録なし';
@@ -18225,7 +18253,7 @@ function amNxWPlace(id,pos,dir){
     amOrdRefresh(); renderMapView(); amSnack('元に戻しました',false);
   };
   amOrdRefresh(); renderMapView();
-  amSnack(`${amIsOff(w)?(w.name||''):amBaseName(w)} を ${dir?(dir<0?'上へ':'下へ'):(pos+1)+'番へ'}`,false,'元に戻す',amSeqUndoRun);
+  amSnack(`${amIsOff(w)?(w.name||''):amBaseName(w)} ${dir?(dir<0?'を 上へ':'を 下へ'):'の 順番を 変えました'}`,false,'元に戻す',amSeqUndoRun);
 }
 /* ▶ の 印 → 列の 1件の 鍵（あとの作業は 元の作業＋元の記録の 時刻） */
 function amNxRid(r){ return (r&&r.sa)?String(r.w)+'@'+String(r.sa):String(r&&r.w); }
@@ -18748,7 +18776,7 @@ function amNxOpenHtml(x,q,here,hold,now){
   if(x.lock) who=`<div class="nxa-lockn">🔒 ${isFinite(x.lockAt)?amHM(x.lockAt)+' から ':''}始められます${amTr2('Not yet','अझै होइन')}</div>`;
   else { const names=[...new Set(staffList().concat(am539Restricted(x.w)?am539AllowedIds(x.w).map(id=>id.replace(/^name:/,'')):[]))];
     who=`<div class="q">だれが やりますか？<small>Who starts? / कसले सुरु गर्ने?</small></div>${names.length?`<div class="nxa-names">${names.map(n=>{ const full=(hold[n]||0)>=AM_NX_HOLD||!am539Allowed(x.w,n), c=amNxCol(n);
-      return `<button type="button" class="nxb nxa-who${full?' full':''}" style="--pc:${c}" data-w="${escapeHtml(x.id)}" data-n="${escapeHtml(n)}" onclick="amNxWhoTap(this)"${full?' disabled':''}>${amNxAv2(n,32)}<span class="wt"><b>${escapeHtml(n)}${full&&(hold[n]||0)>=AM_NX_HOLD?`：いま ${hold[n]}つ`:''}</b><small>${!am539Allowed(x.w,n)?'🔒 権限が ありません':full?AM_NX_HOLD+'つまで':am539Practice(x.w,n)?'🔰 練習中で 始めます':am539Learn(x.w,n)?.action==='done'?'習得ずみ':''}</small></span></button>`; }).join('')}</div>`:`<button type="button" class="nxb nxa-cl" data-w="${escapeHtml(x.id)}" onclick="amNxPick(this.dataset.w,true)">▶ 始める</button>`}`; }   // 名前の 登録が 0人の 店は 5.31 の 名前の 窓（名前なしで 始める）
+      return `<button type="button" class="nxb nxa-who${full?' full':''}" style="--pc:${c}" data-w="${escapeHtml(x.id)}" data-n="${escapeHtml(n)}" onclick="amNxWhoTap(this)"${full?' disabled':''}>${amNxWhoIn(n,!am539Allowed(x.w,n)?'🔒 権限なし':full?`いま ${hold[n]}つ`:am539Practice(x.w,n)?'🔰 練習中で 始めます':'')}</button>`; }).join('')}</div>${names.some(n=>am539Allowed(x.w,n)&&am539Practice(x.w,n))?'<div class="nxa-prn">🔰＝この作業は練習中<small>In training / सिक्दै</small></div>':''}`:`<button type="button" class="nxb nxa-cl" data-w="${escapeHtml(x.id)}" onclick="amNxPick(this.dataset.w,true)">▶ 始める</button>`}`; }   // 名前の 登録が 0人の 店は 5.31 の 名前の 窓（名前なしで 始める）
   const more=x.af?`amOpenAfter('${escapeHtml(String(x.w.id))}',${x.o.src})`:`amOpenArea(this.dataset.w)`;
   const gvOk=x.k==='fire'&&!x.lock&&amGvOn(), fr=gvOk&&amIsFresh(x.w);   // 5.31：おくれの 行だけ「🏳 諦める」。鮮度管理には 出さず 一言   // 5.32：店の 設定で 使わない 時は 出さない・諦められない 札は 設定から
   const frH=fr?(amGvCfg().set?`<div class="nxa-fr">🔒 「${escapeHtml(amGvNgName(x.w))}」の 作業は 最後まで（諦められません）<small>This kind cannot be given up / यो प्रकारको काम छोड्न मिल्दैन</small></div>`:`<div class="nxa-fr">🧊 食品の 安全のため 最後まで<small>Food safety: finish this one / खाद्य सुरक्षा: अन्त्यसम्म</small></div>`):'';   // 5.32：設定の ある 店は 札に 合う 一般の 文（無い 店は 今までの 文）
@@ -19251,7 +19279,7 @@ function amNxAfFoot(wid,src,o){
 /* 管理者：やる順（① 種類の 順 → ② 種類ごとの 作業の 順）。1行 44px・↑↓ は いつも 見える。押すと すぐ 保存 */
 function amNxOrderPanel(){ return amOpenWorks(); }
 function amRgKindOrder(){ amOpenWorks(); const t=document.getElementById('rg-kind-order'); if(t){ t.open=true; t.scrollIntoView({block:'start'}); } }
-function amRgKindNum(id){ const w=amWork(id); return w?amDenseNums(amNxOrdered().filter(x=>String(x.kind||'')===String(w.kind||'')))[id]:null; }
+function amRgKindNum(id){ const w=amWork(id); return w?amOrdKind(amNxOrdered().filter(x=>String(x.kind||'')===String(w.kind||''))).nums[id]:null; }
 function amRgNxHtml(v){
   const can=amRgNxCan();
   const tags=amTagSorted(), L=(_amRg.sort==='seq'?amNxOrdered():amRgOrder(v)).filter(amRgPass), use=amTagUse(), kOf=w=>String(w.kind==null?'':w.kind);
@@ -19260,10 +19288,10 @@ function amRgNxHtml(v){
   L.forEach(w=>{ const k=kOf(w); if(!known[k]){ known[k]=1; groups.push({k, n:k?amKindName(k):'（種類を 決めていない）'}); } });
   /* 5.26（テス：遠くへ 動かしやすく）：番号を 押す → その 作業を 動かす 形（同じ 種類の 行に「ここへ」・上に「いちばん上へ／いちばん下へ／やめる」）。↑↓ は 今までどおり */
   const mvW=can&&_nxo.mv?L.find(w=>w.id===_nxo.mv):null; if(_nxo.mv&&!mvW) _nxo.mv='';
-  const wh=groups.map(gp=>{ const ws=L.filter(w=>kOf(w)===gp.k); if(!ws.length) return ''; const nums=amDenseNums(ws), mvHere=!!mvW&&kOf(mvW)===gp.k, ew=mvHere?escapeHtml(mvW.id):'';
+  const wh=groups.map(gp=>{ const own=L.filter(w=>kOf(w)===gp.k); if(!own.length) return ''; const od=_amRg.sort==='seq'?amOrdKind(own):null, ws=od?od.list:own, nums=od?od.nums:amDenseNums(ws), mvHere=!!mvW&&kOf(mvW)===gp.k, ew=mvHere?escapeHtml(mvW.id):'';
     return `<div class="nxo-gh">${gp.k?amNxStamp(gp.k,22):''}<b>${escapeHtml(gp.n)}</b><small>${ws.length}件</small></div>`
       +(mvHere?`<div class="nxo-mvb"><b>「${escapeHtml(amIsOff(mvW)?(mvW.name||''):amBaseName(mvW))}」を 動かす：入れたい 行の「ここへ」</b><span><button type="button" class="nxo-t" data-w="${ew}" onclick="amNxWPlace(this.dataset.w,0)">⤒ いちばん上へ</button><button type="button" class="nxo-t" data-w="${ew}" onclick="amNxWPlace(this.dataset.w,${ws.length-1})">⤓ いちばん下へ</button><button type="button" class="nxo-t" onclick="_nxo.mv='';amNxOrderPanel()">やめる</button></span></div>`:'')
-      +ws.map((w,i)=>amRgNxCard(w,v,ws,i,nums,can,mvHere,mvW)).join(''); }).join('');
+      +ws.map((w,i)=>(od?od.head(w):'')+amRgNxCard(w,v,ws,i,nums,can,mvHere,mvW,od)).join(''); }).join('');
   return {th,wh:(can?'':amRgNxNote())+'<div class="nxo-l" id="nxo-works">'+wh+'</div>'};
 }
 /* 画面の 大きさ・上の帯の 高さが 変わった時は 描き直す（新しい 画面の 間だけ） */
@@ -19273,6 +19301,18 @@ function amRgNxHtml(v){
   try{ const ts=document.getElementById('top-stack'); if(ts&&window.ResizeObserver){ let h0=-1; new ResizeObserver(()=>{ const h1=Math.round(ts.getBoundingClientRect().height); if(h1!==h0){ h0=h1; re(); } }).observe(ts); } }catch(_){}
 })();
 /* 名前を えらぶ 窓の ボタン（2つ 取りかかり中の 人は 押せない） */
+function amNxNameLines(n){
+  const s=String(n||'').trim(), len=x=>Array.from(x).reduce((a,c)=>a+(/[ -~]/.test(c)?.55:1),0); let a=[s];
+  const p=s.search(/[(（]/);
+  if(p>0) a=[s.slice(0,p),s.slice(p)];
+  else if(len(s)>5.2){ const w=s.split(/\s+/); if(w.length>1) a=[w[0],w.slice(1).join(' ')]; else { const c=Array.from(s), h=Math.ceil(c.length/2); a=[c.slice(0,h).join(''),c.slice(h).join('')]; } }
+  return '<b class="nm'+(a.length>1?' two':'')+'" style="--n:'+Math.max(...a.map(len)).toFixed(1)+'">'+a.map(x=>'<span>'+escapeHtml(x)+'</span>').join('')+'</b>';
+}
+/* 名前の札の中身。🔰は 顔の印の 右下。ほかの ひとことは 1行 */
+function amNxWhoIn(n,sub){
+  const t=String(sub||''), pr=t.includes('練習中で'), rest=t.replace(/🔰 練習中で 始めます/,'').replace(/習得ずみ/,'').trim();
+  return '<span class="nxa-avw">'+amNxAv2(n,32)+(pr?'<i role="img" aria-label="練習中">🔰</i>':'')+'</span><span class="wt">'+amNxNameLines(n)+(rest?'<small>'+escapeHtml(rest)+'</small>':'')+'</span>';
+}
 function amNxPkBtn(n,on,act,free){   // 5.36.3：長い 印は「いま ◯◯ 中」に まぜず「長い ◯件」と 分ける。free＝動かす 印が 長い（数に 入らないので 断らない）
   const sh=act.filter(r=>r.by===n), lg=amNxLongRuns().filter(r=>r.by===n).length, full=!free&&sh.length>=AM_NX_HOLD, sub=[full?'いっぱい':(sh.length&&sh.length<AM_NX_HOLD)?'もう1つ 取れる':'', lg?`長い ${lg}件`:'', sh.length?`いま ${sh.map(r=>{ const w=amWork(r.w); return (w&&w.name)||''; }).join('・')} 中`:''].filter(Boolean).join('・');
   return `<button type="button" class="nx-pk${full?' full':''}" data-n="${escapeHtml(n)}" onclick="${on}"${full?' disabled':''}>${amNxAv(n,'big')}<span class="nx-pk-n">${escapeHtml(n)}</span>${sub?`<small>${escapeHtml(sub)}</small>`:''}</button>`;
@@ -19326,8 +19366,8 @@ function amNxNameSheet(m){
   const body=document.createElement('div'); body.className='nx-name-body';
   let start=false; Array.from(root.children).forEach(el=>{ if(el.classList.contains('nx-pks')) start=true; if(start) body.appendChild(el); }); root.appendChild(body);
   body.querySelectorAll('.nx-pks').forEach(el=>el.classList.add('nxa-names'));
-  body.querySelectorAll('.nx-pk').forEach(b=>{ const n=b.dataset.n||'', sub=b.querySelector('small'); b.title=sub?sub.textContent:'';
-    b.classList.add('nxb','nxa-who'); b.style.setProperty('--pc',amNxCol(n)); b.innerHTML=amNxAv2(n,32)+'<span class="wt"><b>'+escapeHtml(n)+'</b>'+(sub?'<small>'+escapeHtml(sub.textContent)+'</small>':'')+'</span>';
+  body.querySelectorAll('.nx-pk').forEach(b=>{ const n=b.dataset.n||'', sub=[...b.querySelectorAll('small')].map(x=>x.textContent).join(' '); b.title=sub;
+    b.classList.add('nxb','nxa-who'); b.style.setProperty('--pc',amNxCol(n)); b.innerHTML=amNxWhoIn(n,sub);
   });
 }
 const AM_PRE_DEFAULT={off:0,version:1,title:{ja:'業務開始前に 必ずやること',en:'Before starting work',ne:'काम सुरु गर्नुअघि गर्नुपर्ने काम'},intro:{ja:'上から順に。5つ終わってから、売場の仕事に入る',en:'Follow in order. Complete all five before starting work.',ne:'क्रमअनुसार पाँचै काम सकेपछि काम सुरु गर्नुहोस्।'},note:{ja:'体調がすぐれないときは、衛生点検の前に店長またはリーダークルーに伝える',en:'If you feel unwell, tell the manager or leader before the hygiene check.',ne:'अस्वस्थ भए सरसफाइ जाँचअघि प्रबन्धक वा टोली प्रमुखलाई भन्नुहोस्।'},items:[
@@ -20452,7 +20492,7 @@ function amNxGvSheet(){
   let body, q='';
   if(!G.y) body=`<div class="nxt-g">${AM_NX_GV.map(d=>`<button type="button" class="nxt-b calm" data-y="${d.y}" onclick="amNxGvPick(this.dataset.y)"><span class="ic" aria-hidden="true">${d.ic}</span><span class="tx"><b>${d.t}</b><small>${d.en} / ${d.ne}</small></span></button>`).join('')}</div><div class="nxt-f"><span>諦めても 記録は 残ります（店長の 📊 に 出ます）。きょうの 間は 戻せます</span><button type="button" class="nx-sub" onclick="amNxGvClose()">まちがえた（もどる）</button></div>`;
   else { const d=amNxGvDef(G.y), here=amNxStaffOrd(amNxHere(now)).map(h=>h.n) /* 5.32：登録の 並び */, rest=staffList().filter(x=>!here.includes(x)), names=G.mode==='all'?[]:(here.length?here.concat(G.others?rest:[]):rest);
-    const pk=names.map(nn=>`<button type="button" class="nx-pk nxb nxa-who" style="--pc:${amNxCol(nn)}" data-n="${e(nn)}" onclick="amNxGvOk(this.dataset.n)">${amNxAv2(nn,32)}<span class="wt"><b>${e(nn)}</b></span></button>`).join('');
+    const pk=names.map(nn=>`<button type="button" class="nx-pk nxb nxa-who" style="--pc:${amNxCol(nn)}" data-n="${e(nn)}" onclick="amNxGvOk(this.dataset.n)">${amNxWhoIn(nn,'')}</button>`).join('');
     const one=G.mode==='all'?`<button type="button" class="nxt-ok" id="nxgv-all" onclick="amNxGvOk('管理者')">🏳 ${n}件を 諦める<small>${d.ic} ${e(d.t)}・管理者</small></button>`:(names.length?'':`<button type="button" class="nxt-ok" id="nxgv-one" onclick="amNxGvOk('')">🏳 諦める<small>名前なし</small></button>`);
     q=`<div class="nx-sh-q">${d.ic} ${e(d.t)}${G.mode==='all'?'':amNxTr('Tap your name to give up','छोड्न आफ्नो नाम थिच्नुहोस्')}</div>`;
     body=`${pk?`<div class="nxa-names">${pk}</div>`:''}${one?`<div class="nxt-a single">${one}</div>`:''}<div class="nx-sh-f">${(G.mode!=='all'&&here.length&&rest.length&&!G.others)?`<button type="button" class="nx-sub" onclick="_amGv.others=true;amNxGvSheet()">ほかの人 ▾</button>`:''}<button type="button" class="nx-sub" onclick="_amGv.y='';amNxGvSheet()">理由に もどる</button><button type="button" class="nx-sub" onclick="amNxGvClose()">やめる</button></div>`; }
@@ -21014,14 +21054,16 @@ function amRgNxTags(v){
   const th=amRgNxHtml(v).th;
   return '<details id="rg-kind-order"><summary>① 種類の 順'+amTr2('Task type order','कामको प्रकारको क्रम')+'</summary><div class="nxo-l" id="nxo-tags">'+(amRgNxCan()?th:th.replace(/<button\b[^>]*>[\s\S]*?<\/button>/g,''))+'</div></details>';
 }
-function amRgNxCard(w,v,ws,i,nums,can,mvHere,mvW){
-  const id=escapeHtml(String(w.id)), open=_amRg.open===String(w.id), same=i>0&&amSeqOf(w)!=null&&amSeqOf(w)===amSeqOf(ws[i-1]), tied=amSeqOf(w)!=null&&ws.some(x=>x!==w&&amSeqOf(x)===amSeqOf(w));
+function amRgNxCard(w,v,ws,i,nums,can,mvHere,mvW,od){
+  const ps=od?od.peers(w):[], pi=ps.indexOf(w), kd=escapeHtml(String(w.kind??'')), free=can&&ps.length>1, near=mvHere&&od&&od.at[mvW.id]===od.at[w.id];
+  const id=escapeHtml(String(w.id)), open=_amRg.open===String(w.id), tied=amSeqOf(w)!=null&&ps.some(x=>x!==w&&amSeqOf(x)===amSeqOf(w));
   // 登録の札・訳・開いた中は共通。閉じた行の回数のマスは出さない。
   const card=amRgCard(w,v,null), body=card.slice(card.indexOf('<span class="rg-nm">'),card.indexOf('<span class="rg-when'))+(amIsTimed(w)?`<span class="rg-bd rg-tm">${amTimes(w).map(t=>w.win?wskLabel(w,t):amTimeTxt(t)).join('・')}</span>`:'');
-  const num=can?`<button type="button" class="nxo-i num" data-w="${id}" onclick="_nxo.mv=(_nxo.mv===this.dataset.w?'':this.dataset.w);amOpenWorks()" aria-label="${nums[w.id]}番（押すと 動かす）">${nums[w.id]}</button>`:'';
+  const num=can&&!free?`<span class="nxo-i num">${nums[w.id]}</span>`:can?`<button type="button" class="nxo-i num" data-w="${id}" onclick="_nxo.mv=(_nxo.mv===this.dataset.w?'':this.dataset.w);amOpenWorks()" aria-label="${nums[w.id]}番（押すと 動かす）">${nums[w.id]}</button>`:'';
   const addW=amNxOn()&&_amMoving?amWork(_amMoving):null;
   const me=mvHere&&mvW.id===w.id, moving=escapeHtml(String(mvW?mvW.id:''));
-  const controls=can?`<button type="button" class="nxo-same" data-w="${id}" onclick="amNxWSame(this.dataset.w)" aria-pressed="${same}"${i?'':' disabled'}>上と同じ</button>`+(mvHere&&!me?`<button type="button" class="nxo-here" data-w="${moving}" onclick="amNxWPlace(this.dataset.w,${i})">ここへ</button>`:`<button type="button" class="nxo-b" data-w="${id}" onclick="amNxWMove(this.dataset.w,-1)" aria-label="上へ"${i?'':' disabled'}>↑</button><button type="button" class="nxo-b" data-w="${id}" onclick="amNxWMove(this.dataset.w,1)" aria-label="下へ"${i<ws.length-1?'':' disabled'}>↓</button>`)+amOrdGrip(w.id,amIsOff(w)?w.name||'':amBaseName(w),nums[w.id],w.kind??''):'';
+  const mv=(d,l,t)=>`<button type="button" class="nxo-b" data-w="${id}" data-kind="${kd}" data-to="${ps[pi+d]?escapeHtml(String(ps[pi+d].id)):''}" onclick="amOrdPlace(this.dataset.w,this.dataset.kind,this.dataset.to)" aria-label="${l}"${ps[pi+d]?'':' disabled'}>${t}</button>`;
+  const controls=free?(mvHere&&!me?(near?`<button type="button" class="nxo-here" data-w="${moving}" data-kind="${kd}" data-to="${id}" onclick="amOrdPlace(this.dataset.w,this.dataset.kind,this.dataset.to)">ここへ</button>`:''):mv(-1,'上へ','↑')+mv(1,'下へ','↓'))+amOrdGrip(w.id,amIsOff(w)?w.name||'':amBaseName(w),nums[w.id],w.kind??'').replace('<button ','<button data-t="'+od.at[w.id]+'" '):'';
   return `<div class="amw-row rg-card${amIsOff(w)?' rg-off':''}${amRgRest(w)?' rest':''}${open?' open':''}" data-row="${id}"><div class="nxo-r${tied?' same':''}${me?' mv':''}">${num}<button type="button" class="rg-tg rg-nx-tg" data-w="${id}" onclick="amRgTap(this.dataset.w)" aria-expanded="${open}">${body}</button>${addW?(addW.id!==w.id&&String(addW.kind||'')===String(w.kind||'')?`<button type="button" class="nxo-here" data-w="${id}" onclick="amRowTap(this.dataset.w)">ここへ</button>`:''):controls}</div>${open?amRgEx(w,v):''}</div>`;
 }
 function amRgListHtml(v,mv){
@@ -21103,7 +21145,7 @@ function amOpenWorks(){
   _amSheet(`<div class="rg-top"><div class="rg-ttl"><div class="am-title"><span class="rg-t1">📝 作業の登録</span>${amTr2('Task setup','कार्य दर्ता')}</div><button type="button" class="rg-x" onclick="amCloseSheet()" aria-label="閉じる">×</button></div>
       <div class="rg-tools"><input type="text" id="rg-q" value="${escapeHtml(_amRg.q)}" placeholder="🔍 さがす" autocomplete="off" oninput="amRgQ(this.value)" aria-label="作業名でさがす">${amRgKindSel(all)}${sortSel}${_amSeqUndo?'<button type="button" class="rg-undo" onclick="amSeqUndoRun()">↩ 1つ前に戻す</button>':''}</div>
       <div class="rg-chips" role="group" aria-label="絞り">${chips}</div></div>
-    <div class="rg-body"><div class="rg-hint">番号が小さい作業からやります。作業を押すと開いて、回数をその場で直せます。${v.anySeq?'':'最初の番号は、今までの高 → 中 → 低と登録した順です。'}</div>
+    <div class="rg-body"><div class="rg-hint">クルーの一覧と同じで、種類の中は時刻の早い順です。順番を変えられるのは、時間帯ごとの作業と、同じ時刻の作業です。</div>
       ${amB7Note()}${amNxOn()?amRgNxTags(v):cols}<div class="rg-list${mv?' moving':''}" id="rg-list">${amRgListHtml(v,mv)}</div>
       <details class="amw-roles"><summary>✏️ 巡回の役割の説明を編集（売場マップの「？」の中に表示される文章）</summary>
         ${['blue','red','both'].map(k=>`<label><span class="am-ztag" style="background:${AM_ZONE[k].color}">${AM_ZONE[k].short}</span><textarea id="amw-role-${k}" rows="2" onchange="amSetRole('${k}',this.value)" placeholder="${escapeHtml(AM_ZONE[k].role)}">${escapeHtml(((state.amRoles||{})[k])||'')}</textarea></label>`).join('')}
