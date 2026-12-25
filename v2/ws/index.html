@@ -6840,7 +6840,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.91.0';
+const APP_VERSION = '5.92.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -17625,6 +17625,7 @@ function amShMapTap(ev){
   const svg=ev.currentTarget, g=ev.target.closest&&ev.target.closest('[data-sh]'); if(g) return amShTap(g.getAttribute('data-sh'));
   let best='', bd=24; svg.querySelectorAll('[data-sh] rect').forEach(q=>{ const b=q.getBoundingClientRect(), d=Math.hypot(Math.max(b.left-ev.clientX,0,ev.clientX-b.right),Math.max(b.top-ev.clientY,0,ev.clientY-b.bottom)); if(d<bd){ bd=d; best=q.parentNode.getAttribute('data-sh'); } }); if(best) amShTap(best);
 }
+function amShMine(r,now){ const a=!r.sa&&amWork(r.w); if(!a||!amShOn(a)) return false; const c=amCkNow(a,now), e=amShEnt(a.id), s=new Date(r.s).getTime(); return c.left>0&&c.keys.some((q,i)=>c.on[i]&&new Date(e[q]).getTime()>=s); }
 function amShStop(k){
   if(amFT()<(_amNx.hold||0)) return; const r=amRunMap()[k], now=Date.now(); if(!amRunOk(r)){ _amNx.ck=''; renderMapView(); return; }
   if(amNxRunTakenK(k,r)) return amRunCancel(k);
@@ -17632,7 +17633,7 @@ function amShStop(k){
   const mine=c.keys.some((q,i)=>c.on[i]&&new Date(e[q]).getTime()>=s0), mk='t~'+k+'~'+Math.max(1,Math.round((now-s0)/60000));
   if(mine) amCkEdit()[id][mk]=new Date(now).toISOString();
   amNxTakenOut(k); delete amRunEdit()[k]; delete _amNxCarry[k]; amRunSettle(); _amNx.ck=''; _amNx.sel=''; _amNx.hold=amFT()+AM_HOLD_MS; amSave(true); renderMapView();
-  amSnack((r.by?r.by+'：':'')+(c.n?c.n+'／'+c.keys.length+'棚 済み。':'')+'残り '+c.left+'棚は 一覧に残ります',false,'続ける',()=>{ if(k in amRunMap()||amNxRunsOfId(id,Date.now()).length) return; amRunEdit()[k]=snap; const x=amCkMap()[id]; if(x) delete x[mk]; _amNx.ck=k; amSave(true); renderMapView(); });
+  amSnack((r.by?r.by+'：':'')+(c.n?c.n+'／'+c.keys.length+'棚 済み。':'')+'残り '+c.left+'棚は 一覧に戻しました',false,'続ける',()=>{ if(k in amRunMap()||amNxRunsOfId(id,Date.now()).length) return; amRunEdit()[k]=snap; const x=amCkMap()[id]; if(x) delete x[mk]; _amNx.ck=k; amSave(true); renderMapView(); });
 }
 function amShBar(c){ return '<span class="sh-bar" role="img" aria-label="'+c.keys.length+'棚のうち '+c.n+'棚 済み"><i style="width:'+(c.keys.length?100*c.n/c.keys.length:0)+'%"></i></span><b class="sh-n">'+c.n+'／'+c.keys.length+'棚</b>'; }
 /* まだ終わっていない棚だけ（普段の地図の色・線） */
@@ -17657,7 +17658,7 @@ function amShHtml(r,now,W,H,ph){
     (its.length?'<details class="sh-it"><summary>やること '+its.length+'つ</summary><ol class="nxa-its">'+its.map(x=>'<li>'+escapeHtml(x[0])+(x[1]?'<small>だめな時：'+escapeHtml(x[1])+'</small>':'')+'</li>').join('')+'</ol></details>':'')+
     '<details class="sh-it"><summary>人を変える・一緒にやる</summary><div>'+am539TeamActions(r)+'</div></details></div></div>'+
     '<div class="sh-f"><button type="button" class="nxb trb" data-k="'+escapeHtml(r.k)+'" onclick="amNxTrbAskT(this.dataset.k)">! 困った<small>Problem / समस्या</small></button>'+
-    (c.left?'<button type="button" class="nxb st" data-k="'+escapeHtml(r.k)+'" onclick="amShStop(this.dataset.k)">ここまで（残り '+c.left+'棚）<small>Stop here / यहाँसम्म</small></button>':'<button type="button" class="nxb fin" data-k="'+escapeHtml(r.k)+'" onclick="amNxFinTap(this.dataset.k)">✓ 終わった<small>Done / सकियो</small></button>')+'</div></div>';
+    (c.left?'<button type="button" class="nxb st" data-k="'+escapeHtml(r.k)+'" onclick="amShStop(this.dataset.k)">✓ ここまで完了<small>残り '+c.left+'棚は 一覧に戻る ・ Done so far / यहाँसम्म सकियो</small></button>':'<button type="button" class="nxb fin" data-k="'+escapeHtml(r.k)+'" onclick="amNxFinTap(this.dataset.k)">✓ 終わった<small>Done / सकियो</small></button>')+'</div></div>';
 }
 function amShFit(){ const p=document.querySelector('.nxa-ck.sh'); if(!p){ _amNx.shSc=0; return; } amLblGuard(p.querySelector('svg')); const l=p.querySelector(p.classList.contains('rot')||p.classList.contains('ph')?'#sh-l':'#sh-l'); l.scrollTop=_amNx.shSc||0; l.addEventListener('scroll',()=>{ _amNx.shSc=l.scrollTop; },{passive:true}); }
 function amCkKeys(a){ if(typeof amShOn==='function'&&amShOn(a)) return amNxCellsOf(a).map(id=>'c_'+id); const seen={}; return (a&&Array.isArray(a.items)?a.items:[]).map(x=>{ const t=Array.isArray(x)?x:[x,'']; const h=amCkHash(String(t[0]==null?'':t[0])+'\u0001'+String(t[1]==null?'':t[1])), n=seen[h]||0; seen[h]=n+1; return n?h+'.'+n:h; }); }
@@ -19341,7 +19342,7 @@ function amNxRunRowHtml(r,now,ph,dup,hoLab,wide=false,rank=0,take=false){   // 5
   const xg=amNxLongX(r,now);   // 5.34 ⑥：目標の 2倍を すぎた 行は「目標の ◯倍」を うすく（5.36.2：どの 店も）
   // 5.89（れんさん「新聞の方太くない？」）：1人で練習中の作業は ほかの行と同じ形に。長い説明は 行を押した窓に出す
   const solo=am539People(r).length===1&&am539People(r)[0].n===r.by&&!am539TeamState(r).rejected.length, prac=solo&&!!r.by&&am539Practice(L.base,r.by);
-  return `<div class="nx547-run${am539People(r).length>1?' team':''}"><button type="button" class="nxb nxa-rn${ov?' over':''}${_amNx.ck===r.k?' sel':''}" data-w="r:${escapeHtml(r.k)}" data-k="${escapeHtml(r.k)}" style="--pc:${c};--pt:${amNxTint(c)}" onclick="amNxCkOpen(this.dataset.k)">${rank?`<span class="rk num">${rank}</span>`:''}${solo&&r.by?amNxAv2(r.by,30):''}<span class="nm">${wide?amNxStamp(L.tag,18):''}<span>${amCtrSide(L.base)}${hoLab?`<span class="nxa-ho">${hoLab}</span> `:''}${escapeHtml(L.name)}${dup?'<span class="wn">⚠ 別の 印も あります</span>':''}${solo&&r.by?'':am539PeopleHtml(r,L.base)}</span>${amNxLongLateHtml(r,now)}<small class="nx-ran">${r.by?escapeHtml(r.by)+'・':''}${g?`<span class="nx-mbar${mn>g?' over':''}" aria-hidden="true"><i style="width:${Math.min(100,Math.round(mn/g*100))}%"></i></span>`:''}<b>${mn}分</b>たちました${g?"<span class='gl'> ／ めやす "+g+"分</span>":""}</small>${prac?'<small class="nx-prac">🔰 練習中<span class="gl">・習得ずみの人に聞きながら</span></small>':''}${amNxRunSchedule(r,now)}</span><span class="tm num">${ck?amShOn(w)?`<b class="sh-n">${ck.n}／${ck.keys.length}棚</b>`:`<br>✓${ck.n}/${ck.keys.length}`:''}${xg&&!take?`<br><small class="xg">目標の ${xg}倍</small>`:lg0&&!take?'<br><small class="xg">長い</small>':''}</span></button>${take?`<button type="button" class="nxb nx547-take" data-k="${escapeHtml(r.k)}" onclick="amNxTake(this.dataset.k)">代わりにやる<small>Take over / सट्टामा गर्ने</small></button>`:''}<button type="button" class="nxb nx547-end" data-k="${escapeHtml(r.k)}" onclick="amNxFinTap(this.dataset.k,true)">✓ 終わった<small>Done / सकियो</small></button></div>`;
+  return `<div class="nx547-run${am539People(r).length>1?' team':''}"><button type="button" class="nxb nxa-rn${ov?' over':''}${_amNx.ck===r.k?' sel':''}" data-w="r:${escapeHtml(r.k)}" data-k="${escapeHtml(r.k)}" style="--pc:${c};--pt:${amNxTint(c)}" onclick="amNxCkOpen(this.dataset.k)">${rank?`<span class="rk num">${rank}</span>`:''}${solo&&r.by?amNxAv2(r.by,30):''}<span class="nm">${wide?amNxStamp(L.tag,18):''}<span>${amCtrSide(L.base)}${hoLab?`<span class="nxa-ho">${hoLab}</span> `:''}${escapeHtml(L.name)}${dup?'<span class="wn">⚠ 別の 印も あります</span>':''}${solo&&r.by?'':am539PeopleHtml(r,L.base)}</span>${amNxLongLateHtml(r,now)}<small class="nx-ran">${r.by?escapeHtml(r.by)+'・':''}${g?`<span class="nx-mbar${mn>g?' over':''}" aria-hidden="true"><i style="width:${Math.min(100,Math.round(mn/g*100))}%"></i></span>`:''}<b>${mn}分</b>たちました${g?"<span class='gl'> ／ めやす "+g+"分</span>":""}</small>${prac?'<small class="nx-prac">🔰 練習中<span class="gl">・習得ずみの人に聞きながら</span></small>':''}${amNxRunSchedule(r,now)}</span><span class="tm num">${ck?amShOn(w)?`<b class="sh-n">${ck.n}／${ck.keys.length}棚</b>`:`<br>✓${ck.n}/${ck.keys.length}`:''}${xg&&!take?`<br><small class="xg">目標の ${xg}倍</small>`:lg0&&!take?'<br><small class="xg">長い</small>':''}</span></button>${take?`<button type="button" class="nxb nx547-take" data-k="${escapeHtml(r.k)}" onclick="amNxTake(this.dataset.k)">代わりにやる<small>Take over / सट्टामा गर्ने</small></button>`:''}<button type="button" class="nxb nx547-end" data-k="${escapeHtml(r.k)}" onclick="amNxFinTap(this.dataset.k,true)">${amShMine(r,now)?'✓ ここまで完了<small>Done so far / यहाँसम्म</small>':!r.sa&&amShOn(w)&&ck&&ck.left?'棚を ✓ する<small>Open map / नक्सा</small>':'✓ 終わった<small>Done / सकियो</small>'}</button></div>`;
 }
 /* 5.34 ⑥：戻る 時刻を すぎた 印の「目標の ◯倍」（始めてからの 分。小数 1けた・切り捨て）。目標の 無い 作業・あとの 作業は ''（長いかは amNxIsLong で 見る）。5.36.5：戻る 時刻より 前は ''（5.36 の 行と 同じ） */
 function amNxLongX(r,now){
@@ -19887,6 +19888,7 @@ function amNxFinTap(k,quick=false){
   if(quick){
     const r=amRunMap()[k]; if(!amRunOk(r)) return;
     const w=amWork(r.w);
+    if(amShMine(r,Date.now())) return amShStop(k);   // 5.92（れんさん「完了押したらタスク一覧に戻ったりした方がいい」）
     const input=w&&!r.sa&&(w.items?.length||amCkOn(w)||amVals(w).length||amQz(w).length||
       amIsFresh(w)||amIsFreshLegacy(w)||amRecheckMin(w)||w.mhN>1);
     if(!w||input||am539People(r).length!==1||amNxRunPast(r)) return amNxCkOpen(k);

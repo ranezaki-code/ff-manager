@@ -21,15 +21,16 @@ test('5.47 行の状態と翻訳',()=>{
   }
 });
 test('5.47 直接完了・入力窓・複数人・連打',()=>{
-  let done=0,open=0,t=1,w={};
+  let done=0,open=0,stop=0,t=1,w={};
   const tap=vm.runInNewContext('('+body('amNxFinTap')+')',{
     amFT:()=>t,_amNx:{},AM_HOLD_MS:500,amRunMap:()=>({k:{w:'a'}}),amRunOk:Boolean,amWork:()=>w,
     am539People:()=>Array(w.team||1),amNxRunPast:()=>false,amCkOn:()=>false,amVals:()=>w.vals||[],amQz:()=>w.q||[],amIsFresh:()=>w.fresh,amIsFreshLegacy:()=>false,amRecheckMin:()=>w.re,
-    amNxCkOpen:()=>open++,amRunEnd:()=>done++
+    amNxCkOpen:()=>open++,amRunEnd:()=>done++,amShMine:()=>!!w.sh,amShStop:()=>stop++
   });
   tap('k',true);t+=499;tap('k',true);assert.equal(done,1);
   for(w of [{items:['a']},{vals:[1]},{q:[1]},{fresh:true},{re:1},{team:2},{mhN:2}]){t+=501;tap('k',true);}
   assert.deepEqual([done,open],[1,7]);
+  w={sh:1};t+=501;tap('k',true);assert.deepEqual([done,open,stop],[1,7,1]);   // 5.92：棚の途中は 記録せず 一覧に戻す
 });
 const shoot=path.resolve(root,'../shoot.mjs');
 function capture(size,scenes,EV){
