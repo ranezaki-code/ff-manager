@@ -5579,6 +5579,10 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .mhg-e{color:#C92A2A;font-weight:700;margin:6px 0}
 .nxa-mhc span,.wsk-mhbox small{font-weight:700}.nxa-mhc .over,.wsk-mhbox .over{color:#C92A2A}
 @media(max-width:620px){.mhg-f{grid-template-columns:1fr}.mhg-f.w{grid-template-columns:repeat(4,1fr)}}
+/* 5.77 */
+.mhc .mhc-h{margin:16px 0 0;justify-content:center;font-size:15px;color:#43536B}
+.wsk-mhbox em{font-style:normal;font-size:15px;color:#1D4ED8}
+.nxa .nxa-mhc .am-cfgbtn:first-child{display:flex;gap:12px;align-items:baseline}
 </style>
 <!-- 統合アプリ(app.html)内で開かれた時だけ重複UIを隠す＋Gist同期を停止（単体URLでは従来通り） -->
 <script>window.__EMBEDDED=false;try{if(location.search.indexOf('embedded=1')>=0){window.__EMBEDDED=true;document.documentElement.classList.add('embedded-in-hub');}}catch(e){}</script>
@@ -6757,7 +6761,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.76.0';
+const APP_VERSION = '5.77.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15660,7 +15664,7 @@ function wskRender(){
   const search=query&&{active:document.activeElement===query,start:query.selectionStart,end:query.selectionEnd,dir:query.selectionDirection,left:filter.scrollLeft,inputLeft:query.scrollLeft,
     kind:selected===0?null:selected===filter.children.length-2?'rest':filter.querySelector('.wsk-on')?.textContent.replace(/ [0-9]+$/,'')};
   const scroll=root.querySelector('.wsk-content')?.scrollTop||0, menu=root.querySelector('nav')?.scrollTop||0;
-  const mhp=amMhCutNow(now), mhg=amMhGoal(mhp.day), mhBox='<button type="button" class="wsk-mhbox" onclick="amMhCutOpen()" aria-label="今日の必要MH '+amMhText(mhp.need)+'。くわしく"><small>今日の必要MH</small><b>'+amMhText(mhp.need)+'</b><span><i style="width:'+(mhp.need>0?Math.min(100,100*mhp.done/mhp.need):0)+'%"></i></span><small>済 '+amMhText(mhp.done)+'・残り '+amMhText(Math.max(0,mhp.need-mhp.done))+'</small>'+(mhg?'<small class="'+(mhp.need>mhg.mh+.05?'over':'')+'">目標から使える '+amMhText(mhg.mh)+'</small>':'')+'</button>';
+  const mhp=amMhCutNow(now), mhg=amMhGoal(mhp.day), mhBox='<button type="button" class="wsk-mhbox" onclick="amMhCutOpen()" aria-label="今日のマンアワー。くわしく"><small>今日の必要MH</small><b>'+(mhg?amMhText(mhg.mh):'<em>目標を入れる</em>')+'</b><small>スケジュールのMH</small><b class="'+(mhg&&mhp.need>mhg.mh+.05?'over':'')+'">'+amMhText(mhp.need)+'</b><span><i style="width:'+(mhp.need>0?Math.min(100,100*mhp.done/mhp.need):0)+'%"></i></span><small>済 '+amMhText(mhp.done)+'・残り '+amMhText(Math.max(0,mhp.need-mhp.done))+'</small>'+'</button>';
   const nav=mhBox+[0,1,2,3,4,5,6,7,8,12,9,10,11].map(j=>[wskTitles[j],j]).map(([name,j])=>(groups[j]?'<small>'+groups[j]+'</small>':'')+wskBtn(name,'wskGo('+j+')',i===j?'wsk-on':'').replace('</button>',(!j?badge:'')+'</button>')).join('');
   root.className='wsk-root'+(i<0?' wsk-menu':'');
   root.innerHTML='<nav>'+nav+'</nav><div class="wsk-content">'+wskBtn('‹ 管理','wskGo(-1)','wsk-back')+'<h2>'+(i===4?'種類と順番':wskTitles[i]||'管理')+'</h2><div id="wsk-body"></div></div>';
@@ -22816,15 +22820,15 @@ function amMhCutBack(key){
 function amMhCutOpen(){
   if(!isAdmin) return;
   const p=amMhCutNow(), next=amMhCutPlan(p.need-1e-6).cut.find(x=>!p.cut.some(c=>c.key===x.key));
-  _amSheet('<div class="nx-sh mhc"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="am-title">今日の必要MH</div>'+
+  _amSheet('<div class="nx-sh mhc"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="am-title">今日のマンアワー</div>'+
+    amMhGoalHtml(p)+'<h3 class="mhc-h">ワークスケジュールのMH</h3>'+
     '<div class="mhc-n"><button type="button" aria-label="1MH 減らす" onclick="amMhCutStep(-1)">−</button><b>'+amMhText(p.need)+'<small>MH</small></b><button type="button" aria-label="1MH 増やす" onclick="amMhCutStep(1)"'+(p.cut.length?'':' disabled')+'>＋</button></div>'+
     '<p>済 '+amMhText(p.done)+'・残り '+amMhText(Math.max(0,p.need-p.done))+(p.cut.length||p.fixed.length?'（減らす前は '+amMhText(p.total)+'）':'')+'</p>'+
-    amMhGoalHtml(p)+
     '<div class="mhc-to"><label>自分で決めたMH <input id="mhc-to" type="number" inputmode="decimal" min="0" step="0.5" placeholder="例：'+Math.floor(p.need)+'"></label><button type="button" onclick="{const e=document.getElementById(\'mhc-to\'),v=amMhNum(e.value);if(v===null)e.focus();else amMhCutTo(v)}">合わせる</button></div>'+
     (p.cut.length?'<h3>見送っている作業 '+p.cut.length+'件 <button type="button" onclick="amMhCutTo(null)">全部戻す</button></h3><div class="mhc-l">'+p.cut.map(x=>'<div>'+amNxStamp(x.w.kind,22)+'<span><b>'+escapeHtml(x.w.name||'')+'</b><small>'+amHM(x.o.s)+(x.o.t?'':'〜'+amHM(x.o.e))+'・'+amMhText(x.mh)+' MH</small></span><button type="button" data-k="'+escapeHtml(x.key)+'" onclick="amMhCutBack(this.dataset.k)">戻す</button></div>').join('')+'</div>':'')+
     '<p class="mhc-note">減らす時は、後ろの種類の作業から消えます。'+(next?'次に消えるのは「'+escapeHtml(next.w.name||'')+'」。':'')+'必須・鮮度管理・週1と月1・始まった作業は消えません。明日は元に戻ります。'+(p.untimed?'<br>かかる時間が入っていない作業 '+p.untimed+'件は、数に入っていません。':'')+'</p></div>','card','mhcut');
 }
-/* 5.76（れんさん「目標売上と目標人件費から、マンアワー算出できない？レジは一旦抜きで」）：使えるMH＝その日に使える人件費 ÷ 1時間の人件費。
+/* 5.76（れんさん「目標売上と目標人件費から、マンアワー算出できない？レジは一旦抜きで」）：必要MH（目標から）＝その日に使える人件費 ÷ 1時間の人件費。登録した作業の合計は「ワークスケジュールのMH」と呼び分ける（5.77）。
    月の目標人件費を日に分ける。曜日ごとの客数（直近4週の平均）が入っていれば その割合で、無ければ同じずつ。保存は state.amMh.goal[年-月]＝{s:目標売上, c:目標人件費, h:1時間の人件費, w:[日..土の客数]}。その月が無い時は、前のいちばん近い月。 */
 function amMhGoal(day){
   const g=state.amMh?.goal||{}, ym=day.slice(0,7), k=Object.keys(g).filter(x=>x<=ym&&g[x]).sort().pop(), v=k&&g[k];
@@ -22852,15 +22856,15 @@ function amMhGoalSave(btn){
 }
 function amMhGoalHtml(p){
   const g=amMhGoal(p.day), ym=p.day.slice(0,7), v=g?.v||{}, yen=x=>Math.round(x).toLocaleString('ja-JP')+'円', dif=g?p.need-g.mh:0, f=(l,x,ph)=>'<label>'+l+'<input inputmode="decimal" value="'+(x?Number(x).toLocaleString('ja-JP'):'')+'" placeholder="'+ph+'"></label>';
-  return (g?'<div class="mhg-r '+(dif>.05?'over':'ok')+'"><div><small>目標から 今日使えるMH</small><b>'+amMhText(g.mh)+'</b></div><div><small>必要MHとの差</small><b>'+(Math.abs(dif)<=.05?'ちょうど':amMhText(Math.abs(dif))+(dif>0?' 多い':' 余る'))+'</b></div>'+(dif>.05?'<button type="button" onclick="amMhCutTo('+g.mh+')">使えるMHに合わせる</button>':'')+
+  return (g?'<div class="mhg-r '+(dif>.05?'over':'ok')+'"><div><small>必要MH（目標と客数から）</small><b>'+amMhText(g.mh)+'</b></div><div><small>ワークスケジュールは</small><b>'+(Math.abs(dif)<=.05?'ちょうど':amMhText(Math.abs(dif))+(dif>0?' 多い':' 少ない'))+'</b></div>'+(dif>.05?'<button type="button" onclick="amMhCutTo('+g.mh+')">作業を減らして、必要MHに合わせる</button>':'')+
       '<p>'+(g.sales?'今日の目標売上 '+yen(g.sales)+'・1MHあたり '+yen(g.per)+'・人件費の割合 '+(g.rate*100).toFixed(1)+'%':'')+(g.ym!==ym?'<br>'+Number(g.ym.slice(5))+'月の目標で計算しています':'')+'</p></div>':'')+
-    '<details class="mhg" data-ym="'+ym+'"'+(g?'':' open')+'><summary>'+Number(ym.slice(5))+'月の目標'+(g?'を直す':'から、使えるMHを出す')+'</summary><div class="mhg-f">'+f('目標売上（月・円）',v.s,'例 10,000,000')+f('目標人件費（月・円）',v.c,'例 1,000,000')+f('1時間の人件費（円）',v.h,'例 1,000')+'</div>'+
-    '<details'+(v.w?' open':'')+'><summary>曜日で分ける（直近4週の平均客数）</summary><small>同じ曜日の直近4週の平均客数（人）。お客様の多い曜日に多くMHを分けます。空なら毎日同じ</small><div class="mhg-f w">'+'日月火水木金土'.split('').map((d,i)=>f(d,v.w?.[i],'')).join('')+'</div></details>'+
+    '<details class="mhg" data-ym="'+ym+'"'+(g?'':' open')+'><summary>'+Number(ym.slice(5))+'月の目標'+(g?'を直す':'から、必要MHを出す')+'</summary><div class="mhg-f">'+f('目標売上（月・円）',v.s,'例 10,000,000')+f('目標人件費（月・円）',v.c,'例 1,000,000')+f('1時間の人件費（円）',v.h,'例 1,000')+'</div>'+
+    '<details open><summary>曜日で分ける（直近4週の平均客数）</summary><small>同じ曜日の直近4週の平均客数（人）。お客様の多い曜日に多くMHを分けます。空なら毎日同じ</small><div class="mhg-f w">'+'日月火水木金土'.split('').map((d,i)=>f(d,v.w?.[i],'')).join('')+'</div></details>'+
     '<div class="mhg-e" role="alert"></div><button type="button" onclick="amMhGoalSave(this)">保存</button><small>計算：その日に使える人件費 ÷ 1時間の人件費。レジの時間は分けていません。</small></details>';
 }
 function amMhCutBar(now){
   const p=amMhCutNow(now), n=p.cut.length, goal=amMhGoal(p.day);
-  return '<span class="nxa-mhc"><button type="button" class="am-cfgbtn" onclick="amMhCutOpen()" aria-label="今日の必要MH '+amMhText(p.need)+'。くわしく">必要 <b>'+amMhText(p.need)+'</b>'+(goal?'<span class="'+(p.need>goal.mh+.05?'over':'')+'">／使える '+amMhText(goal.mh)+'</span>':'')+' MH</button><button type="button" class="am-cfgbtn" aria-label="1MH 減らす" onclick="amMhCutStep(-1)">−</button><button type="button" class="am-cfgbtn" aria-label="1MH 増やす" onclick="amMhCutStep(1)"'+(n?'':' disabled')+'>＋</button>'+(n?'<button type="button" class="am-cfgbtn on" onclick="amMhCutOpen()">見送り '+n+'</button>':'')+'</span>';
+  return '<span class="nxa-mhc"><button type="button" class="am-cfgbtn" onclick="amMhCutOpen()" aria-label="今日のマンアワー。くわしく"><span>必要MH <b>'+(goal?amMhText(goal.mh):'未設定')+'</b></span><span class="'+(goal&&p.need>goal.mh+.05?'over':'')+'">作業 <b>'+amMhText(p.need)+'</b></span></button><button type="button" class="am-cfgbtn" aria-label="1MH 減らす" onclick="amMhCutStep(-1)">−</button><button type="button" class="am-cfgbtn" aria-label="1MH 増やす" onclick="amMhCutStep(1)"'+(n?'':' disabled')+'>＋</button>'+(n?'<button type="button" class="am-cfgbtn on" onclick="amMhCutOpen()">見送り '+n+'</button>':'')+'</span>';
 }
 function amMhMissRows(rows,now){
   if(typeof state==='undefined'||!state.amMh) return rows;
