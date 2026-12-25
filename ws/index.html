@@ -6468,7 +6468,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.56.0';
+const APP_VERSION = '5.56.1';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15947,7 +15947,7 @@ function amCloseSheet(){
   if(wsk.page===0&&currentView==='dashboard'&&document.getElementById('am-sheet')?.classList.contains('show')) queueMicrotask(wskRender);
   wsk.edit=false; wsk.templates=null; } const m=document.getElementById('am-sheet'); if(m){ if(m.classList.contains('wsk-editor')){ m.style.height=''; document.body.append(m); }  if(m.dataset.name==='handover') amHoKeepTaskDraft(m); if(m.dataset.name==='ho-edit'||m.dataset.name==='handover') amHoClearEditDraft(m); if(m.dataset.name==='names'){ try{ const H=window.parent!==window&&window.parent.V2APP; if(H&&H.namesDone) H.namesDone(); }catch(_){} }   /* 5.27：名前の 窓を 閉じたら 入口の タブを ワークスケジュールに 戻す */ m.classList.remove('show','wsk-editor'); m.dataset.name=''; } amNxCarryPut(_amCard); _amCard=null; amCardDraftSave(); if(_amMoving){ _amMoving=null; } amMoveBar(); if(_amfSel) amFSel(null); }   // 5.8：窓を閉じたら、地図の青いわくを 1 の行に戻す（列の行を押して開いたカードの間は 囲ったまま・閉じたら戻る）
 /* ===== 5.13（2026-10-18・店長「全部おすすめで」）：登録の窓の「守り」A〜E。保存の形は 変えない ===== */
-/* A：登録まわりの窓（登録の表・作業の内容・地図で えらぶ・マップ登録・数字を えらんでいる 点検カード）が 開いている間は、新しい版への 自動の読み込み直し（autoupdate.js）を 待たせる。
+/* A：登録まわりの窓（登録の表・作業の内容・地図で えらぶ・マップ登録・数字を えらんでいる 点検カード・管理の 保存前の 打ちかけ）が 開いている間は、新しい版への 自動の読み込み直し（autoupdate.js）を 待たせる。
    窓を閉じた後 4秒は まだ待つ（保存が 送り出されるまで）。20分を こえて 開いたままの時は 待たない（古い版が 残り続けないように）。
    入口（v2/index.html）の autoupdate.js も、中の画面（iframe）の この関数を 見に来る。 */
 let _amHoldSince=0, _amHoldEnd=0;
@@ -15956,7 +15956,7 @@ const AM_HOLD_MAX=20*60*1000, AM_HOLD_AFTER=4000;
 function amHoldNow(){
   try{
     const nm=amSheetName(), now=Date.now();
-    const registration=(isAdmin&&(nm==='edit'||nm==='works'))||!!_amEm||!!_amEd||
+    const registration=(isAdmin&&(nm==='edit'||nm==='works'))||(isAdmin&&typeof wsk!=='undefined'&&currentView==='dashboard'&&(wsk.edit||wskPending()))||!!_amEm||!!_amEd||
       !!(_amCard&&((_amCard.vals&&Object.keys(_amCard.vals).length)||_amCard.df));
     const draft=nm==='ho-edit'||(nm==='handover'&&(amHoAction?.mode==='edit'||document.querySelector('[data-ho-task-draft]')?.value.trim()))||['ho-draft','ho-details'].some(id=>document.getElementById(id)?.value.trim());
     let registrationWait=false;
@@ -19042,6 +19042,7 @@ function amPreNeed(name,now){
   const day=amLogDay(now), records=state[AM_LOG_PRE+day]||{};
   return !Object.values(records).some(r=>r?.pre===1&&r.name===name)&&!Object.entries(amNxCfg()).some(([k,r])=>k.startsWith('preRecord_')&&r?.name===name&&r.date===day);
 }
+const AM_PRE_PAIR_MAX=30;
 const AM_PRE_PAIR_ITEMS=[
   {ja:'髪・帽子',en:'Hair and cap',ne:'कपाल र टोपी'},
   {ja:'爪',en:'Nails',ne:'नङ'},
@@ -19054,7 +19055,7 @@ function amPrePairItems(){
   return JSON.parse(JSON.stringify(Array.isArray(a)&&a.length?a:AM_PRE_PAIR_ITEMS));
 }
 function amPrePairItemsError(items){
-  if(!Array.isArray(items)||items.length<1||items.length>10) return ['項目は1〜10個にしてください。','Use 1 to 10 items.','१ देखि १० वटा कुरा राख्नुहोस्।'];
+  if(!Array.isArray(items)||items.length<1||items.length>AM_PRE_PAIR_MAX) return ['項目は1〜30個にしてください。','Use 1 to 30 items.','१ देखि ३० वटा कुरा राख्नुहोस्।'];
   if(items.some(x=>!x||typeof x.ja!=='string'||!x.ja.trim())) return ['すべての項目に日本語を入れてください。','Enter Japanese for every item.','हरेक कुराका लागि जापानी लेख्नुहोस्।'];
   if(items.some(x=>AM_PRE_PAIR_LANG.some(k=>typeof x[k]!=='string'||Array.from(x[k]).length>60))) return ['各言語は60字までです。','Use up to 60 characters per language.','हरेक भाषामा बढीमा ६० अक्षर लेख्नुहोस्।'];
   return null;
@@ -19113,7 +19114,7 @@ window.amPreSetPairItems=amPreSetPairItems;
 function amPrePairEditOpen(){
   if(!isAdmin) return;
   _amSheet(`<div class="nx-sh mi-edit"><div class="am-title">${amPreLabel(...AM_PRE_PAIR_TITLE)}</div>
-    <p class="am-sub">日本語は必ず入れてください。10個まで</p>
+    <p class="am-sub">日本語は必ず入れてください。${AM_PRE_PAIR_MAX}個まで</p>
     <div class="mi-head"><span></span><span>日本語</span><span>English</span><span>नेपाली</span></div>
     <div id="mi-edit-rows"></div><button type="button" class="btn-secondary" id="mi-edit-add" onclick="amPrePairEditChange('add')">${amPreLabel('＋ 項目を足す','Add item','कुरा थप्नुहोस्')}</button>
     <div id="mi-edit-error" role="alert"></div>
@@ -19142,7 +19143,7 @@ function amPrePairEditRows(items){
       field.addEventListener('input',()=>amPrePairEditFit(field));
     });
   }
-  document.getElementById('mi-edit-add').disabled=items.length>=10;
+  document.getElementById('mi-edit-add').disabled=items.length>=AM_PRE_PAIR_MAX;
   document.getElementById('mi-edit-error').textContent='';
 }
 function amPrePairEditRead(){
@@ -19153,7 +19154,7 @@ function amPrePairEditChange(action,i,target){
   let undo;
   const items=amPrePairEditRead();
   if(action==='add'){
-    if(items.length>=10) return;
+    if(items.length>=AM_PRE_PAIR_MAX) return;
     items.push({ja:'',en:'',ne:''});
     i=items.length-1;
   }else if(action==='remove'){
@@ -19206,7 +19207,7 @@ async function amPrePairEditSave(reset){
     return;
   }
   if(amSheetName()==='mi-edit') amCloseSheet(); else amPrePairEditOpen();
-  amSnack(amPreLabel('身だしなみの項目を保存しました。','Appearance checklist items saved.','पोशाक जाँचका कुराहरू सुरक्षित गरियो।'),false);
+  amSnack('身だしなみの項目を保存しました',false);
 }
 function amPreEvent(day,prefix,r){
   // 旧版も読める日別の箱へ、端末ごとに別のキーで足す。作業の記録用の at は使わない。

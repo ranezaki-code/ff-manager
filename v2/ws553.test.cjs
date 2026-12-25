@@ -8,7 +8,7 @@ function setup(){
     document:{getElementById:id=>nodes[id]},localStorage:{getItem:()=>'{}'},STORAGE_KEY:'sample',
     writes:0,saveState:()=>c.writes++,amSave:()=>c.writes++,amLogDay:()=>day,AM_LOG_DAYS:35,
     amMhPlan:()=>null,amSnack(){},renderMapView(){},amMhSummary:()=>'',staffList:()=>state.staff||[],
-    amPreAuth:(_,fn)=>fn(),AM_PRE_PAIR_ITEMS:[],AM_PRE_PAIR_LANG:['ja','en','ne'],
+    amPreAuth:(_,fn)=>fn(),AM_PRE_PAIR_ITEMS:[],AM_PRE_PAIR_MAX:30,AM_PRE_PAIR_LANG:['ja','en','ne'],
     amPreLabel:x=>x,AM_PRE_PAIR_TITLE:['項目'],amPrePairEditVersion:()=>({items:'[]'}),
     amPrePairItems:()=>[],amPrePairEditRows(){},crewRoster:()=>({names:[]}),amTr2:()=>'',
     amFT:()=>0,AM_HOLD_MS:0,setTimeout(){},escapeHtml:String,amNxAv:()=>'',
