@@ -5549,7 +5549,9 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .wsk-mhbox b{display:block;font-size:26px;line-height:1.2;color:#1B2A41;font-variant-numeric:tabular-nums}
 .wsk-mhbox span{display:block;height:7px;margin:3px 0 4px;border-radius:4px;background:#DDE5F0;overflow:hidden}
 .wsk-mhbox i{display:block;height:100%;background:#2F8F5B}
-@media(max-width:950px){#nx-wrap .nx-how small{display:none}.nx-how{font-size:12px}}
+@media(max-width:1100px){#nx-wrap .nx-how small{display:none}}
+@media(max-width:950px){.nx-how{font-size:12px}}
+#am-sheet .nxa-who .wt small{text-align:left!important}
 </style>
 <!-- 統合アプリ(app.html)内で開かれた時だけ重複UIを隠す＋Gist同期を停止（単体URLでは従来通り） -->
 <script>window.__EMBEDDED=false;try{if(location.search.indexOf('embedded=1')>=0){window.__EMBEDDED=true;document.documentElement.classList.add('embedded-in-hub');}}catch(e){}</script>
@@ -6733,7 +6735,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.72.0';
+const APP_VERSION = '5.73.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14893,7 +14895,7 @@ function wskPerfCrew(now){
   const list=all.map(x=>by.get(x)||Object.assign({n:x,on:0,late:0,save:0,done:0,nf:0,tn:0},wskCrewRank({on:0,late:0,done:0,nf:0}))).sort((a,b)=>ord[a.rank]-ord[b.rank]||(b.rate??-1)-(a.rate??-1)||b.done-a.done), cnt=k=>list.filter(p=>p.rank===k).length;
   return '<div class="pf-top">'+wskPerfSeg([['28','直近4週間'],['7','直近7日']],String(n),'cspan')+'<div class="pf-cnt">'+['A','B','C'].map(k=>'<span><i class="pf-rk '+k+'">'+k+'</i>'+cnt(k)+'人</span>').join('')+'</div></div>'+
     '<div class="wsk-card pf-crew"><div class="pf-cr h"><span>ランク</span><span>名前</span><span>間に合った割合</span><span>終わらせた</span><span>おくれ</span><span>拾った</span><span>押し忘れ</span></div>'+list.map(p=>'<button type="button" class="pf-cr" data-n="'+escapeHtml(p.n)+'" onclick="wskCrewOpen(this.dataset.n)"><i class="pf-rk '+(p.rank||'z')+'">'+(p.rank||'−')+'</i><span class="pf-nm">'+amNxAv2(p.n,30)+'<b>'+escapeHtml(p.n)+'</b></span>'+(p.rate==null?'<span class="pf-rt"><small>記録なし</small></span>':'<span class="pf-rt"><span class="pf-bar"><i class="g" style="width:'+p.rate+'%"></i></span><b>'+p.rate+'%</b></span>')+'<span data-l="終">'+p.done+'回</span><span data-l="おくれ" class="'+(p.late?'':'z')+'">'+p.late+'</span><span data-l="拾" class="'+(p.save?'':'z')+'">'+p.save+'</span><span data-l="忘" class="'+(p.nf?'':'z')+'">'+p.nf+'</span></button>').join('')+'</div>'+
-    '<div class="wsk-card pf-rule"><h3>ランクの決まり</h3><p><i class="pf-rk A">A</i>間に合った割合 90%以上、押し忘れ 10%以下</p><p><i class="pf-rk B">B</i>間に合った割合 70%以上、押し忘れ 30%以下</p><p><i class="pf-rk C">C</i>それより下</p><small>・始めた時に、もう間に合わなかった作業は「拾った」に数え、減点しません。<br>・だれも記録していない「抜け」は、だれの分か分からないので入れていません（「全体」で見られます）。<br>・名前を選ばずに始めて、そのままになった作業の押し忘れも、だれの分か分からないので入りません。<br>・終わらせた回数は、働いた時間で変わるので、ランクに使いません。'+PF_MIN+'回たまるまではランクを出しません。<br>・この画面は管理者だけに見えます。</small></div>';
+    '<div class="wsk-card pf-rule"><h3>ランクの決まり</h3><p><i class="pf-rk A">A</i>間に合った割合 90%以上、押し忘れ 10%以下</p><p><i class="pf-rk B">B</i>間に合った割合 70%以上、押し忘れ 30%以下</p><p><i class="pf-rk C">C</i>それより下</p><small>・始めた時に、もう間に合わなかった作業は「拾った」に数え、減点しません。<br>・だれも記録していない「抜け」は、だれの分か分からないので入れていません（「全体」で見られます）。<br>・終わらせた回数は、働いた時間で変わるので、ランクに使いません。'+PF_MIN+'回たまるまではランクを出しません。<br>・この画面は管理者だけに見えます。</small></div>';
 }
 function wskCrewOpen(name){
   if(!isAdmin) return;
@@ -15384,7 +15386,7 @@ function wskScreen(){
     row('リーダーのぬき打ち','1日に見てくる数',wskBtn(amNxLc()+'件','wskScreenEdit(this,"lc")'))+
     row('押せる時間を0分に','時刻ちょうどから',wskBtn('選ぶ','amLd0Panel()'))+
     row('おくれの音','おくれが増えたら鳴らす',toggle('amSndToggle()',amSndOn()))+
-    row('作業を押したらすぐ始める','名前は、終わった時に選ぶ。長押しでくわしく',toggle('amNxQuickSet('+(amNxCfg().slow?1:0)+')',!amNxCfg().slow))+
+    row('作業を押したら名前だけ出す','名前を押すと始まる。長押しでくわしく',toggle('amNxQuickSet('+(amNxCfg().slow?1:0)+')',!amNxCfg().slow))+
     row('諦めるボタン','鮮度管理など除く種類はそのまま',toggle('wskGv()',amGvOn()))+
     row(amNxOn()?'前の画面に戻す':'新しい画面にする','この店の全端末',wskBtn('切りかえる','amNxSetOn('+(amNxOn()?0:1)+');amCloseSheet();wskRender()'))+'</div>';
 }
@@ -18180,7 +18182,7 @@ function amNxColumnHtml(rows,q,here,hold,now,sel,ph,wide,priority,extra,lateN=0)
  const nums=amNxColumnNums(rows,extra);
  const lateAt=0;
 
- const how=amNxQuickOn()?'<span class="nx-how">押すと始まる・長押しでくわしく<small>Tap: start / Hold: details</small></span>':'';
+ const how=amNxQuickOn()?'<span class="nx-how">押すと名前・長押しでくわしく<small>Tap: start / Hold: details</small></span>':'';
  const late=lateN?`<div class="nxa-sec nxa-late">おくれ ${lateN}<small>Overdue / ढिलो भएको</small>${how}</div>`:'';
  let html=counter?'<div class="ws539-list">':'', after=false, current=false;
  rows.forEach((x,i)=>{
@@ -19361,16 +19363,20 @@ function amNxWires(){
   ln.innerHTML=out;
 }
 /* ---- 押した 時 ---- */
-/* 5.72（れんさん 12/25）：行を押すと、名前なしですぐ始まる。長押しで くわしく。名前は「終わった」の時に選ぶ。
-   権限の人だけの作業・まだ始められない作業・前の印が残っている作業は、押すと 今までどおり くわしく（名前を選んで始める）。 */
+/* 5.73（れんさん 12/25「何個も連続でまとめてタスク行われる可能性がある」「誰がやってるかもわからない」）：行を押すと 名前だけの窓 → 名前を押すと始まる。長押しで くわしく。
+   名前なしでは始めない（1人2つまでの決まりが効く）。まだ始められない作業・前の印が残っている作業は、押すと くわしく。 */
 function amNxQuickOn(){ return amNxOn()&&!amNxCfg().slow&&staffList().length>0; }
 function amNxQuickSet(on){ if(!isAdmin) return; if(!amNxCfg().slow===!!on) return; const c={...amNxCfg()}; if(on) delete c.slow; else c.slow=1; state.amNx=c; amSave(); wskRender(); }
 function amNxTap(id){
   if(amFT()<(_amNx.hold||0)) return;
   const now=Date.now(), x=amNxQueue(now).find(x=>x.id===id);
-  if(!x||!amNxQuickOn()||_amNx.sel===id||x.lock||am539Restricted(x.w)||amNxDormOfId(id,now).length) return amNxSel(id);
-  amNxGo(id,'','',false,true); _amNx.hold=amFT()+700;   // 行が動くので、続けて押して次の作業を始めてしまわない
+  if(!x||!amNxQuickOn()||_amNx.sel===id||x.lock||amNxDormOfId(id,now).length) return amNxSel(id);
+  const names=[...new Set(staffList().concat(am539Restricted(x.w)?am539AllowedIds(x.w).map(n=>n.replace(/^name:/,'')):[]))], hold=amNxHoldMap(now); _amfHold=amFT()+AM_HOLD_MS;
+  _amSheet('<div class="nx-sh"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="nx-sh-t">'+escapeHtml(x.name||'')+'</div><div class="nx-sh-q">だれが やりますか？'+amNxTr('Who starts?','कसले सुरु गर्ने?')+'</div><div class="nx-pks">'+names.map(n=>{
+    const ok=am539Allowed(x.w,n), h=hold[n]||0, full=h>=AM_NX_HOLD, sub=[!ok?'🔒 権限なし':h?'いま '+h+'つ':'',ok&&am539Practice(x.w,n)?'🔰 練習中で 始めます':''].filter(Boolean).join(' ');
+    return '<button type="button" class="nx-pk'+(full?' full':'')+'" '+(ok&&!full?'':'disabled ')+'data-w="'+escapeHtml(id)+'" data-n="'+escapeHtml(n)+'" onclick="amNxStartBy(this)"><span class="nx-pk-n">'+escapeHtml(n)+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</button>'; }).join('')+'</div></div>','card','nxstart');
 }
+function amNxStartBy(b){ if(amFT()<(_amfHold||0)) return; amNxGo(b.dataset.w,b.dataset.n); _amNx.hold=amFT()+700; }   // 行が動くので、続けて次の作業を押さない
 if(typeof document!=='undefined'&&document.addEventListener) document.addEventListener('pointerdown',e=>{
   const b=e.target.closest?.('#nx-wrap .nxa-it[data-w]'); if(!b||b.dataset.hoRun||!e.isPrimary||e.button||!amNxQuickOn()) return;
   const id=b.dataset.w, x=e.clientX, y=e.clientY;
@@ -19462,7 +19468,7 @@ function amNxEnd(k,nv){   // 5.28：nv＝数字の 窓から（{v, df, first, dz
   const lgx=amNxLongRuns(now).find(x=>x.k===k);   // 5.36.5：戻る 時刻を すぎて 残っている 印（本人の「✓ 終わった」を 受ける）
   if(lgx&&amNxRunTaken(lgx)){ amNxRunShut(k,r,now); return; }   // 5.36.3：別の 人が 取った・記録が 入った 後は「終わった」を もう1件 足さない
   if(now>=amRunClose(r).at&&!lgx){ amRunSettle(now); amSave(true); amCloseSheet(); _amNx.ck=''; renderMapView(); amSnack('始めてから 時間が たちすぎたので「押し忘れ」に なりました。もう一度「やる」から',false); return; }
-  if(!r.by&&!r.wsPeople&&!r.wsTeamEvents&&staffList().length&&amNxOn()&&!amNxCfg().slow){ const w=r.sa?null:amWork(r.w); if(!w||!amCkReq(w,(amIsOff(w)||amIsTimed(w))?amOffNow(w,now):null)||!(amCkNow(w,now).left>0)){ bail(); amNxFinName(k,nv); return; } }   // 5.72
+  if(!r.by&&!r.wsPeople&&!r.wsTeamEvents&&staffList().length&&amNxOn()){ const w=r.sa?null:amWork(r.w); if(!w||!amCkReq(w,(amIsOff(w)||amIsTimed(w))?amOffNow(w,now):null)||!(amCkNow(w,now).left>0)){ bail(); amNxFinName(k,nv); return; } }   // 5.72
   const af=!!r.sa, a=af?null:amWork(r.w), open=!!(a&&_amCard&&_amCard.id===a.id&&amSheetName()==='card'&&(_amCard.rk===undefined||_amCard.rk===String(k))); let v=null, dfQ=false, qzB=false; const fl={};   // 5.30：dfQ＝質問の 窓に 渡す DF／qzB＝忙しい 時間で くじを 出さなかった   // 5.26 2回目：開いている カードが 別の 印（前の 回）を 見ている 時は、その 数字を 使わない
   if(a){
     const off=amIsOff(a), os=(off||amIsTimed(a))?amOffNow(a,now):null;
@@ -20045,7 +20051,7 @@ function amPreGo(){
   if(q.fin){ amCloseSheet(); renderMapView(); return amSnack(q.name+' の チェックを 記録しました',false); }
   amNxGo(q.id,q.name,q.take,true);
 }
-function amNxGo(id,name,take='',preDone=false,quick=false){
+function amNxGo(id,name,take='',preDone=false){
   _amNx.num=null;   // 5.28：数字の 窓は 閉じる
   const now=Date.now(), it=amNxItemOf(id,now); name=String(name==null?'':name);
   if(!it){ amCloseSheet(); _amNx.sel=''; renderMapView(); amSnack('この 作業は もう ありません（3:00 を すぎたか、元の 記録が 取り消されました）',false); return; }
@@ -20057,13 +20063,13 @@ function amNxGo(id,name,take='',preDone=false,quick=false){
     if(amIsTimed(a)&&os.lock){ amSnack(`${amHM(os.slot.o)} から 始められます`,false); return; }
     { const gp=amGapNow(a,now,os); if(gp){ amSnack(`⏳ ${amHM(gp.until)} から 始められます（前の 記録から ${gp.min}分 あけます）`,false); return; } }
   }
-  if(!name&&!quick&&staffList().length){ amSnack('名前を えらんで 始めてください',false); return; }
+  if(!name&&staffList().length){ amSnack('名前を えらんで 始めてください',false); return; }
   const rs=amNxRunsOfId(id,now); if(rs.length){ amCloseSheet(); renderMapView(); amSnack(`もう ${rs.map(r=>r.by||'名前なし').join('・')} が 取りかかっています`,false); return; }
   if(name&&(amNxHoldMap(now)[name]||0)>=AM_NX_HOLD){ amSnack(`${name} は もう ${AM_NX_HOLD}つ 取りかかっています。どちらかを 終わってから`,false); return; }
   const old=take?amNxLongRuns(now).find(r=>r.k===take&&(r.sa?amNxAfId(String(r.w).replace(/#af$/,''),r.sa):r.w)===id):null;
   if(take&&!old){ amCloseSheet(); renderMapView(); amSnack('もう ありません（ほかの 端末で 終わったか、取り消されました）',false); return; }
   const counterNotice=amNxCtrCheck(it,name,now);   // 5.27：カウンター外が 2人に なる 時は 1回 聞く
-  if(!preDone&&!quick&&amPreNeed(name,now)){ amPreAsk(id,name,take); return; }
+  if(!preDone&&amPreNeed(name,now)){ amPreAsk(id,name,take); return; }
   if(old){
     const r=amRunMap()[take], tk=amNxRunTakenK(take,r);
     amNxTakenOut(take);
@@ -20081,7 +20087,7 @@ function amNxGo(id,name,take='',preDone=false,quick=false){
   amSave(true); amCloseSheet(); renderMapView();
   if(fromCard&&(amVals(a).length||amRecheckMin(a))){ amOpenArea(id); }   // 5.26（テス TQ3 B）：数字の ある 作業は 同じ カードに 戻る（えらんだ 数字・DF は そのまま →「✓ 終わった」）
   _amUndo={run:{k}, start:true}; const g=it.af?0:amGoalOf(a);
-  amSnack(`▶ ${name?name+' で ':quick?'':'名前なしで '}始めました：${it.af?it.name:(a.name||'')}${g?`（目標 ${g}分）`:''}`, true);
+  amSnack(`▶ ${name?name+' で':'名前なしで'} 始めました：${it.af?it.name:(a.name||'')}${g?`（目標 ${g}分）`:''}`, true);
   if(counterNotice) amNxCtrAsk(id,name,counterNotice,take);
 }
 /* 名前の 押しまちがい：取りかかり中の 帯の 丸 → 選び直す／取り消す */
