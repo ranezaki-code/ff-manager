@@ -5558,6 +5558,14 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .ws-cnt small{margin:0!important;color:#5B6B82;font-size:13px}
 #wsk-root .ws-cnt button{width:48px;min-height:44px;padding:0;font-size:22px;line-height:1}
 #wsk-root .ws-cnt button:disabled{opacity:.35}
+/* 5.75 */
+#nx-wrap .nxa-open .nx-start{display:block;width:100%;text-align:center;min-height:52px;border:0;border-radius:12px;background:#1D4ED8;color:white;font-size:18px;font-weight:800}
+#nx-wrap .nxa-open .nx-start small{display:inline;margin-left:8px;color:#DCE7FF}
+#nx-wrap .nxa-open .nxa-its{font-size:16px;line-height:1.5}
+#nx-wrap .nxa-open .nxa-its li{padding:3px 0}
+#nx-wrap .nxa-open .nxa-its small{display:block}
+.nx-sub-t{font-size:15px;font-weight:700;color:#1B2A41}
+.nx-vals{display:flex;flex-wrap:wrap;gap:6px}.nx-vals span{padding:4px 10px;border-radius:8px;background:#EEF3FB;font-size:15px;font-weight:700}
 </style>
 <!-- 統合アプリ(app.html)内で開かれた時だけ重複UIを隠す＋Gist同期を停止（単体URLでは従来通り） -->
 <script>window.__EMBEDDED=false;try{if(location.search.indexOf('embedded=1')>=0){window.__EMBEDDED=true;document.documentElement.classList.add('embedded-in-hub');}}catch(e){}</script>
@@ -6736,7 +6744,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.74.0';
+const APP_VERSION = '5.75.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -18988,11 +18996,19 @@ function amNxOpenHtml(x,q,here,hold,now){
   const more=x.af?`amOpenAfter('${escapeHtml(String(x.w.id))}',${x.o.src})`:`amOpenArea(this.dataset.w)`;
   const gvOk=x.k==='fire'&&!x.lock&&amGvOn(), fr=gvOk&&amIsFresh(x.w);   // 5.31：おくれの 行だけ「🏳 諦める」。鮮度管理には 出さず 一言   // 5.32：店の 設定で 使わない 時は 出さない・諦められない 札は 設定から
   const frH=fr?(amGvCfg().set?`<div class="nxa-fr">🔒 「${escapeHtml(amGvNgName(x.w))}」の 作業は 最後まで（諦められません）<small>This kind cannot be given up / यो प्रकारको काम छोड्न मिल्दैन</small></div>`:`<div class="nxa-fr">🧊 食品の 安全のため 最後まで<small>Food safety: finish this one / खाद्य सुरक्षा: अन्त्यसम्म</small></div>`):'';   // 5.32：設定の ある 店は 札に 合う 一般の 文（無い 店は 今までの 文）
+  /* 5.75（れんさん「名前まで出す必要はない。タッチで出てくるから」）：長押しの くわしくは、手順・数字の欄だけ。始めるは 下のボタン（名前の窓が出る） */
+  const info=typeof amNxQuickOn==='function'&&amNxQuickOn()&&!x.lock&&!dm.length;
+  if(info){
+    const its=x.af||!Array.isArray(x.w.items)?[]:x.w.items.map(i=>Array.isArray(i)?i:[i]).filter(i=>i[0]), vs=x.af?[]:amVals(x.w), sub=x.af?'':String(x.w.sub||'').trim();
+    who=(sub?`<div class="nx-sub-t">${escapeHtml(sub)}</div>`:'')+(its.length?`<div class="q">やること<small>${its.length}つ</small></div><ol class="nxa-its">${its.map(i=>`<li>${escapeHtml(i[0])}${i[1]?`<small>だめな時：${escapeHtml(i[1])}</small>`:''}</li>`).join('')}</ol>`:'')+
+      (vs.length?`<div class="q">終わる時に入れる数字</div><div class="nx-vals">${vs.map(d=>`<span>${escapeHtml(d.label||'数字')}${d.unit?'（'+escapeHtml(d.unit)+'）':''}</span>`).join('')}</div>`:'')+
+      `<button type="button" class="nxb nx-start" data-w="${escapeHtml(x.id)}" onclick="amNxStartAsk(this.dataset.w)">▶ 始める<small>Start / सुरु</small></button>`;
+  }
   const acts=`<div class="nxa-acts">${x.lock?'':`<button type="button" class="nxb nxa-cl trb" data-w="${escapeHtml(x.id)}" onclick="amNxTrbAskI(this.dataset.w)">! 困った</button>`}${(gvOk&&!fr)?`<button type="button" class="nxb nxa-cl gv" data-w="${escapeHtml(x.id)}" onclick="amNxGvAskI(this.dataset.w)">🏳 諦める</button>`:''}<button type="button" class="nxb nxa-cl" data-w="${escapeHtml(x.w.id)}" onclick="${more}">くわしく・手順</button><button type="button" class="nxb nxa-cl" onclick="amNxShut()">とじる</button></div>`;
   const schedule=amNxScheduleText(x,now);
   const cw=amNxCkWin(x), wn=cw&&x.k==='fire'?amNxWhen2(x,now):null, miss=(wn&&/^〜/.test(wn.t)&&wn.t!=='〜'+cw.b)?wn.t:'';   // 5.34（5.33 テス △2）：おくれの 時は「今も 押せます」・時間帯の 抜けた 枠が 行の 右と ちがう 時は それも 添える
   const cwH=cw?`<div class="nxa-ckw"><div>✓できる 時間 <b>${cw.a}〜${cw.b}</b>${x.k==='fire'?`<em class="lt">おくれ・今も 押せます${miss?`（抜けた 枠 ${escapeHtml(miss)}）`:''}</em>`:''}<details><summary aria-label="できる 時間の 説明">？</summary><small>${escapeHtml(cw.n)} ／ Check window / ✓ गर्न सकिने समय</small></details></div></div>`:'';   // 5.33：meta の 下に「✓できる 時間」（順番だけの 作業には 出さない）
-  return `<div class="nxa-open"><div class="nx547-meta">${meta}<div class="nx5491-info">${escapeHtml(schedule)}${amNxScheduleTr(schedule)}</div>${cwH}</div>${stH}${amNxSkipHtml(amNxSkip(x.id,q))}${dmH}${frH}${am539Why(x.w)}${who}${acts}</div>`;
+  return `<div class="nxa-open"><div class="nx547-meta">${meta}${info?'':`<div class="nx5491-info">${escapeHtml(schedule)}${amNxScheduleTr(schedule)}</div>`}${cwH}</div>${stH}${info?'':amNxSkipHtml(amNxSkip(x.id,q))}${dmH}${frH}${am539Why(x.w)}${who}${acts}</div>`;
 }
 /* ✓ の 窓（取りかかり中の 行を 押す）：✓ が 要る 作業は 1行ずつ ✓（10行まで 送らずに 見える：広い 窓は 2列・せまい 窓は 44px の 行）。NG時の 行は 出さない。下に「✓ 終わった」 */
 function amNxCkHtml(r,now,B,ph){
@@ -19395,7 +19411,11 @@ function amNxQuickSet(on){ if(!isAdmin) return; if(!amNxCfg().slow===!!on) retur
 function amNxTap(id){
   if(amFT()<(_amNx.hold||0)) return;
   const now=Date.now(), x=amNxQueue(now).find(x=>x.id===id);
-  if(!x||!amNxQuickOn()||_amNx.sel===id||x.lock||amNxDormOfId(id,now).length) return amNxSel(id);
+  if(!x||!amNxQuickOn()||x.lock||amNxDormOfId(id,now).length) return amNxSel(id);
+  amNxStartAsk(id);
+}
+function amNxStartAsk(id){
+  const now=Date.now(), x=amNxQueue(now).find(x=>x.id===id); if(!x||x.lock) return;
   const names=[...new Set(staffList().concat(am539Restricted(x.w)?am539AllowedIds(x.w).map(n=>n.replace(/^name:/,'')):[]))], hold=amNxHoldMap(now); _amfHold=amFT()+AM_HOLD_MS;
   _amSheet('<div class="nx-sh"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="nx-sh-t">'+escapeHtml(x.name||'')+'</div><div class="nx-sh-q">だれが やりますか？'+amNxTr('Who starts?','कसले सुरु गर्ने?')+'</div><div class="nx-pks">'+names.map(n=>{
     const ok=am539Allowed(x.w,n), h=hold[n]||0, full=h>=AM_NX_HOLD, sub=[!ok?'🔒 権限なし':h?'いま '+h+'つ':'',ok&&am539Practice(x.w,n)?'🔰 練習中で 始めます':''].filter(Boolean).join(' ');
