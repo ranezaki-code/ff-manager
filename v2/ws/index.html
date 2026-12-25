@@ -1482,6 +1482,8 @@ body.admin-mode .task-icon-btn.up,body.admin-mode .task-icon-btn.down,body.admin
 .rg-t.ck{background:#dbeafe;color:#1e40af}
 .amw-ck{margin:2px 0 10px}
 .am-ng{font-size:13px;color:#374151;background:#f3f4f6;border-radius:8px;padding:6px 9px;margin-top:5px;line-height:1.55}
+.am-card .am-ng:has(em){background:none;padding:0;margin-top:2px;font-size:15px;color:#5B6B82}
+.am-ng em{margin-right:8px;font-style:normal;font-size:13px;font-weight:700;color:#A8430F}
 .am-ng span{display:inline-block;font-size:10px;font-weight:800;color:#fff;background:#8b949e;border-radius:5px;padding:2px 6px;margin-right:7px;vertical-align:1px}
 .am-done{margin-top:14px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:12px;padding:11px}
 .am-done-h{font-size:13px;font-weight:800;color:#166534;margin-bottom:8px;line-height:1.5}
@@ -3735,6 +3737,29 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 /* ===== 5.21：▶ 始める・✓ 終わった・🎯 目標の分（黄＝目標を すぎた。赤は おくれ だけ） ===== */
 .am-goal{display:inline-flex;align-items:center;font-size:15px;font-weight:800;border-radius:8px;padding:3px 9px;background:#e0f2fe;color:#075985;white-space:nowrap;flex-shrink:0}
 .am-cd-foot.am-cd-foot-run{background:#f0fdf4}
+.am-cd-foot.nx-foot{background:#F3F6FA;border-top:1px solid #DCE3EC;padding:12px 16px calc(14px + env(safe-area-inset-bottom))}
+.nx-foot .am-run{background:white;border:1px solid #C2D4FC;border-radius:12px}
+.nx-foot :is(.am-run-h,.am-run-t){color:#1B2A41}
+.nx-foot .am-run-end:not(:disabled){background:#1F7A4A;color:white;border-color:#1F7A4A}
+.nx-foot .am-run-end .am-tr{color:inherit}
+.nx-foot .am-nx-trb{background:#FFF4DE;color:#B45309;border-color:transparent}
+.nx-foot .am-nx-trb .am-tr{color:inherit}
+.am-cd-line{gap:6px 10px;margin:8px 0 4px}
+.am-cd-line .am-cd-when{font-size:15px;font-weight:600}
+.am-who-h{margin:0 0 8px;font-size:17px;font-weight:800;color:#1B2A41}
+.am-who-h .am-tr{display:inline;margin-left:8px;font-size:13px;font-weight:500}
+.am-who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.am-who button{display:flex;align-items:center;gap:8px;min-width:0;min-height:52px;padding:5px 8px;border:1px solid #DCE3EC;border-radius:12px;background:white;color:#1B2A41;text-align:left;cursor:pointer}
+.am-who button:active{background:#EAF1FF;border-color:#1D4ED8}
+.am-who button>span:last-child{min-width:0}
+.am-who b{display:block;font-size:15px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.am-who small{display:block;font-size:12px;color:#5B6B82}
+.am-who button:disabled{opacity:.55;cursor:default}
+.am-lockline{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;color:#5B6B82;font-size:14px}
+.am-lockline b{font-size:18px;color:#1B2A41}
+.am-lockline small{font-size:14px}
+.am-lockline .am-tr{flex-basis:100%}
+@media(max-width:620px){.am-who{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}}
 .am-run{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"i e" "x e";column-gap:10px;align-items:center;background:#fff;border:2px solid #34d399;border-radius:12px;padding:8px 10px;margin-bottom:8px}
 .am-run.over{border-color:#f59e0b;background:#fffbeb}
 .am-run-i{grid-area:i;min-width:0}
@@ -6577,7 +6602,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.63.0';
+const APP_VERSION = '5.64.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -17046,28 +17071,29 @@ function amOpenArea(id, keep){
       <div class="am-nm-2">${(rc.length&&rest.length)?`<button type="button" class="am-nm sub" onclick="amCardOthers()">ほかの人 ${open?'▴':'▾'}</button>`:'<span></span>'}<button type="button" class="am-nm sub" onclick="amRecord('${id}','')"${dis}>名前なしで 記録</button></div>`
     :`<div class="am-cf-h">確認して、NGは対応しましたか？</div><div class="am-nm-g"><button type="button" class="am-nm big" onclick="amRecord('${id}','')"${dis}>✅ やりました</button></div>`);
   /* 上の2行：売場の作業＝数字の丸・作業名／持ち場・状態（5.6 と同じ）。売場以外の作業＝作業名（番号は無い）／「売場以外」・いつの分か・状態 */
-  const kindChip=nxo&&a.kind?amNxTagChip(a.kind,20):'';
+  // 新しい画面の見出し：種類・内外・時刻・めやす を1行に。おくれ・済 の時だけ札を出す。
+  const line=(st,chip,when)=>`<div class="am-cd-m am-cd-line">${a.kind?amNxTagChip(a.kind,20):''}${amCtrSide(a)}${amRepChip(a)}${st==='fire'||st==='done'?chip:''}<span class="am-cd-when">${escapeHtml([when.replace(/・\S+ から 押せます$/,''),amGoalOf(a)?'めやす '+amGoalOf(a)+'分':''].filter(Boolean).join('・'))}</span></div>`;
   let head, plan=amSchText(a); const gl=nxo||(!off&&(amGoalOf(a)>0||amRunsOf(id).length>0||(amNxOn()&&amNxDorm(id).length>0))); /* 5.26：新しい画面では どの 作業も「▶ 始める／✓ 終わった」 */ /* 5.25：だれでもに 戻った 印が 残る 作業も「✓ 終わった」を 出す */ if(!gl){ delete _amCard.gk; _amCard.ask=null; }   // 5.21：目標の分がある作業（作業中の印がある作業）は 下が「▶ 始める／✓ 終わった」
   if(off&&amIsTimed(a)){
     const x=os.slot, xs=x?(x.re?`🔁 再チェック ${amHM(x.s)}`:((os.rep&&os.carry)?amRepDT(x.s):amHM(x.s))):'', L={fire:['fire',os.carry?'🔥 持ち越し':'🔥 おくれ',x?`${xs} の 分（${amHM(x.e)} まで）`:''], soon:['soon','🟡 いま',x?`${xs} の 分・${amHM(x.e)} までに`:''], done:['done','✅ 済',x?`${xs} の 分は 記録ずみ${os.next?`・次は ${os.next.re?'🔁 再チェック ':''}${amHM(os.next.s)}`:''}`:''], todo:['todo','⬜ これから',x?`${xs} の 分・${amHM(x.o)} から 押せます`:''], none:['none','予定なし','']}[os.st]||['none','',''];   // 5.8：再チェックの枠は「🔁 再チェック 10:15」と書く
-    head=`<div class="am-cd-t"><span class="am-cd-i">${escapeHtml(a.icon||'⏰')}</span><span class="am-cd-n">${escapeHtml(a.name||'')}</span></div>${amTr(a)}
-    <div class="am-cd-m">${nxo?kindChip:'<span class="am-zt">⏰ 売場以外</span>'}${amRepChip(a)}<span class="am-st ${L[0]}">${L[1]}</span><span class="am-cd-when">${escapeHtml(L[2])}</span></div>`;
+    head=`<div class="am-cd-t">${nxo?'':`<span class="am-cd-i">${escapeHtml(a.icon||'⏰')}</span>`}<span class="am-cd-n">${escapeHtml(a.name||'')}</span></div>${amTr(a)}
+    ${nxo?line(L[0],`<span class="am-st ${L[0]}">${L[1]}</span>`,L[2]):`<div class="am-cd-m"><span class="am-zt">⏰ 売場以外</span>${amRepChip(a)}<span class="am-st ${L[0]}">${L[1]}</span><span class="am-cd-when">${escapeHtml(L[2])}</span></div>`}`;
     const dd=amIsRep(a)?`（${amRepText(a)}）`:(Array.isArray(a.days)&&a.days.length&&a.days.length<7)?`（${a.days.map(i=>'日月火水木金土'[i]).join('・')}）`:'';
     plan=`${amTimes(a).map(t=>a.win?wskLabel(a,t):amTimeTxt(t)).join('・')}${dd}${a.win?'':'（'+amLeadTxt(amOffLead(a))+' 押せる・'+amFireMinutes(a,os?.slot?.s??Date.now())+'分後が 締切）'}${amRecheckMin(a)?`／DF中・数字が 範囲の外の時は ${amRecheckMin(a)}分後に もう一度（${amReMax(a)}回まで）`:''}`;
   } else if(off){
-    head=`<div class="am-cd-t"><span class="am-cd-i">${escapeHtml(a.icon||'⏰')}</span><span class="am-cd-n">${escapeHtml(a.name||'')}</span></div>${amTr(a)}
-    <div class="am-cd-m">${nxo?kindChip:'<span class="am-zt">⏰ 売場以外</span>'}${amRepChip(a)}${amStTag(s)}<span class="am-cd-when">${escapeHtml(amWhenText(s))}</span></div>`;
+    head=`<div class="am-cd-t">${nxo?'':`<span class="am-cd-i">${escapeHtml(a.icon||'⏰')}</span>`}<span class="am-cd-n">${escapeHtml(a.name||'')}</span></div>${amTr(a)}
+    ${nxo?line(s.st,amStTag(s),amWhenText(s)):`<div class="am-cd-m"><span class="am-zt">⏰ 売場以外</span>${amRepChip(a)}${amStTag(s)}<span class="am-cd-when">${escapeHtml(amWhenText(s))}</span></div>`}`;
   } else {
     if(tmF){ const dd=amIsRep(a)?`（${amRepText(a)}）`:(Array.isArray(a.days)&&a.days.length&&a.days.length<7)?`（${a.days.map(i=>'日月火水木金土'[i]).join('・')}）`:''; plan=`⏰ ${amTimes(a).map(t=>a.win?wskLabel(a,t):amTimeTxt(t)).join('・')}${dd}${a.win?'':'（'+amLeadTxt(amOffLead(a))+' 押せる・'+amFireMinutes(a,os?.slot?.s??Date.now())+'分後が 締切）'}`; }   // 5.23
-    head=`<div class="am-cd-t">${_amCard.no!=null?amNoC(_amCard.no,'n32',s.st):(s.st==='done'?amNoC('✓','n32','done'):'')}<span class="am-cd-i">${escapeHtml(a.icon||'')}</span><span class="am-cd-n">${escapeHtml(amBaseName(a))}</span></div>${amTr(a)}
-    <div class="am-cd-m">${nxo?kindChip:amZt(a)}${amRepChip(a)}${amStTag(s)}${amGoalChip(a)}<span class="am-cd-when">${escapeHtml(amWhenText(s))}</span></div>`;
+    head=`<div class="am-cd-t">${_amCard.no!=null?amNoC(_amCard.no,'n32',s.st):(s.st==='done'?amNoC('✓','n32','done'):'')}${nxo?'':`<span class="am-cd-i">${escapeHtml(a.icon||'')}</span>`}<span class="am-cd-n">${escapeHtml(amBaseName(a))}</span></div>${amTr(a)}
+    ${nxo?line(s.st,amStTag(s),amWhenText(s)):`<div class="am-cd-m">${amZt(a)}${amRepChip(a)}${amStTag(s)}${amGoalChip(a)}<span class="am-cd-when">${escapeHtml(amWhenText(s))}</span></div>`}`;
   }
   _amSheet(`<div class="am-cd-body"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button>
-    ${head}${nxo?amCtrChip(a):''}${amStartHtml(a)}${amRepNote(a,s)}${fgHtml}${nxo?amNxSkipHtml(amNxSkip(id,amNxQueue(Date.now()))):''}${off?amCardDfHtml(a,os):''}${amVals(a).length?amCardValsHtml(a):''}
+    ${head}${amStartHtml(a)}${amRepNote(a,s)}${fgHtml}${off?amCardDfHtml(a,os):''}${amVals(a).length?amCardValsHtml(a):''}
     ${a.sub?`<div class="am-sub">${escapeHtml(a.sub)}</div>`:''}
-    ${(a.items||[]).length?`${ck?amCkHead(ck):''}<ol class="am-items${ck?' ck'+(ck.can?'':' ck0'):''}">${a.items.map(([t,ng],i)=>`<li${ck?` class="${ck.on[i]?'on':''}" role="checkbox" aria-checked="${!!ck.on[i]}" onclick="amCkTap('${id}',${i})"`:''}><div class="am-it">${escapeHtml(t)}</div>${amIsoFig(t)}${(ng&&!(ck&&nxo))?`<div class="am-ng"><span>NG時アクション</span>${escapeHtml(ng)}</div>`:''}</li>`).join('')}</ol>`:''}
+    ${(a.items||[]).length?`${ck?amCkHead(ck):''}<ol class="am-items${ck?' ck'+(ck.can?'':' ck0'):''}">${a.items.map(([t,ng],i)=>`<li${ck?` class="${ck.on[i]?'on':''}" role="checkbox" aria-checked="${!!ck.on[i]}" onclick="amCkTap('${id}',${i})"`:''}><div class="am-it">${escapeHtml(t)}</div>${amIsoFig(t)}${(ng&&!(ck&&nxo))?`<div class="am-ng">${nxo?'<em>できていなければ</em>':'<span>NG時アクション</span>'}${escapeHtml(ng)}</div>`:''}</li>`).join('')}</ol>`:''}
     ${nxo?'<details class="am-hist"><summary>予定と これまでの記録 ▾</summary>':'<div class="am-hist">'}予定：${escapeHtml(plan)}${amGapMin(a)?`（前の 記録から ${amGapMin(a)}分 あける）`:''}${a.kind&&!nxo?`　／　種類：${escapeHtml(amKindName(a.kind))}${amKindTr(a.kind)?`（${amKindTr(a.kind)}）`:''}`:''}${hist.length?`<br>これまでの記録：${hist.map(h=>`${fmt(h.at)}${h.by?' '+escapeHtml(h.by):''}`).join('　／　')}`:''}${nxo?'</details>':'</div>'}</div>
-    <div class="am-cd-foot${need?' am-cd-foot-need':''}${gl?' am-cd-foot-run':''}">${gl?(nxo?amRunFoot(a,id,dis,(gp?amGapHtml(gp):'')+(lock&&os&&os.slot?`<div class="am-need">⬜ ${amHM(os.slot.o)} から 始められます</div>`:''),ck,need,need?`<div class="am-need">↑ 先に 上の 数字を えらぶ${amTr2('Pick the number first','पहिले नम्बर छान्नुहोस्')}</div>`:''):amRunFoot(a,id,dis,needMsg+fgMsg,ck)):footHtml}</div>`, 'card', 'card');
+    <div class="am-cd-foot${need?' am-cd-foot-need':''}${gl?' am-cd-foot-run':''}${nxo?' nx-foot':''}">${gl?(nxo?amRunFoot(a,id,dis,gp||lock&&os&&os.slot?amCardLock(lock&&os?.slot&&!(gp&&gp.until>os.slot.o)?null:gp,os):'',ck,need,need?`<div class="am-need">↑ 先に 上の 数字を えらぶ${amTr2('Pick the number first','पहिले नम्बर छान्नुहोस्')}</div>`:''):amRunFoot(a,id,dis,needMsg+fgMsg,ck)):footHtml}</div>`, 'card', 'card');
 }
 function amCardOthers(){ if(!_amCard)return; _amCard.others=!_amCard.others; _amfHold=amFT()+AM_HOLD_MS; if(_amCard.af) return amOpenAfter(_amCard.af.wid,_amCard.af.src,true); amOpenArea(_amCard.id,true); }
 /* 5.10：「あとの作業」のカード。上＝作業の名前（英・ネ）・いま／おくれ／済・元の作業と時刻。下＝名前のボタン（押すと 日ごとの記録に 1件）。数字の欄・確認項目は 無い。
@@ -17091,7 +17117,7 @@ function amOpenAfter(wid, src, keep){
     <div class="am-cd-m"><span class="am-zt">➡ あとの 作業</span><span class="am-st ${stl[0]}">${stl[1]}</span><span class="am-cd-when">${escapeHtml(when)}</span></div>
     <div class="am-af-from">${escapeHtml(w.name||'')} の ${amHM(o.src)} の 記録の ${af.min}分後${o.srcBy?`（${escapeHtml(o.srcBy)}）`:''}</div>
     <div class="am-hist">予定：${amHM(o.s)} に 出る（記録の ${af.min}分後）／${af.grace}分後（${amHM(o.e)}）が 締切。この日の 3:00 で 消えます</div></div>
-    <div class="am-cd-foot">${foot}</div>`, 'card', 'card');
+    <div class="am-cd-foot${amNxOn()?' nx-foot':''}">${foot}</div>`, 'card', 'card');
 }
 /* 「あとの作業」を記録する：日ごとの記録に 1件（直近40件には入れない）。取り消しも 同じ1件だけ */
 function amRecordAfter(wid, src, name){
@@ -17309,6 +17335,19 @@ function amRunUndo(){
 }
 /* カードの 下（goal のある作業・作業中の印がある作業）。pre＝今の 案内（🔥 を先に など） */
 function amRunKey(id){ const w=amWork(id), c=(w&&amCkReq(w,null))?amCkNow(w):null; return (_amCard&&_amCard.ask?'q'+((amRunAskCk(_amCard.ask.ks,Date.now())||{}).id||''):'')+amRunsOf(id).map(r=>r.k).join(',')+(_amCard&&_amCard.gs?'+':'')+((c&&c.left>0)?'c':''); }   // 5.24：「✓ 終わった」が 押せるように なった時も 0.5秒 受けない
+function amCardWho(w,id,busy,hold,attr){
+  const names=[...new Set(staffList().concat(am539Restricted(w)?am539AllowedIds(w).map(id=>id.replace(/^name:/,'')):[]))].filter(n=>!busy.includes(n));
+  if(!names.length) return '';
+  return '<div class="am-who-h">だれが やりますか？'+amTr2('Who starts?','कसले सुरु गर्ने?')+'</div><div class="am-who">'+names.map(n=>{
+    const no=!am539Allowed(w,n), full=(hold[n]||0)>=AM_NX_HOLD, sub=no?'🔒 権限が ありません':full?AM_NX_HOLD+'つまで':'';
+    return '<button type="button" data-w="'+escapeHtml(id)+'" data-n="'+escapeHtml(n)+'" onclick="'+attr+'"'+(no||full?' disabled':'')+'>'+amNxAv2(n,30)+'<span><b>'+escapeHtml(n)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span></button>';
+  }).join('')+'</div>';
+}
+// まだ押せない時は、名前を出さず、いつから押せるかだけを1行で出す。
+function amCardLock(gp,os){
+  if(gp) return '<div class="am-lockline"><b>🔒 '+amHM(gp.until)+' から押せます</b><small>前の記録（'+amHM(gp.last)+'）から '+gp.min+'分あけます</small>'+amTr2('From '+amHM(gp.until),amHM(gp.until)+' बाट')+'</div>';
+  return '<div class="am-lockline"><b>🔒 '+amHM(os.slot.o)+' から押せます</b>'+amTr2('From '+amHM(os.slot.o),amHM(os.slot.o)+' बाट')+'</div>';
+}
 function amRunFoot(a,id,dis,pre,ck,endDis,endMsg){   // 5.26：endDis＝「✓ 終わった」を 押せない（数字を えらぶ前）・endMsg＝その わけ（新しい画面だけ。無い時は 今までと 同じ）
   const now=Date.now(), nx=amNxOn(), g=amGoalOf(a), runs=nx?amNxRunsOrDorm(id,now):amRunsOf(id,now), names=staffList(), rc=nx?amNxHere(now).map(x=>x.n).filter(n=>names.includes(n)):(_amCard.rc||(_amCard.rc=amRecentNames())), pastK={}, nPast=nx?runs.filter(r=>amNxRunPast(r,now)&&(pastK[r.k]=amNxRunTaken(r)?2:1)).length:0, busy=runs.filter(r=>!pastK[r.k]).map(r=>r.by).filter(Boolean), ask=_amCard.ask, hold=nx?amNxHoldMap(now):{};   /* 5.36.5：戻る 時刻を すぎた 印（pastK：1＝まだ だれも／2＝別の 印か 記録が ある）は 別の 人の 名前を 止めない */   // 5.26：新しい画面は 今いる人を 大きく
   const key=amRunKey(id); if(_amCard.gk!==undefined&&_amCard.gk!==key) _amfHold=amFT()+AM_HOLD_MS; _amCard.gk=key;   // 中身が 変わった時は 0.5秒 受けない（つづけて押した 2回目が 出たばかりの ボタンに 当たらない）
@@ -17323,7 +17362,7 @@ function amRunFoot(a,id,dis,pre,ck,endDis,endMsg){   // 5.26：endDis＝「✓ �
     return `<div class="am-run${ov?' over':''}"><div class="am-run-i"><span class="am-run-t">▶ ${mn}分${g?`<small>／目標 ${g}分</small>`:''}</span><span class="am-tr am-run-tr">${mn} min${g?` / goal ${g} min`:''} ・ ${mn} मिनेट${g?` / लक्ष्य ${g} मिनेट`:''}</span><span class="am-run-w">${escapeHtml(r.by||'名前なし')}・${amHM(r.s)} から${pastK[r.k]?'・<b>印が 残っています</b>':ov?'・<b>目標を すぎています</b>':''}</span></div><button type="button" class="am-nm big am-run-end" onclick="amRunEnd('${r.k}')"${(pastK[r.k]!==2&&((ck&&ck.left>0)||endDis))?' disabled':''}>${pastK[r.k]===2?'印を 閉じる<span class="am-tr">Close ・ बन्द</span>':'✓ 終わった<span class="am-tr">Done ・ सकियो</span>'}</button><button type="button" class="am-run-x" onclick="amRunCancel('${r.k}')">取り消す</button></div>`; }).join('');
   const rcF=rc.filter(n=>!busy.includes(n)), rest=names.filter(n=>!rc.includes(n)&&!busy.includes(n)), open=_amCard.others||!rcF.length;
   const nb=(n,cls)=>{ const full=(hold[n]||0)>=AM_NX_HOLD; return `<button type="button" class="am-nm am-nm-st${cls?' '+cls:''}" data-n="${escapeHtml(n)}" onclick="amRunStart('${id}',this.dataset.n)"${dis||(full?' disabled':'')}>▶ ${escapeHtml(n)}${full?`（${AM_NX_HOLD}つ）`:''}</button>`; };   // 5.26：2つ 取りかかり中の 人は 押せない（新しい画面だけ）
-  const startH=names.length
+  const startH=nx&&(names.length||dis)?(dis?'':amCardWho(a,id,busy,hold,'amRunStart(this.dataset.w,this.dataset.n)')):names.length
     ?`<div class="am-cf-h">始める時に、自分の 名前を 押す${amTr2('Tap your name to start','सुरु गर्न आफ्नो नाम थिच्नुहोस्')}</div>
       ${rcF.length?`<div class="am-nm-g">${rcF.map(n=>nb(n,'big')).join('')}</div>`:''}
       ${open&&rest.length?`<div class="am-nm-o">${rest.map(n=>nb(n,'')).join('')}</div>`:''}
@@ -19069,10 +19108,7 @@ function amNxAfFoot(wid,src,o){
   const now=Date.now(), id=amNxAfId(wid,src), rs=amNxRunsOfId(id,now), cur=rs.length?rs:amNxDormOfId(id,now);
   if(o.k==='done') return `<div class="am-need">✅ もう 記録されています</div>`;
   if(cur.length) return `<div class="am-cf-h am-run-h">作業中${amTr2('In progress','काम हुँदैछ')}</div>`+cur.map(r=>`<div class="am-run"><div class="am-run-i"><span class="am-run-t">▶ ${amRunMin(r,now)}分</span><span class="am-run-w">${escapeHtml(r.by||'名前なし')}・${amHM(r.s)} から</span></div><button type="button" class="am-nm big am-run-end" data-k="${escapeHtml(r.k)}" onclick="amRunEnd(this.dataset.k)">✓ 終わった<span class="am-tr">Done ・ सकियो</span></button><button type="button" class="am-run-x" data-k="${escapeHtml(r.k)}" onclick="amRunCancel(this.dataset.k)">取り消す</button></div>`).join('');
-  const names=staffList(), here=amNxHere(now).map(x=>x.n).filter(n=>names.includes(n)), rest=names.filter(n=>!here.includes(n)), open=(_amCard&&_amCard.others)||!here.length, hold=amNxHoldMap(now);
-  const nb=(n,cls)=>{ const full=(hold[n]||0)>=AM_NX_HOLD; return `<button type="button" class="am-nm am-nm-st${cls?' '+cls:''}" data-w="${escapeHtml(id)}" data-n="${escapeHtml(n)}" onclick="amNxGo(this.dataset.w,this.dataset.n)"${full?' disabled':''}>▶ ${escapeHtml(n)}${full?'（2つ）':''}</button>`; };
-  if(!names.length) return `<div class="am-cf-h">始める時に 押す${amTr2('Tap to start','सुरु गर्न थिच्नुहोस्')}</div><div class="am-nm-g"><button type="button" class="am-nm big am-nm-st" data-w="${escapeHtml(id)}" onclick="amNxGo(this.dataset.w,'')">▶ 始める</button></div>`;
-  return `<div class="am-cf-h">始める時に、自分の 名前を 押す${amTr2('Tap your name to start','सुरु गर्न आफ्नो नाम थिच्नुहोस्')}</div>${here.length?`<div class="am-nm-g">${here.map(n=>nb(n,'big')).join('')}</div>`:''}${open&&rest.length?`<div class="am-nm-o">${rest.map(n=>nb(n,'')).join('')}</div>`:''}<div class="am-nm-2">${(here.length&&rest.length)?`<button type="button" class="am-nm sub" onclick="amCardOthers()">ほかの人 ${open?'▴':'▾'}</button>`:'<span></span>'}<span></span></div>`;
+  return amCardWho(o.w,id,[],amNxHoldMap(now),'amNxGo(this.dataset.w,this.dataset.n)')||`<div class="am-cf-h">始める時に 押す${amTr2('Tap to start','सुरु गर्न थिच्नुहोस्')}</div><div class="am-nm-g"><button type="button" class="am-nm big am-nm-st" data-w="${escapeHtml(id)}" onclick="amNxGo(this.dataset.w,'')">▶ 始める</button></div>`;
 }
 /* 管理者：やる順（① 種類の 順 → ② 種類ごとの 作業の 順）。1行 44px・↑↓ は いつも 見える。押すと すぐ 保存 */
 function amNxOrderPanel(){ return amOpenWorks(); }
