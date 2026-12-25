@@ -3092,9 +3092,7 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 .nxa .nxa-map svg{display:block;width:100%;height:100%}
 .nxa .nxa-map .cell{cursor:pointer}
 .nxa .nxa-map .cell.idle{cursor:default}
-.nxa .nxa-map .glowring{animation:nxa-spin 1.2s linear infinite}
 @keyframes nxa-spin{to{stroke-dashoffset:-28}}
-@media (prefers-reduced-motion:reduce){.nxa .nxa-map .glowring{animation:none}}
 .nxa .nxa-lines{position:absolute;left:0;top:0;pointer-events:none;z-index:4;overflow:visible}
 .nxa .nxa-col,.nxa .nxa-prun{position:absolute;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;z-index:3;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}   /* 5.29.1（店長 10/26「タスクをスクロールする時横に揺れる」）：列は 縦にだけ 送る（横は 送らない・指の 横の 動きを 受けない）。角の 札が 行の ふちより 0.5px 外に 出て 横に 1px 送れていた */
 .nxa .nxa-sec{font-size:var(--f13);font-weight:800;color:var(--ink2);display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;margin:2px 0 0;flex:none}
@@ -6802,7 +6800,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.87.0';
+const APP_VERSION = '5.88.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -19073,7 +19071,8 @@ function amLblSvg(c,r,F,sc,col,fw,cls){
 function amLblGuard(svg){
   try{ if(!svg) return 0; const remove=[];
     svg.querySelectorAll('g.cell,g.am-cell').forEach(g=>{ const ts=g.querySelectorAll('text'); if(!ts.length||g.querySelector('line')) return;
-      const rc=[].slice.call(g.querySelectorAll('rect')).find(x=>!x.getAttribute('fill-opacity')); if(!rc) return; const b=rc.getBoundingClientRect(); if(!(b.width>0)) return;
+      const rc=g.querySelector('rect.lbx')||[].slice.call(g.querySelectorAll('rect')).find(x=>!x.getAttribute('fill-opacity')); if(!rc) return; let b=rc.getBoundingClientRect(); if(!(b.width>0)) return;
+      if(g.classList.contains('glow')){ const e=2; b={left:b.left+e,right:b.right-e,top:b.top+e,bottom:b.bottom-e,width:b.width-2*e,height:b.height-2*e}; }   // 5.88：太い枠に字が触れないように
       // 少しはみ出すだけなら、消さずに 入る所まで縮める（5.80）
       const lb0=g.querySelector('g.lbl'); if(lb0){ let q=1; ts.forEach(t=>{ const a=t.getBoundingClientRect(); if(a.width>0){ const cx=b.left+b.width/2, cy=b.top+b.height/2; q=Math.min(q,(b.width/2+.6)/Math.max(cx-a.left,a.right-cx,.1),(b.height/2+.6)/Math.max(cy-a.top,a.bottom-cy,.1)); } }); if(q>=1) return; if(q>=.6){ lb0.setAttribute('transform',lb0.getAttribute('transform')+' scale('+(q*.98).toFixed(4)+')'); return; } }
       let out=false; ts.forEach(t=>{ const a=t.getBoundingClientRect(); if(a.width>0&&(a.left<b.left-0.6||a.right>b.right+0.6||a.top<b.top-0.6||a.bottom>b.bottom+0.6)) out=true; });   // 0.6px まで（字の 箱の 端の あき。字の 形は 中）
@@ -19116,12 +19115,24 @@ function amNxCellLabelOld(c,col,fw,fs,strong,sc){   // 5.26 の 形（使って�
   if(strong){ const f2=Math.min(fs,(c.w-pad)/Math.max(1,Math.max(...lines.map(l=>Array.from(l).length)))); if(f2*sc>=9&&f2<fs) return amNxCellLabel(c,col,fw,f2,false,sc); }
   return '';
 }
+/* 5.88（れんさん「この重なり直したい」）：重なった棚は 小さい方を上に描き、下になる棚の名前は 隠れていない所に置く。
+   返り値＝{seq:描く順の棚, box:{棚のid:名前を置く四角}}。登録の形・位置は変えない */
+function amMapLayers(map,isTop,gap){
+  const area=c=>c.w*c.h, hit=(a,b)=>{ const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x), h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y); return w>gap&&h>gap?w*h:0; };
+  const tops=map.cells.filter(isTop).sort((a,b)=>area(b)-area(a)), idle=map.cells.filter(c=>!isTop(c)), up=idle.filter(c=>tops.some(t=>area(t)>area(c)&&hit(c,t)>area(c)*.05));
+  const seq=idle.filter(c=>!up.includes(c)).concat(tops,up).filter((c,i,a)=>a.indexOf(c)===i), box={};
+  seq.forEach((c,i)=>{ if(!c.label) return; let b={x:c.x,y:c.y,w:c.w,h:c.h}, n=0;
+    seq.slice(i+1).forEach(o=>{ if(/^(text|zone|door|pin)$/.test(o.kind||'')||!hit(b,o)) return; n++;
+      b=[{x:b.x,y:b.y,w:o.x-b.x,h:b.h},{x:o.x+o.w,y:b.y,w:b.x+b.w-o.x-o.w,h:b.h},{x:b.x,y:b.y,w:b.w,h:o.y-b.y},{x:b.x,y:o.y+o.h,w:b.w,h:b.y+b.h-o.y-o.h}].filter(r=>r.w>0&&r.h>0).sort((p,q)=>q.w*q.h-p.w*p.h)[0]||b; });
+    if(n&&b.w*b.h>=area(c)*.2) box[c.id]=b; });
+  return {seq,box};
+}
 /* st＝{マスの id:{s:'late'|'run'|'soon'|'later', strong, pc, pt}}／glow＝紺に 光らせる マス／pins＝[{cid, by}] */
 function amNxMapSvg(map,sc,st,glow,pins,warn){   // 5.27：warn＝困った の マス（⚠ を 重ねる）
-  const fsIdle=10/sc, fsTask=13/sc, LB=amMapLbl(map,sc); let out=`<svg viewBox="0 0 ${map.w} ${map.h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="売場の 地図" class="nxa-svg">`;
+  const LY=amMapLayers(map,c=>!!st[c.id]||glow.indexOf(c.id)>=0,2/sc);
+  const fsIdle=10/sc, fsTask=13/sc, LB=amMapLbl(Object.keys(LY.box).length?{...map,cells:map.cells.map(c=>LY.box[c.id]?{...c,...LY.box[c.id]}:c)}:map,sc); let out=`<svg viewBox="0 0 ${map.w} ${map.h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="売場の 地図" class="nxa-svg">`;
   const f=map.frame; if(f&&f.w>0) out+=`<rect x="${f.x+2}" y="${f.y+2}" width="${Math.max(0,f.w-4)}" height="${Math.max(0,f.h-4)}" fill="#FBFCFD" stroke="#13294B" stroke-width="${2/sc}"/>`;
-  const top=[];
-  map.cells.forEach(c=>{
+  LY.seq.forEach(c=>{
     const x=st[c.id], g=glow.indexOf(c.id)>=0, kind=c.kind||'cell', tap=Array.isArray(c.works)&&c.works.length>0;
     if(kind==='pin'&&!x&&!g) return;
     let fill='#E6EAF0', stroke='#C5CEDA', sw=1.2/sc, lab='#5F6E86', fw=500, fs=fsIdle, dash='';
@@ -19134,13 +19145,11 @@ function amNxMapSvg(map,sc,st,glow,pins,warn){   // 5.27：warn＝困った の 
       else if(x.s==='later'){ fill='#fff'; stroke=x.strong?'#13294B':'#8FA0B8'; sw=(x.strong?2.4:1.6)/sc; lab='#13294B'; if(!x.strong){ fw=700; fs=fsIdle*1.1; } }
       else if(x.s==='run'){ fill=x.pt; stroke=x.pc; sw=3/sc; lab=x.pc; }
       else if(x.s==='trb'){ fill='#FBE1DE'; stroke='#D62B1F'; sw=2.4/sc; lab='#A3170F'; } }   // 5.27：困った
-    if(g){ fill='#DCE6FB'; stroke='#13294B'; sw=4/sc; lab='#13294B'; fw=900; fs=fsTask; dash=''; }
+    if(g){ fill='#DCE6FB'; stroke='#13294B'; sw=3/sc; lab='#13294B'; fw=900; fs=fsTask; dash=''; }
     const rx=kind==='pin'?Math.min(c.w,c.h)/2:0;
-    const el=`<g class="cell${x?' has':''}${g?' glow':''}${tap?'':' idle'}" data-c="${escapeHtml(c.id)}"${tap?` onclick="amNxCell(this.getAttribute('data-c'))"`:''}><rect x="${c.x+1}" y="${c.y+1}" width="${Math.max(0,c.w-2)}" height="${Math.max(0,c.h-2)}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>${amLblSvg(c,LB.L[c.id],LB.F,sc,lab,fw)}</g>`;   // 5.29：字は 地図 全体で 1つの 大きさ（amMapLbl）
-    if(g||x) top.push(el); else out+=el;
+    const el=`<g class="cell${x?' has':''}${g?' glow':''}${tap?'':' idle'}" data-c="${escapeHtml(c.id)}"${tap?` onclick="amNxCell(this.getAttribute('data-c'))"`:''}><rect x="${c.x+1}" y="${c.y+1}" width="${Math.max(0,c.w-2)}" height="${Math.max(0,c.h-2)}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>${LY.box[c.id]?`<rect class="lbx" x="${LY.box[c.id].x}" y="${LY.box[c.id].y}" width="${LY.box[c.id].w}" height="${LY.box[c.id].h}" fill="none" pointer-events="none"/>`:''}${amLblSvg(LY.box[c.id]||c,LB.L[c.id],LB.F,sc,lab,fw)}</g>`;   // 5.29：字は 地図 全体で 1つの 大きさ（amMapLbl）
+    out+=el;
   });
-  out+=top.join('');
-  map.cells.forEach(c=>{ if(glow.indexOf(c.id)<0) return; const m=10/sc; out+=`<rect class="glowring" x="${c.x-m}" y="${c.y-m}" width="${c.w+2*m}" height="${c.h+2*m}" rx="${6/sc}" fill="none" stroke="#13294B" stroke-width="${3/sc}" stroke-dasharray="${8/sc} ${6/sc}" pointer-events="none"/>`; });
   const per=new Map(), placed=[];
   (pins||[]).forEach(p=>{
     if(!per.has(p.cid)) per.set(p.cid,[]);
