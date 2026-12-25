@@ -6835,7 +6835,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.90.0';
+const APP_VERSION = '5.91.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -18897,6 +18897,14 @@ function amNxSameRun(x,r){
   if(!amIsTimed(x.w)&&!amIsRep(x.w)&&v){ const cur=amSlots(x.w,r.s).find(o=>o.s<=r.s&&r.s<o.e); if(cur&&cur.s===v.s) return true; }
   return !!s&&!!v&&s.s===v.s;
 }
+/* 5.91：列に出す順。急ぐ順に、今の回が済みで きょう まだ次の回がある作業を足す（れんさん「例えば温度チェックがない22時の」。前は 次の回が押せるようになるまで隠れていた）。見せるだけ＝おくれの数・地図の色・急ぐ順の計算は変えない */
+function amNxListAll(now){
+  const q=amNxQueue(now,true), on=new Set(q.map(x=>x.w.id)), end=amNext3am(now), tr=amTagRank(), hid=amNxTrbNow(now).hide, wi={}; amNxOrdered().forEach((w,i)=>{ wi[w.id]=i; });
+  amWorks().forEach(w=>{ if(!w||on.has(w.id)||hid[w.id]||amIsRep(w)) return; const n=amOffNow(w,now); if(n.st!=='done'||!n.next||!(n.next.s>now&&n.next.s<end)) return;
+    const tm=amIsTimed(w), sl=(tm?amOffSlots(w,now,[]).find(v=>v.s===n.next.s&&!v.re):null)||n.next, at=isFinite(sl.o)?sl.o:sl.s, off=amIsOff(w), tag=String(w.kind==null?'':w.kind);
+    q.push({id:w.id, w, s:off?null:Object.assign({},amStatus(w,now),{st:'todo',nxSlot:sl},tm?{slot:sl,cur:{s:sl.s,e:sl.e},lock:true}:{}), o:off?Object.assign({},sl,{w,t:tm,a:at,k:'todo',lock:true}):null, af:null, k:'todo', lock:true, lockAt:Math.max(at,now), due:sl.e, tag, cells:amNxCellsOf(w), name:w.name||'', base:off?undefined:amBaseName(w), tro:w, rep:false, re:false, aft:0, g:0, tr:tag in tr?tr[tag]:999, wi:w.id in wi?wi[w.id]:99999}); });
+  return q;
+}
 function amNxShown(q,now,tab=null){
   const runs=amRunActive(now).concat(amNxLongRuns(now));
   const rows=amNxListQueue(q,now).filter(x=>(tab==null||x.tag===tab)&&!runs.some(r=>(!x.af&&!r.sa&&r.w===x.w.id)||amNxSameRun(x,r)));
@@ -19025,7 +19033,7 @@ function amNxColumnNums(rows,extra){
 function amNxShownRank(id,q){
   const now=Date.now();
   if(amKcViewOn()){ const rows=amNxShown(q,now); return amNxRowNums(rows)[rows.findIndex(x=>x.id===id)]; }
-  const long=amNxLongRuns(now), rows=amNxColumnRows(amNxQueue(now,true),now,null,amRunActive(now).concat(long)), i=rows.findIndex(x=>x.id===id);
+  const long=amNxLongRuns(now), rows=amNxColumnRows(amNxListAll(now),now,null,amRunActive(now).concat(long)), i=rows.findIndex(x=>x.id===id);
   return amNxColumnNums(rows,long.length)[i];
 }
 function amNxSkip(id,q){ if(_amNx.seen[id]) return null; const i=q.findIndex(x=>x.id===id); if(i<=0) return null; const b=q.slice(0,i).filter(x=>!x.lock&&(x.k==='fire'||x.k==='soon')); return b.length?{b, i, rank:amNxShownRank(id,q)}:null; }
@@ -19549,7 +19557,7 @@ function amNxRenderBody(view){
   const now=Date.now(); let map=amMap(); const de=document.documentElement; if(_amNx.mapPresent!==!!map){_amNx.sc=0;_amNx.mapPresent=!!map;} de.classList.remove('amf-fit','amf-shut'); de.classList.add('nx-fit'); _amfNo={}; _amfAt=now;
   const kcv=amKcViewOn(), here=amNxHere(now), act=amRunActive(now), lgA=amNxLongRuns(now), hold=amNxHoldMap(now), hoQ=amNxQueue(now), q=kcv?hoQ.filter(x=>amKcIs(x.w)):hoQ, T=amNxTrbNow(now), ho=amNxHo(now);   // 5.27：困った・交代の 引き継ぎ   // 5.29：「🍳 厨房」の 間は 厨房の 作業だけ（列・地図・線）
   { const m=amRunMap(), sk=_amNx.ckSnap&&_amNx.ckSnap.k; Object.keys(_amNxCarry).forEach(k=>{ if(k!==sk&&!amRunOk(m[k])) delete _amNxCarry[k]; }); }   // 5.27（5.26 テス r3 の 残り）：終わった・取り消された 印の 持ち越し（温度）を メモリに 残さない
-  const cq=kcv?q:amNxQueue(now,true), hoRead=AM_HO_LIST?amHoRead(now,false):null;
+  const cq=kcv?q:amNxListAll(now), hoRead=AM_HO_LIST?amHoRead(now,false):null;
   if(_amNx.sel&&!cq.some(x=>x.id===_amNx.sel)) _amNx.sel='';
   const hoN={late:0,mid:0,trb:0};
   if(ho){ q.forEach(x=>{ const dm=amNxDormOfId(x.id,now).some(r=>r.s<ho.cut); if(x.k==='fire'&&isFinite(x.due)&&x.due<=ho.cut){ x.ho=ho.lab; if(!dm) hoN.late++; } else if(dm) x.ho=ho.lab; });   // 5.36.4（テス 5.36.3 △）：印が 残る 作業は 途中（下の act）だけに 数える。おくれにも 足すと 同じ 印を 2回 数える
