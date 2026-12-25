@@ -6717,7 +6717,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.70.0';
+const APP_VERSION = '5.71.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14563,7 +14563,6 @@ function wskValidate(w){
     if(!/^([01]?\d|2[0-3]):[0-5]\d$/.test(end)) return t+' の 終わりを 確かめてください';
     const n=wskWidth(t,end);
     if(!n) return t+' の 始まりと 終わりが 同じです';
-    if(n>720) return t+'〜'+end+' は 12時間を こえています';
     if(ts.length>1&&n>wskWidth(t,next)) return t+'〜'+end+' が '+next+' と 重なります';
   }
   return '';
@@ -15175,7 +15174,7 @@ function wskHourHold(ev,b,i){
     if(!r){ const note=box.querySelector('.ws-clock-note'); note.insertAdjacentHTML('beforebegin',wskRange(wskLaneHM(m0))); r=wskLaneRows(box).find(v=>v.row===note.previousElementSibling); }
     const m=180+to*60, s0=old?old.s:m0;
     let s=s0, end=old?.e??s0;
-    if(m>s0) end=Math.min(m,s0+720); else s=Math.max(m,end-720);
+    if(m>s0) end=m; else s=m;
     wskLaneSet(r,s,end); box.laneSel=r.row; wskLane(box);
   };
   const stop=()=>{ off(); if(live()){ undo(); if(box.laneSel&&!box.laneSel.isConnected) box.laneSel=null; wskLane(box); } };
@@ -17961,7 +17960,7 @@ function am5391Settle(now){
   return rows;
  };
  // 利用開始より前に締切も過ぎた日は、追加できる回がない。既存の記録はそのまま。
- const oldest=typeof state!=='undefined'&&state.wsWeeks?'':typeof amWorks==='function'?amLogDay(am5391Since(now)-Math.max(0,...amWorks().filter(w=>w&&amIsTimed(w)).map(w=>Math.max(amOffGrace(w),w.win?+w.grace||720:0)))*60000):'';
+ const oldest=typeof state!=='undefined'&&state.wsWeeks?'':typeof amWorks==='function'?amLogDay(am5391Since(now)-Math.max(0,...amWorks().filter(w=>w&&amIsTimed(w)).map(w=>Math.max(amOffGrace(w),w.win?(+w.grace<720?+w.grace:1440):0)))*60000):'';
  // 足すのは miss だけ。完了の読み取り結果は、この保存の間は変わらない。
  const read=typeof amLogRange==='function'?amLogRange:null,cache=new Map();
  const dayRead=typeof am5392DayMemo==='function'?amLogDay:null;

@@ -53,6 +53,7 @@ test('3時をまたぐ幅・12時間ちょうど・翌日の最初と重なる',
   assert.equal(x.o,at(2,30));assert.equal(x.e,at(4,30));
   w.times.push('04:00');assert.ok(c.wskValidate(w));
   assert.equal(c.wskValidate({times:['15:00'],win:{'15:00':'03:00'}}),'');
+  assert.equal(c.wskValidate({times:['03:00'],win:{'03:00':'02:00'}}),'');   // 5.71：12時間より長くてよい
 });
 test('別の欄を今週直しても来週に残る・取り消し・元の配列を保持',()=>{
   const c=context(), base=c.state.amWorks[0], s=JSON.stringify(base);
