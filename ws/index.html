@@ -5132,6 +5132,7 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .ws-panel>.ws-row :is(#amw-sub,#amw-tr-box){flex:1 1 100%}
 .ws-panel #amw-tr-box{margin:0;padding:0;border:0;background:none}
 .ws-blue{flex:1 1 100%;box-sizing:border-box;background:#eef5ff;color:#19458c;padding:11px 12px;border-radius:8px;font-size:15px;line-height:22px;font-weight:600}
+.ws-leadbox{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .ws-grid{display:flex;flex-direction:column}
 .ws-grid>button{border:none;border-radius:0;border-bottom:1px solid #e8edf5;background:white;padding:4px 0;display:grid;grid-template-columns:var(--label) minmax(0,1fr) 20px;align-items:center;text-align:left;min-height:52px}
 .ws-grid>button span{color:#1B2A41;font-size:16px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -6492,7 +6493,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.58.0';
+const APP_VERSION = '5.59.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15326,7 +15327,17 @@ function wskLayout(sh,f,w,i,copy,person){
   }
   row('かかる時間',box);
   row('区分',buttons);
-  const blue=make('ws-blue'), grid=make('ws-grid'); row('出る時',blue); main.append(grid);
+  const blue=make('ws-blue'), grid=make('ws-grid');
+  // 何分前から押せるか。「何時から何時まで」の回は始まりから押せるので、それがある時は出さない。
+  const leadIn=g('lead'), leadSeg=make('wsk-switch ws-lead'), leadBox=make('ws-leadbox','<span class="ws-auto">何分前から押せる</span>');
+  const leadNow=()=>leadIn.dataset.set?+leadIn.value:w?.pointLead??amFormLeadV();
+  for(const n of [...new Set([0,15,30,60,leadNow()])].sort((a,b)=>a-b)){
+    const b=document.createElement('button'); b.type='button'; b.textContent=n?n+'分':'0分'; b.dataset.n=n;
+    b.setAttribute('aria-label',n?n+'分前から押せる':'時刻ちょうどから押せる');
+    b.onclick=()=>{ leadIn.value=n; leadIn.dataset.set='1'; amFormSync(); }; leadSeg.append(b);
+  }
+  leadBox.append(leadSeg);
+  row('出る時',blue,leadBox); main.append(grid);
   const panels=[], summaries=[];
   for(const title of ['手順','残す数字','できる人','次に出す作業','厨房の表','そのほか']){
     const b=document.createElement('button'), panel=make('ws-panel');
@@ -15395,7 +15406,9 @@ function wskLayout(sh,f,w,i,copy,person){
     const wd=g('rep-wd').value, wt=g('rep-wt').value;
     const prefix=a.rk==='w'?'毎週'+AM_REP_DOW[wd]+(wt&&wt!==wd?'〜'+AM_REP_DOW[wt]:'')+'曜に1回　':a.rk==='m'?'毎月'+g('rep-md').value+'日に1回　':'';
     const pending=g('time-in').value;
-    const ts=[...new Set([...a.times,pending].filter(Boolean))].sort((x,y)=>amTimeKey(x)-amTimeKey(y)), t=ts.at(-1), lead=amFormLeadV(), target={mhMin:min.value,grace:g('grace').value};
+    const ts=[...new Set([...a.times,pending].filter(Boolean))].sort((x,y)=>amTimeKey(x)-amTimeKey(y)), t=ts.at(-1), lead=leadNow(), target={mhMin:min.value,grace:g('grace').value};
+    leadBox.hidden=a.how!=='time'||!!Object.keys(a.win).length;
+    [...leadSeg.children].forEach(b=>{ const on=+b.dataset.n===lead; b.classList.toggle('wsk-on',on); b.setAttribute('aria-pressed',on); });
     const minutes=amFireMinutes(target,Infinity);
     if(a.how==='time'&&!Object.keys(a.win).length){
       const notes=amFormTimeWarn(ts,lead,minutes,+g('recheck').value||0), warning=g('time-warn');
@@ -15476,6 +15489,9 @@ function wskSave(id,base,rec,sb,fo){
     if([...document.querySelectorAll('.amw-day')].every(e=>e.checked===e.defaultChecked)&&_amForm.rk===(amRepOf(base)?.k||'d'))keep('days');
     if(_amForm.place===(amIsOff(base)?'off':'floor')&&fo.timed===amIsTimed(base)&&JSON.stringify(_amForm.times)===JSON.stringify(amTimes(base))&&JSON.stringify(_amForm.win)===JSON.stringify(base.win||{})){
       for(const k of ['times','how','win','lead','grace','pointLead','pointGrace','ld0']) keep(k);
+      // 時刻はそのままで、何分前から押せるかだけ変えた時
+      const lead=document.getElementById('amw-lead');
+      if(lead?.dataset.set&&fo.timed&&+lead.value!==amOffLead(base)) a.lead=+lead.value;
     }
   }
   if(!base&&_amForm.sample?.tpl) a.tpl=_amForm.sample.tpl;
@@ -22390,7 +22406,7 @@ function amFormOffRead(w){
     if(w&&JSON.stringify(w.times)===JSON.stringify(set.times)&&JSON.stringify(w.win)===JSON.stringify(set.win)&&amOffGrace(w)===set.grace&&amOffLead(w)===set.lead){
       delete set.win; delete set.grace; delete set.lead;
     } else wskCompat(set,w);
-  } else if(w&&w.win){ if(timed) wskCompat(set,w); del.push('win','pointGrace','pointLead'); }
+  } else if(w&&w.win){ if(timed){ wskCompat(set,w); if(g('amw-lead')?.dataset.set) set.lead=amFormLeadV(); } del.push('win','pointGrace','pointLead'); }
   if(!off&&timed) set.how='time'; else if(w&&('how' in w)) del.push('how');   // 5.23：how は 売場の 時刻の作業だけ。時間帯・売場以外は 項目ごと 無し
   /* 5.8：再チェック（分）。時刻で決める売場以外の作業だけ。空なら 項目ごと無し（保存の形は今までどおり）。整数 1〜720 */
   const rcEl=g('amw-recheck'), rcs=off&&timed&&rk==='d'&&rcEl?(rcEl.value||'').trim().replace(/[０-９]/g,c=>'０１２３４５６７８９'.indexOf(c)):'';
