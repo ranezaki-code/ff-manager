@@ -6768,7 +6768,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.80.0';
+const APP_VERSION = '5.81.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15521,6 +15521,7 @@ function wskScreen(){
     row('リーダーのぬき打ち','1日に見てくる数',wskBtn(amNxLc()+'件','wskScreenEdit(this,"lc")'))+
     row('押せる時間を0分に','時刻ちょうどから',wskBtn('選ぶ','amLd0Panel()'))+
     row('おくれの音','おくれが増えたら鳴らす',toggle('amSndToggle()',amSndOn()))+
+    row('縦画面の地図を上に出す','切にすると左に出す。横画面はいつも左',toggle('amNxTopSet('+(amNxCfg().mapLeft?1:0)+')',!amNxCfg().mapLeft))+
     row('作業を押したら名前だけ出す','名前を押すと始まる。長押しでくわしく',toggle('amNxQuickSet('+(amNxCfg().slow?1:0)+')',!amNxCfg().slow))+
     row('諦めるボタン','鮮度管理など除く種類はそのまま',toggle('wskGv()',amGvOn()))+
     row(amNxOn()?'前の画面に戻す':'新しい画面にする','この店の全端末',wskBtn('切りかえる','amNxSetOn('+(amNxOn()?0:1)+');amCloseSheet();wskRender()'))+'</div>';
@@ -18917,7 +18918,9 @@ function amMapLbl(map,sc){
   if(_amLblC2.k===k2&&_amLblC2.v) return _amLblC2.v;
   const L={}; map.cells.forEach(c=>{ if(!c.label) return; const own=String(c.label).split('\n').filter(Boolean);
     // 改行を決めてある名前は、言葉の途中で折るより、少し小さくしても 決めた改行のままにする
-    const r0=amLblCellAt(c,F2); if(r0&&!r0.lines.alg){ L[c.id]=r0; return; }
+    const r0=amLblCellAt(c,F2);
+    if(own.length>2&&r0?.o==='v') for(const px of [8.5,7.5]){ const r=amLblFit(own,px/sc,c); if(r?.o==='h'){ L[c.id]=Object.assign({},r,{f:px/sc}); return; } }   // 3行以上の名前は、縦の列にせず横のまま小さく
+    if(r0&&!r0.lines.alg){ L[c.id]=r0; return; }
     if(own.length>1) for(const px of [fl,8.5,7.5]){ const r=amLblFit(own,px/sc,c); if(r){ L[c.id]=px===fl?r:Object.assign({},r,{f:px/sc}); return; } }
     L[c.id]=r0; });
   // 5.80（れんさん「棚の名前が消えるの嫌だな」「見栄えも美しく」）：入らない名前は消さずに小さくする。大きさがばらつかないよう 4段だけ
@@ -19273,7 +19276,7 @@ function amNxRender(view){
  return am5392ReadFrame(()=>amNxRenderBody(view));
 }
 function amNxRenderBody(view){
-  const now=Date.now(), map=amMap(), de=document.documentElement; if(_amNx.mapPresent!==!!map){_amNx.sc=0;_amNx.mapPresent=!!map;} de.classList.remove('amf-fit','amf-shut'); de.classList.add('nx-fit'); _amfNo={}; _amfAt=now;
+  const now=Date.now(); let map=amMap(); const de=document.documentElement; if(_amNx.mapPresent!==!!map){_amNx.sc=0;_amNx.mapPresent=!!map;} de.classList.remove('amf-fit','amf-shut'); de.classList.add('nx-fit'); _amfNo={}; _amfAt=now;
   const kcv=amKcViewOn(), here=amNxHere(now), act=amRunActive(now), lgA=amNxLongRuns(now), hold=amNxHoldMap(now), hoQ=amNxQueue(now), q=kcv?hoQ.filter(x=>amKcIs(x.w)):hoQ, T=amNxTrbNow(now), ho=amNxHo(now);   // 5.27：困った・交代の 引き継ぎ   // 5.29：「🍳 厨房」の 間は 厨房の 作業だけ（列・地図・線）
   { const m=amRunMap(), sk=_amNx.ckSnap&&_amNx.ckSnap.k; Object.keys(_amNxCarry).forEach(k=>{ if(k!==sk&&!amRunOk(m[k])) delete _amNxCarry[k]; }); }   // 5.27（5.26 テス r3 の 残り）：終わった・取り消された 印の 持ち越し（温度）を メモリに 残さない
   const cq=kcv?q:amNxQueue(now,true), hoRead=AM_HO_LIST?amHoRead(now,false):null;
@@ -19299,9 +19302,14 @@ function amNxRenderBody(view){
   const vr=view.getBoundingClientRect(), vis=vr.width>0, W=vis?Math.round(view.clientWidth):1024, ph=W<=620, footH=isAdmin?(window.innerWidth>=621?22:0):18;
   const topY=vis?vr.top+(window.scrollY||window.pageYOffset||0):60, H=Math.max(amHoMapMin(ph,!!map&&!ckR), Math.floor((window.innerHeight||768)-topY-footH));
   const adH=isAdmin?(ph?96:52):0, topH=56, keyHtml=ph&&(_amNx.sel||ckR)?'':amNxLegendHtml(), keyH=keyHtml?ph?18:26:0, bodyH=H-adH-topH-keyH, g=ph?8:16, port=!ph&&H>W, gut=ph?0:port?28:44;   // 5.31：スマホの 管理者の 帯は 2段（96px）
-  let M=null, C;
-  if(map&&!ph){
-    // 縦は 作業の 列の 幅を 残し、地図は 350px 以上を 目安に 広げる。
+  let M=null, C; const top=!!(map&&port&&!amNxCfg().mapLeft);
+  if(top){
+    // 5.81（れんさん「縦画面の時は上に配置するのどうかな？」「右の余白気になる」）：縦画面は、図を横に倒して上に。画面の幅いっぱいまで横に伸ばす（並びと位置はそのまま。1.6倍まで）
+    const mh=Math.min(bodyH*(bodyH>=1000?.42:.32),(W-2*g)*map.w/map.h), sx=Math.min(1.6,(W-2*g)*map.w/map.h/mh); map=amMapSide(map,sx);
+    const mw=mh*map.w/map.h; M={x:Math.round((W-mw)/2),y:g,w:mw,h:mh}; C={x:g,y:Math.round(g+mh+10),w:W-2*g,h:Math.round(bodyH-2*g-mh-10)};
+  }
+  else if(map&&!ph){
+    // 縦で 左に置く時は 作業の 列の 幅を 残し、地図は 350px 以上を 目安に 広げる。
     const colMin=W-2*g-44-330>=600?600:395;
     const maxW=port?Math.max(350,Math.min(W*0.45,W-2*g-gut-colMin)):W*0.38;
     const mw=Math.min((bodyH-2*g)*map.w/map.h,maxW), mh=mw*map.h/map.w;
@@ -19411,7 +19419,7 @@ function amNxRenderBody(view){
   const doneHold=amFT()+AM_HOLD_MS;
   view.querySelectorAll('button.nxa-done-row').forEach(b=>{ b.dataset.hold=doneHolds.get(doneKey(b))||doneHold; });
   amLblGuard(document.querySelector('#nxa-map svg'));   // 5.29：マスの 外へ 出る 名前は 消す（実際の 字の 箱で）
-  _amNx.lay={M, gut, ph, wires:ckR?[{key:'', cells:ckTarget?[ckTarget.id]:glow, tone:'run', sel:true}]:(sel?[sel]:q.slice(0,AM_NX_TOPN)).filter(x=>x.cells.length).map((x,i)=>({key:x.id, cells:x.cells, tone:x.lock?'later':x.k==='fire'?'late':x.k==='soon'?'soon':'later', sel:!!sel||i===0}))};
+  _amNx.lay={top,M, gut, ph, wires:ckR?[{key:'', cells:ckTarget?[ckTarget.id]:glow, tone:'run', sel:true}]:(sel?[sel]:q.slice(0,AM_NX_TOPN)).filter(x=>x.cells.length).map((x,i)=>({key:x.id, cells:x.cells, tone:x.lock?'later':x.k==='fire'?'late':x.k==='soon'?'soon':'later', sel:!!sel||i===0}))};
   const col=document.getElementById('nxa-col');
   amPreFitDeparture(col?.querySelector('.nx-pre-depart'));
   if(amSheetName()==='nxpredepart') amPreRefreshDepartureList(now);
@@ -19495,9 +19503,11 @@ function amNxNearCell(map,ids,y){
   return best;
 }
 /* 線：列の 左はしから、地図の 右の すき間（1本ごとに 別の 通り道）を 通って、マスの 右はしへ。マスが 上に ある 線ほど 地図に 近い 道（交わらない） */
+/* 縦画面用：図を反時計回りに90度回す（下のカウンターが右に来る）。sx＝横に伸ばす倍率 */
+function amMapSide(m,sx=1){ const r=o=>({...o,x:o.y*sx,y:m.w-o.x-o.w,w:o.h*sx,h:o.w}); return {...m,w:m.h*sx,h:m.w,frame:m.frame?r(m.frame):m.frame,cells:m.cells.map(r)}; }
 function amNxWires(){
   const L=_amNx.lay, ln=document.getElementById('nxa-lines'); if(!ln) return; ln.innerHTML='';
-  const body=document.getElementById('nxa-body'), svg=document.querySelector('#nxa-map svg'), map=amMap(); if(!L||!L.M||L.ph||!body||!svg||!map) return;
+  const body=document.getElementById('nxa-body'), svg=document.querySelector('#nxa-map svg'), map=amMap(); if(!L||!L.M||L.ph||L.top||!body||!svg||!map) return;
   const br=body.getBoundingClientRect(), panel=document.getElementById('nxa-ck'), col=document.getElementById('nxa-col'), box=panel||col; if(!box) return;
   const cr=box.getBoundingClientRect(), vb=svg.viewBox.baseVal, sr=svg.getBoundingClientRect(); if(!(sr.width>0&&vb&&vb.width>0)) return;
   const s=Math.min(sr.width/vb.width,sr.height/vb.height), ox=sr.left+(sr.width-vb.width*s)/2, oy=sr.top+(sr.height-vb.height*s)/2;
@@ -19518,6 +19528,7 @@ function amNxWires(){
 /* 5.73（れんさん 12/25「何個も連続でまとめてタスク行われる可能性がある」「誰がやってるかもわからない」）：行を押すと 名前だけの窓 → 名前を押すと始まる。長押しで くわしく。
    名前なしでは始めない（1人2つまでの決まりが効く）。まだ始められない作業・前の印が残っている作業は、押すと くわしく。 */
 function amNxQuickOn(){ return amNxOn()&&!amNxCfg().slow&&staffList().length>0; }
+function amNxTopSet(on){ if(!isAdmin) return; const c={...amNxCfg()}; if(on) delete c.mapLeft; else c.mapLeft=1; state.amNx=c; amSave(); wskRender(); }
 function amNxQuickSet(on){ if(!isAdmin) return; if(!amNxCfg().slow===!!on) return; const c={...amNxCfg()}; if(on) delete c.slow; else c.slow=1; state.amNx=c; amSave(); wskRender(); }
 function amNxTap(id){
   if(amFT()<(_amNx.hold||0)) return;
