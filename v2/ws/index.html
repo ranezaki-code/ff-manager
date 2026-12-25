@@ -5552,6 +5552,12 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 @media(max-width:1100px){#nx-wrap .nx-how small{display:none}}
 @media(max-width:950px){.nx-how{font-size:12px}}
 #am-sheet .nxa-who .wt small{text-align:left!important}
+/* 5.74 */
+.ws-cnt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;font-size:15px}
+.ws-cnt strong{min-width:44px;text-align:center;font-size:19px}
+.ws-cnt small{margin:0!important;color:#5B6B82;font-size:13px}
+#wsk-root .ws-cnt button{width:48px;min-height:44px;padding:0;font-size:22px;line-height:1}
+#wsk-root .ws-cnt button:disabled{opacity:.35}
 </style>
 <!-- 統合アプリ(app.html)内で開かれた時だけ重複UIを隠す＋Gist同期を停止（単体URLでは従来通り） -->
 <script>window.__EMBEDDED=false;try{if(location.search.indexOf('embedded=1')>=0){window.__EMBEDDED=true;document.documentElement.classList.add('embedded-in-hub');}}catch(e){}</script>
@@ -6735,7 +6741,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.73.0';
+const APP_VERSION = '5.74.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15123,6 +15129,8 @@ function wskLaneHtml(times,win){
 function wskLane(box){
   const lane=box.querySelector('.ws-lane'); if(!lane) return;
   const all=wskLaneRows(box), rows=all.filter(r=>r.s!=null).sort((x,y)=>x.s-y.s);
+  // 開いた時、「何時から何時まで」が1組だけなら選んでおく（回数の−＋が すぐ見える）
+  if(!box.laneAuto){ box.laneAuto=1; if(!box.laneSel&&rows.length&&wskLaneChain(box,rows[0].row).length===rows.length) box.laneSel=rows[0].row; }
   for(const r of all){
     // 終わりの欄は、打ちかえの途中で空になっても出したままにする。
     const half=r.b.validity.badInput;   // 半分だけ打った終わり
@@ -15130,6 +15138,9 @@ function wskLane(box){
     const range=!!r.b.value||half||document.activeElement===r.b;
     r.b.hidden=!range; r.row.querySelector('.ws-to').hidden=!range;
     r.row.querySelector('.ws-end').textContent=range?'終わりをなくす':'何時までを付ける';
+    const g=r.row===box.laneSel?wskLaneChain(box,r.row):[], n=g.length, ct=r.row.querySelector('.ws-cnt'); ct.hidden=!n;
+    if(n){ const s=g[0].s, e=g[n-1].e, len=Math.round((e-s)/n); ct.querySelector('b').textContent=amTimeTxt(wskLaneHM(s))+'〜'+amTimeTxt(wskLaneHM(e))+' の間に'; ct.querySelector('strong').textContent=n+'回';
+      const [mi,pl]=ct.querySelectorAll('button'); mi.disabled=n<2; pl.disabled=!wskLaneCuts(s,e,n+1); ct.querySelector('small').textContent=n>1?'約'+(len>=60?Math.floor(len/60)+'時間'+(len%60?len%60+'分':''):len+'分')+'ごとに1回':''; }
   }
   const text=r=>amTimeTxt(r.a.value)+(r.e?'〜'+amTimeTxt(r.b.value):'');
   [...lane.children].forEach((b,i)=>{
@@ -15214,6 +15225,24 @@ function wskHourHold(ev,b,i){
   document.addEventListener('pointercancel',stop,true); document.addEventListener('pointerdown',second,true);
 }
 // 始まりを動かせるいちばん遅い時刻。
+/* 「何時から何時まで」の中の回数。すき間なくつながった回を1つの組と見て、同じ長さ（15分きざみ）に分ける。
+   保存の形は今までと同じ「始まり〜終わり」が回数分なので、しめきり・おくれ・記録も1回ずつ数える。 */
+function wskLaneChain(box,row){
+  const rows=wskLaneRows(box).filter(r=>r.e!=null).sort((a,b)=>a.s-b.s); let i=rows.findIndex(r=>r.row===row), j=i; if(i<0) return [];
+  while(i>0&&rows[i-1].e===rows[i].s) i--; while(j<rows.length-1&&rows[j].e===rows[j+1].s) j++;
+  return rows.slice(i,j+1);
+}
+function wskLaneCuts(s,e,n){
+  const c=Array.from({length:n+1},(_,i)=>i===n?e:s+Math.round((e-s)*i/n/15)*15);
+  return n>=1&&n<=24&&(n===1||c[n-1]<1620)&&c.every((v,i)=>!i||v-c[i-1]>=15)?c:null;   // 朝3時をまたいだ後に始まる回は作らない
+}
+function wskLaneCount(btn,d){
+  const row=btn.closest('.wsk-range'), box=row.parentNode, g=wskLaneChain(box,row); if(!g.length) return;
+  const c=wskLaneCuts(g[0].s,g.at(-1).e,g.length+d); if(!c) return;
+  const note=box.querySelector('.ws-clock-note'); g.forEach(r=>r.row.remove());
+  c.slice(0,-1).forEach((v,i)=>{ note.insertAdjacentHTML('beforebegin',wskRange(wskLaneHM(v),wskLaneHM(c[i+1]))); if(!i) box.laneSel=note.previousElementSibling; });
+  wskLaneEnd(box);
+}
 function wskLaneMax(s,e){ return Math.max(s,e==null||e>1620?1605:1620-(e-s)); }
 function wskLaneSet(r,s,e){
   r.a.value=wskLaneHM(s); r.b.value=e==null?'':wskLaneHM(e);
@@ -15293,7 +15322,8 @@ function wskQuickNote(el){
 function wskRange(t='',end=''){
   const pad=v=>v&&v.padStart(5,'0');
   return '<div class="wsk-bar wsk-range"><input aria-label="始まり" type="time" value="'+pad(t)+'" data-v="'+t+'"><span class="ws-to">〜</span><input aria-label="終わり" type="time" value="'+pad(end)+'" data-v="'+end+'">'+
-    wskBtn('15分早く','wskLaneDo(this,-15)')+wskBtn('15分遅く','wskLaneDo(this,15)')+wskBtn('何時までを付ける','wskLaneDo(this,"end")','ws-end')+wskBtn('消す','wskLaneDo(this,"out")','ws-out')+'</div>';
+    wskBtn('15分早く','wskLaneDo(this,-15)')+wskBtn('15分遅く','wskLaneDo(this,15)')+wskBtn('何時までを付ける','wskLaneDo(this,"end")','ws-end')+wskBtn('消す','wskLaneDo(this,"out")','ws-out')+
+    '<div class="ws-cnt" hidden><b></b><button type="button" aria-label="回数を減らす" onclick="wskLaneCount(this,-1)">−</button><strong></strong><button type="button" aria-label="回数を増やす" onclick="wskLaneCount(this,1)">＋</button><small></small></div></div>';
 }
 function wskQuick(i,k,mode){
   const w=wsk.rows[i], el=document.getElementById('wsk-q'+i);
@@ -21108,7 +21138,7 @@ function amWhoTimeHtml(names){
    ・止めない物：DF の 再チェックの回（os.slot.re）・あとの作業（amRecordAfter）・▶ 始めた作業の「✓ 終わった」（5.21）。
    ・🔥 の案内（amFireTop）は、止めている作業を 指さない。
    ・時計が 大きく 先に 進んだ 端末の 記録（いまより gap 分 以上 先）では 止めない（ずっと 押せなく なるのを 防ぐ）。 */
-const AM_GAP_OPTS=[5,10,15,20,30,45,60];
+const AM_GAP_OPTS=[5,10,15,20,30,45,60,90,120,150,180,240,300,360,480,600,720];   // 分。読む側（amGapMin）の上限は 720
 var _amGapT=null, _amLockT=null;   // _amLockT：5.23 売場の 時刻の作業の カードを 押せる時刻に 描き直す
 function amGapMin(w){ const n=+(w&&w.gap); return (isFinite(n)&&n>0)?Math.min(720,Math.round(n)):0; }
 function amGapLast(id){ const arr=_amChecksRead()[id]; let t=-Infinity; if(Array.isArray(arr)) arr.forEach(r=>{ const x=(r&&r.at)?new Date(r.at).getTime():NaN; if(isFinite(x)&&x>t) t=x; }); return t; }
@@ -21126,10 +21156,11 @@ function amGapLimit(timed, times, sb){
   if(timed){ const ks=(times||[]).map(amTimeKey).sort((a,b)=>a-b); if(!ks.length) return Infinity; if(ks.length<2) return 1440; let m=1440-(ks[ks.length-1]-ks[0]); for(let i=1;i<ks.length;i++) m=Math.min(m,ks[i]-ks[i-1]); return m; }
   let m=Infinity; AM_BANDS.forEach((b,i)=>{ const n=+(sb&&sb[i])||0; if(n>0) m=Math.min(m,(b.e-b.s)*60/n); }); return m;
 }
+function amGapText(n){ return !n?'なし':n<=60?n+'分':Math.floor(n/60)+'時間'+(n%60?n%60+'分':''); }
 function amGapFormSync(){
   const g=x=>document.getElementById(x), el=g('amw-gap'); if(!el||!_amForm) return;
   const timed=_amForm.how==='time', sb=AM_BANDS.map((b,i)=>+((g('amw-sch-'+i)||{}).value)||0), lim=amGapLimit(timed,_amForm.times,sb), cur=+el.value||0, lt=isFinite(lim)?(lim%1?lim.toFixed(1):String(lim)):'';
-  Array.prototype.forEach.call(el.options,o=>{ const n=+o.value||0, bad=n>0&&n>=lim; o.disabled=bad&&n!==cur; o.textContent=n?`${n}分${bad?'（⚠ 長すぎ）':''}`:'なし'; });
+  Array.prototype.forEach.call(el.options,o=>{ const n=+o.value||0, bad=n>0&&n>=lim; o.disabled=bad&&n!==cur; o.textContent=amGapText(n)+(bad?'（⚠ 長すぎ）':''); });
   const wr=g('amw-gap-warn'); if(wr){ const bad=cur>0&&cur>=lim; wr.style.display=bad?'':'none'; if(bad) wr.textContent=`⚠ ${cur}分は、いちばん 短い ${timed?'時刻の 間':'枠'}（${lt}分）より 長いか 同じです。次の 回が 押せない まま 🔥 に なります。${lt}分より 短く してください（このままでは 保存できません）`; }
   const nt=g('amw-gap-n'); if(nt) nt.textContent=isFinite(lim)?`えらべるのは、いちばん 短い ${timed?'時刻の 間':'枠'}（${lt}分）より 短い 時間だけ です。`:'';
 }
@@ -21593,7 +21624,7 @@ function amFormOffHtml(w, isNew){
       <label class="amw-f"><span>やる事（空なら 出さない）</span><input type="text" id="amw-start" value="${escapeHtml(stt.t==null?'':stt.t)}" placeholder="例：札を『準備中』に"></label>
       <div class="amw-2"><label><span>English（空でも よい）</span><input type="text" id="amw-start-en" value="${escapeHtml(stt.en||'')}"></label><label><span>नेपाली</span><input type="text" id="amw-start-ne" value="${escapeHtml(stt.ne||'')}"></label></div>
       <div class="amw-note">例：中華まん作成 → 札を『準備中』に／油の予熱 → 火を つける／品出し → 台車を 用意する。カードの 確認項目の 上に 出ます。</div></div>`,
-    gap:`<div id="amw-gap-box"><div class="amw-lbl amw-l2">前の 記録から あける 時間（まとめて 押されない ように）</div><label class="amw-f"><span>あける 時間</span><select id="amw-gap" onchange="amFormSync()">${opt([0].concat(AM_GAP_OPTS),w?amGapMin(w):0,n=>n?n+'分':'なし')}</select></label>
+    gap:`<div id="amw-gap-box"><div class="amw-lbl amw-l2">前の 記録から あける 時間（まとめて 押されない ように）</div><label class="amw-f"><span>あける 時間</span><select id="amw-gap" onchange="amFormSync()">${opt([0].concat(AM_GAP_OPTS),w?amGapMin(w):0,amGapText)}</select></label>
       <div class="amw-warn" id="amw-gap-warn" style="display:none"></div><div class="amw-note">前の 記録（だれの 記録でも）から この 時間が たつまで、名前の ボタンは 押せません（カードに「⏳ ◯:◯◯ から 押せます」）。DF の 再チェックと あとの 作業は 止めません。<span id="amw-gap-n"></span></div></div>`,
     tr:`<div id="amw-tr-box"><div class="amw-lbl amw-l2">英語・ネパール語の 作業名（空でも よい。⏰ 売場以外と カードに、小さく 出ます）</div><div class="amw-2"><label><span>English</span><input type="text" id="amw-en" value="${escapeHtml((w&&w.en)||'')}"></label><label><span>नेपाली</span><input type="text" id="amw-ne" value="${escapeHtml((w&&w.ne)||'')}"></label></div></div>`,
     rep:`<div id="amw-rep-box"><div class="amw-lbl amw-l2">くり返し</div><div class="am-seg amw-seg rg-seg" id="amw-rep" role="group" aria-label="くり返し"><button type="button" data-v="d" onclick="amFormSeg('rk','d')">毎日</button><button type="button" data-v="w" onclick="amFormSeg('rk','w')">週1</button><button type="button" data-v="m" onclick="amFormSeg('rk','m')">月1</button></div>
