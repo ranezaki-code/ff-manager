@@ -890,31 +890,12 @@
   const idleMs = 10 * 60 * 1000;
   const tabAvailable = (enabled, name) => enabled && /大町/.test(name);
 
-  async function verifySettings(phrase) {
-    if (!phrase) return false;
-    // クルー情報と同じ照合値を使う。値を別のファイルに写さない。
-    const response = await fetch('../../crew/index.html', { cache: 'no-store' });
-    if (!response.ok) throw Error('照合できません');
-    const expected = (await response.text()).match(/\bconst ADMIN_PW_HASH\s*=\s*'([0-9a-f]{64})'/)?.[1];
-    if (!expected) throw Error('照合できません');
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey('raw', enc.encode(phrase), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({
-      name: 'PBKDF2', salt: enc.encode('ff-manager::admin-lock::v1'), iterations: 200000, hash: 'SHA-256'
-    }, key, 256);
-    return Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('') === expected;
-  }
-
-  function settingsAccess(verify = verifySettings, now = () => Date.now()) {
+  function settingsAccess(now = () => Date.now()) {
     let until = 0;
     const active = () => now() < until;
     return {
       active,
-      async unlock(phrase) {
-        if (!await verify(phrase)) return false;
-        until = now() + idleMs;
-        return true;
-      },
+      open() { until = now() + idleMs; },
       touch() { if (active()) until = now() + idleMs; },
       lock() { until = 0; }
     };

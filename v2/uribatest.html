@@ -894,17 +894,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           await until(() => doc.getElementById('clean-place-' + place.id)?.dataset.done === 'true');
           doc.querySelector('#work').click();
           assert(doc.body.classList.contains('cleaning'), '清掃から棚の作業に入れました');
-          const win = embedded.contentWindow;
-          const enc = new TextEncoder();
-          const key = await crypto.subtle.importKey('raw', enc.encode('test-only'), 'PBKDF2', false, ['deriveBits']);
-          const bits = await crypto.subtle.deriveBits({
-            name:'PBKDF2', salt:enc.encode('ff-manager::admin-lock::v1'), iterations:200000, hash:'SHA-256'
-          }, key, 256);
-          const hash = Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2,'0')).join('');
-          win.fetch = async () => new Response("const ADMIN_PW_HASH='" + hash + "';");
           doc.querySelector('#settings').click();
-          doc.querySelector('#phrase').value = 'test-only';
-          doc.querySelector('#unlock form').requestSubmit();
           await until(() => doc.querySelector('.clean-settings'));
           assert(![...doc.querySelectorAll('.clean-settings button')].some(button => button.textContent === '棚の 設定'),
             '棚の設定の入口があります');
@@ -947,8 +937,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   async function cleanPair() {
     const mem = await pair();
     const sessions = await Promise.all(mem.stores.map(async store => {
-      const access = Uriba.settingsAccess(async () => true);
-      await access.unlock('test-only');
+      const access = Uriba.settingsAccess();
+      access.open();
       return Uriba.session(await store.open('uriba', 'uriba'), date, undefined, { access });
     }));
     return [mem.stores, sessions];
@@ -1083,11 +1073,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
           await withCleaning(async (mock, doc) => {
             let places = Uriba.cleanPlaces(mock.session.coll.getState());
             if (mode === '清掃の 設定') {
-              mock.session.access.unlock = async () => true;
               mock.session.access.active = () => true;
               doc.getElementById('settings').click();
-              doc.getElementById('phrase').value = 'test-only';
-              doc.querySelector('#unlock form').requestSubmit();
               await until(() => doc.querySelector('.clean-settings'));
               const row = doc.querySelector('.clean-place-order');
               row.querySelector('button').click();
@@ -1125,11 +1112,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     assert(Uriba.cleanToday(mock.session.coll.getState(), Uriba.cleanDay()).every(row => row.entry), '済みが3件ありません');
   }));
   await test('再点検1 設定の受信で操作中の要素が残る', () => withCleaning(async (mock, doc) => {
-    mock.session.access.unlock = async () => true;
     mock.session.access.active = () => true;
     doc.getElementById('settings').click();
-    doc.getElementById('phrase').value = 'test-only';
-    doc.querySelector('#unlock form').requestSubmit();
     await until(() => doc.querySelector('.clean-settings'));
     doc.querySelector('.clean-place-order button').click();
     const settings = doc.querySelector('.clean-settings');
@@ -1164,11 +1148,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       doc.getElementById('notice').textContent === 'ほかの人が先に記録しました', '先に届いた済みを守れません');
   }));
   async function openPlaceSettings(mock, doc) {
-    mock.session.access.unlock = async () => true;
     mock.session.access.active = () => true;
     doc.getElementById('settings').click();
-    doc.getElementById('phrase').value = 'test-only';
-    doc.querySelector('#unlock form').requestSubmit();
     await until(() => doc.querySelector('.clean-settings'));
   }
   async function remoteCleaningPress(mock, row, stamp = 'remote') {
@@ -1577,11 +1558,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     }
   }, {width:390, height:844, count:9}));
   async function openCleanSettings(mock, doc) {
-    mock.session.access.unlock = async () => true;
     mock.session.access.active = () => true;
     doc.getElementById('settings').click();
-    doc.getElementById('phrase').value = 'test-only';
-    doc.querySelector('#unlock form').requestSubmit();
     await until(() => doc.querySelector('.clean-settings'));
   }
   for (const editing of [false, true]) {
@@ -1682,11 +1660,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     }));
   });
   await test('清掃設定 地図の区画を押すと場所と番号が足される', () => withCleaning(async (mock, doc) => {
-    mock.session.access.unlock = async () => true;
     mock.session.access.active = () => true;
     doc.getElementById('settings').click();
-    doc.getElementById('phrase').value = 'test-only';
-    doc.querySelector('#unlock form').requestSubmit();
     await until(() => doc.querySelector('.clean-settings'));
     const cell = doc.querySelector('#clean-board button.clean-cell:not(:disabled)');
     assert(cell, '地図に追加できる区画がありません');
@@ -1968,8 +1943,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     const mock = w.uribaMock;
     const doc = w.document;
     doc.querySelector('#settings').click();
-    assert(doc.querySelector('#unlock')?.open, '設定の鍵が開きません');
-    doc.querySelector('#cancel-unlock').click();
+    assert(!doc.querySelector('#unlock'), '合言葉の窓が残っています');
+    doc.querySelector('#work').click();
     doc.querySelector('.zone').dispatchEvent(new w.MouseEvent('click'));
     const nearby = doc.querySelector('#nearby');
     if (!nearby.hidden) nearby.querySelector('button').click();
@@ -2576,36 +2551,17 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     });
   });
 
-  await test('第2段 設定の鍵と10分で作業へ戻る', async () => {
+  await test('第2段 設定は合言葉なしで開き、10分で作業へ戻る', async () => {
     const mock = await ready();
     const picker = q('#zone-picker');
     picker.value = '';
     picker.dispatchEvent(new page.Event('change'));
     const button = q('#settings');
     button.click();
-    assert(q('#unlock')?.open && !q('.settings-fields'), '合言葉なしで設定を開きました');
-    const originalFetch = page.fetch;
     const originalNow = page.Date.now;
     let clock = originalNow();
-    // 作り物の照合値。実際のクルー画面は読まない。
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey('raw', enc.encode('test-only'), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({
-      name: 'PBKDF2', salt: enc.encode('ff-manager::admin-lock::v1'), iterations: 200000, hash: 'SHA-256'
-    }, key, 256);
-    const hash = Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('');
-    page.fetch = async () => new Response("const ADMIN_PW_HASH='" + hash + "';");
     page.Date.now = () => clock;
-    const submit = phrase => {
-      q('#phrase').value = phrase;
-      q('#unlock form').requestSubmit();
-    };
     try {
-      submit('incorrect');
-      await until(() => q('#unlock-error').textContent.includes('違います'));
-      assert(!q('.settings-fields'), '違う合言葉で開きました');
-      submit('test-only');
-      await until(() => !q('#unlock').open);
       assert(!mock.session.selected && !q('.settings-fields'), '棚を選ばずに設定が変えられます');
       pick('sokuseki');
       const assignee = all('.settings-fields select')[1];
@@ -2634,8 +2590,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       const draftValue = draft.value;
       const peer = new V2.Store({ backend: mock.cloud.device(), space: 'URIBA', device: 'settings-peer',
         kv: new V2.MemKV(), snapshot: false });
-      const access = Uriba.settingsAccess(async () => true);
-      await access.unlock('test-only');
+      const access = Uriba.settingsAccess();
+      access.open();
       const remote = Uriba.session(await peer.open('uriba', 'uriba'), date, undefined, { access });
       assert(remote.changeSetting('owner', 'sokuseki', '', [A, B]), '別の端末で担当を外せませんでした');
       await settle(peer);
@@ -2673,7 +2629,6 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         '10分経っても作業に戻りません');
     } finally {
       q('#work').click();
-      page.fetch = originalFetch;
       page.Date.now = originalNow;
     }
   });
@@ -2704,14 +2659,14 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
   });
   await test('第2段 3台から設定の別項目を直しても両方残り、鍵を閉じると書けない', async () => {
     let now = 100;
-    const access = () => Uriba.settingsAccess(async phrase => phrase === 'test-only', () => now);
+    const access = () => Uriba.settingsAccess(() => now);
     const mem = await pair();
     const stores = [...mem.stores, mem.device('mock-C')];
     const sessions = await Promise.all(stores.map(async store =>
       Uriba.session(await store.open('uriba', 'uriba'), date, undefined, { access: access() })));
     const [a, b, c] = sessions;
-    assert(!a.changeSetting('days', 'sokuseki', 9, [], 'seiso') && !await a.access.unlock('incorrect'), '鍵が閉じたまま保存できました');
-    await Promise.all(sessions.map(s => s.access.unlock('test-only')));
+    assert(!a.changeSetting('days', 'sokuseki', 9, [], 'seiso') , '設定を開く前に保存できました');
+    sessions.forEach(s => s.access.open());
     a.changeSetting('days', 'sokuseki', 9, [], 'seiso');
     b.changeSetting('days', 'sokuseki', 11, [], 'price');
     c.changeSetting('target', 'sokuseki', false, []);
@@ -3161,10 +3116,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       find('#clean-tab').click();
       assert(week(-1).disabled && !week(0).disabled && week(1).disabled, '清掃は今週だけ');
       find('#settings').click();
-      session.access.unlock = async () => true;
       session.access.active = () => true;
-      find('#unlock form').requestSubmit();
-      await until(() => !find('#unlock').open);
       assert(!week(0) && find('#weeks').textContent.includes('設定は 週に かかわらず 同じです'),
         '設定は週にかかわらず同じです');
     });

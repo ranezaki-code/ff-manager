@@ -290,12 +290,8 @@ body.shelf-work .row[data-task] .reason .tr{display:block}
 .settings-fields{display:grid;gap:6px}
 .settings-fields label{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,42%);gap:8px;align-items:center}
 .settings-fields input,.settings-fields select{min-width:0;width:100%;min-height:48px;font:inherit}
-#unlock,#tana-actor{max-width:calc(100% - 24px);border:1px solid var(--line);border-radius:12px;color:inherit}
-#unlock::backdrop,#tana-actor::backdrop{background:#20345066}
-#unlock form{display:grid;gap:12px}
-#unlock input{width:100%;min-height:48px;font:inherit}
-#unlock form div{display:flex;gap:8px}
-#unlock-error{color:var(--red)}
+#tana-actor{max-width:calc(100% - 24px);border:1px solid var(--line);border-radius:12px;color:inherit}
+#tana-actor::backdrop{background:#20345066}
 @media(max-width:640px){
   body{height:auto;min-height:100dvh;overflow:visible;display:block}
   header{flex-wrap:wrap;padding:6px;gap:6px}
@@ -877,16 +873,8 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
   <section id="tana-panel" aria-label="棚ごとの商品管理" hidden></section>
 </main>
 <dialog id="tana-actor" aria-labelledby="tana-actor-title"><h2 id="tana-actor-title">押す人を 選んでください</h2><div id="tana-actor-list"></div></dialog>
-<dialog id="unlock" aria-labelledby="unlock-label">
-  <form>
-    <h2 id="unlock-label">設定の 合言葉</h2>
-    <input id="phrase" type="password" aria-label="合言葉" autocomplete="off" autofocus>
-    <p id="unlock-error" role="status"></p>
-    <div><button type="submit">開く</button><button id="cancel-unlock" type="button">やめる</button></div>
-  </form>
-</dialog>
 <script src="../core.js?v=15e9ff96"></script>
-<script src="../uribaspec.js?v=4453688d"></script>
+<script src="../uribaspec.js?v=4e642cbf"></script>
 <script src="../tana.js?v=4419be9b"></script>
 <script src="../tana-view.js?v=ed0765b9"></script>
 <script>
@@ -2776,7 +2764,7 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
 
   function paintWeeks() {
     const box = $('weeks');
-    const tab = editing && !cleaning || cleaningSettings || $('unlock').open ? 'settings'
+    const tab = editing && !cleaning || cleaningSettings ? 'settings'
       : cleaning ? 'cleaning' : assortment ? 'assortment' : 'work';
     document.body.classList.toggle('past', viewedPast());
     const available = Uriba.viewWeeks(tab);
@@ -3209,16 +3197,18 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
     if (event.target.matches('.settings-fields input, .settings-fields select')) setTimeout(render, 0);
   });
   picker.onchange = () => choose(picker.value);
-  const dialog = $('unlock');
-  dialog.addEventListener('close', paintWeeks);
   $('settings').onclick = () => {
     if (editing && session.access.active()) {
       if (cleaning) openCleaningSettings();
       return;
     }
-    $('unlock-error').textContent = '';
-    dialog.showModal();
-    paintWeeks();
+    // 合言葉は無し（れんさん 2026-12-25「外す」）。10分さわらなければ、今までどおり作業の画面へ戻る。
+    session.access.open();
+    message = '';
+    if (cleaning) { editing = true; openCleaningSettings(); }
+    else setMode(true);
+    touchSettings();
+    render();
   };
   $('assortment').hidden = !Tana.available(shelfEnabled, storeName);
   $('assortment').onclick = () => {
@@ -3259,31 +3249,6 @@ body:is(.cleaning,.shelf-work) main{padding-bottom:calc(var(--clean-notices-heig
     $('clean-return').hidden = true;
     cleanChoice = null;
     host?.returnFromCleaning?.();
-  };
-  $('cancel-unlock').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => { $('phrase').value = ''; });
-  dialog.querySelector('form').onsubmit = async event => {
-    event.preventDefault();
-    const submit = dialog.querySelector('[type=submit]');
-    if (submit.disabled) return;
-    submit.disabled = true;
-    const phrase = $('phrase').value;
-    $('phrase').value = '';
-    try {
-      const allowed = await session.access.unlock(phrase);
-      if (!dialog.open || (host && host.storeId() !== sid)) { session.access.lock(); return; }
-      if (!allowed) { $('unlock-error').textContent = '合言葉が違います。'; $('phrase').focus(); return; }
-      dialog.close();
-      message = '';
-      if (cleaning) { editing = true; openCleaningSettings(); }
-      else setMode(true);
-      touchSettings();
-      render();
-    } catch (_) {
-      $('unlock-error').textContent = '合言葉を 確認できませんでした。';
-    } finally {
-      submit.disabled = false;
-    }
   };
   for (const event of ['pointerdown', 'keydown', 'input', 'change', 'click']) {
     document.addEventListener(event, touchSettings, true);
