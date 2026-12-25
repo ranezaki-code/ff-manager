@@ -4971,6 +4971,24 @@ button[data-action="startRequest"] small{display:block;font-size:13px;line-heigh
 .wsk-quick label{display:inline-flex;align-items:center;gap:5px;margin:3px}
 .wsk-quick input[type=number]{width:72px}
 .wsk-root .wsk-back{display:none}
+.wsl-top small{margin:0}
+.wsl{overflow:auto;max-height:calc(var(--room) - 150px);background:white;border:1px solid #DCE3EC;border-radius:12px;overscroll-behavior:contain}
+.wsl-w>span:last-child{max-width:230px}
+.wsl-g{display:grid;grid-template-columns:minmax(190px,1fr) 56px repeat(var(--n),44px);min-width:max-content;width:100%}
+.wsl-g>*{min-height:44px;border-bottom:1px solid #E7EDF5;box-sizing:border-box;background:white}
+.wsl-w{position:sticky;left:0;z-index:1;display:flex;align-items:center;gap:8px;width:100%;min-width:190px;padding:4px 8px;font-weight:700;font-size:15px;line-height:1.25;border-right:1px solid #DCE3EC}
+.wsl-w .nxa-st{flex:none;display:grid;place-items:center;background:var(--tc);color:white;border-radius:6px}
+.wsl-h{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;justify-content:center;padding:6px 2px;font-size:13px;font-weight:700;color:#5B6B82;text-align:center;background:#F6F9FD}
+.wsl-h.wsl-w{z-index:3;justify-content:flex-start;padding:6px 8px;font-size:14px}
+.wsk-root .wsl-g button{min-height:44px;border:0;border-bottom:1px solid #E7EDF5;border-radius:0;padding:0;background:white}
+.wsk-root .wsl-g button.wsl-n{height:112px;padding:6px 0;background:#F6F9FD;color:#1B2A41}
+.wsl-n span{writing-mode:vertical-rl;max-height:100px;font-size:13px;line-height:1.2;text-align:start;overflow-wrap:anywhere}
+.wsk-root .wsl-g button.wsl-c{border-left:1px solid #EEF2F7;font-size:18px;font-weight:800;color:#1F7A4A}
+.wsk-root .wsl-g button.wsl-c.done{background:#DDF2E5!important;color:#1F7A4A!important}
+.wsk-root .wsl-g button.wsl-c.no{background:repeating-linear-gradient(135deg,#F3F6FA 0 5px,#E7EDF5 5px 6px);cursor:default}
+.wsk-root .wsl-g .wsl-s{margin:5px 6px;min-height:34px;border:1px solid #cbd6e5;border-radius:17px;font-size:14px;color:#5B6B82}
+.wsk-root .wsl-g .wsl-s[aria-checked=true]{background:#1D4ED8!important;border-color:#1D4ED8;color:white!important}
+@media(max-width:767px){.wsl-g{grid-template-columns:140px 50px repeat(var(--n),44px)}.wsl-w{min-width:0;font-size:13px;gap:5px;padding:4px}}
 .wsk-editor.show[data-name=edit]{background:#F3F6FA;padding:0}
 .wsk-content .wsk-editor.show[data-name=edit]{position:relative;inset:auto;width:100%;height:calc(100dvh - 172px);min-height:410px;z-index:auto}
 .wsk-content .wsk-editor.show .am-modal{box-shadow:none;border:1px solid #DCE3EC}
@@ -6597,7 +6615,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.64.0';
+const APP_VERSION = '5.65.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14613,7 +14631,7 @@ function wskFlush(){
   for(const w of draft.base){ wskPut(draft.day,w,by.get(w.id)); by.delete(w.id); }
   for(const w of by.values()) wskPut(draft.day,null,w);
 }
-const wskTitles=['きょうの様子','ふりかえり','かかった時間','作業の表','種類と 順番','地図','MH（人の時間）','クルーの名前','担当','身だしなみの項目','画面と 音','保存と 復元'].map(t=>t.replaceAll(' ',''));
+const wskTitles=['きょうの様子','ふりかえり','かかった時間','作業の表','種類と 順番','地図','MH（人の時間）','クルーの名前','担当','身だしなみの項目','画面と 音','保存と 復元','できる作業'].map(t=>t.replaceAll(' ',''));
 const wsk={page:0,day:'',review:'',edit:false,rows:[],cells:[]};
 function wskBtn(label,action,cls=''){
   return '<button type="button" class="'+cls+'" onclick="'+escapeHtml(action)+'">'+escapeHtml(String(label))+'</button>';
@@ -15275,7 +15293,70 @@ function amOrdStart(e,b){
   for(const type of ['pointercancel','lostpointercapture','visibilitychange','pagehide']) on(type,()=>amOrdStop());
   tick();
 }
+/* できる作業：たてが作業・よこがクルー。だれが 1人でできるか（習得）を、作業中でなくても付けられる（れんさん 12/25「おすすめ」）。
+   書くのは今までの「習得完了にする／取り消す」と同じ記録（state.wsLearning に足すだけ）と、作業の「練習中の印を使う」だけ。 */
+function wskLearnLast(){
+  const m=new Map();
+  for(const r of Object.values(state.wsLearning||{})){
+    const k=r.taskId+'|'+r.crewId, o=m.get(k);
+    if(!o||o.at<r.at||o.at===r.at&&o.id<r.id) m.set(k,r);
+  }
+  return (w,n)=>m.get(w.id+'|name:'+n)?.action==='done';
+}
+function wskLearnWorks(){
+  const rank=amTagRank();
+  return amNxOrdered().slice().sort((a,b)=>(rank[a.kind]??99)-(rank[b.kind]??99));
+}
+function wskLearnCell(w,n,done){
+  const no=am539Restricted(w)&&!am539AllowedIds(w).includes('name:'+n), use=am539Tracked(w), state=done?'できる':no?'できる人に入っていません':use?'練習中':'記録なし';
+  return '<button type="button" class="wsl-c '+(done?'done':no?'no':use?'learn':'')+'" data-w="'+escapeHtml(w.id)+'" data-n="'+escapeHtml(n)+'" aria-pressed="'+done+'" aria-label="'+escapeHtml(n+'・'+w.name+'：'+state)+'"'+(no&&!done?' disabled':' onclick="wskLearnTap(this)"')+'>'+(done?'✓':no?'':use?'🔰':'')+'</button>';
+}
+function wskLearn(){
+  const names=staffList(), all=wskLearnWorks(), works=wsk.learnUse?all.filter(am539Tracked):all, has=wskLearnLast();
+  if(!names.length) return '<div class="wsk-card">先に「クルーの名前」を入れてください</div>';
+  return '<div class="wsk-bar wsl-top"><div class="wsk-switch">'+wskBtn('全部の作業 '+all.length,'wsk.learnUse=false;wskRender()',wsk.learnUse?'':'wsk-on')+wskBtn('🔰を使う作業 '+all.filter(am539Tracked).length,'wsk.learnUse=true;wskRender()',wsk.learnUse?'wsk-on':'')+'</div><small>マスを押すと ✓（できる）。名前を押すと、その人の🔰がまとめて ✓ になります</small></div>'+
+    '<div class="wsl"><div class="wsl-g" style="--n:'+names.length+'"><div class="wsl-h wsl-w">作業</div><div class="wsl-h">🔰</div>'+
+    names.map(n=>'<button type="button" class="wsl-h wsl-n" data-n="'+escapeHtml(n)+'" onclick="wskLearnAll(this.dataset.n)"><span>'+escapeHtml(n.replace(/\s+/g,' '))+'</span></button>').join('')+
+    works.map(w=>'<div class="wsl-w">'+amNxStamp(w.kind,22)+'<span>'+escapeHtml(amIsOff(w)?w.name||'':amBaseName(w))+'</span></div><button type="button" class="wsl-s" role="switch" aria-checked="'+am539Tracked(w)+'" aria-label="'+escapeHtml(w.name)+' 🔰を使う" data-w="'+escapeHtml(w.id)+'" onclick="wskLearnUse(this.dataset.w)">'+(am539Tracked(w)?'入':'切')+'</button>'+
+      names.map(n=>wskLearnCell(w,n,has(w,n))).join('')).join('')+'</div></div>'+(works.length?'':'<div class="wsk-card">🔰を使う作業はありません</div>');
+}
+function wskLearnPaint(id,n){
+  const w=amWork(id), b=[...document.querySelectorAll('.wsl-c')].find(b=>b.dataset.w===id&&b.dataset.n===n);
+  if(w&&b){ const on=document.activeElement===b; b.outerHTML=wskLearnCell(w,n,am539Learn(w,n)?.action==='done'); if(on) [...document.querySelectorAll('.wsl-c')].find(b=>b.dataset.w===id&&b.dataset.n===n)?.focus({preventScroll:true}); }
+}
+// 描き直しても、見ていた場所のままにする。
+function wskLearnRender(){
+  const a=document.querySelector('.wsl'), at=a&&[a.scrollLeft,a.scrollTop]; wskRender();
+  const b=document.querySelector('.wsl'); if(at&&b){ b.scrollLeft=at[0]; b.scrollTop=at[1]; }
+}
+function wskLearnTap(b){
+  if(!isAdmin) return;
+  const id=b.dataset.w, n=b.dataset.n, w=amWork(id); if(!w) return wskRender();
+  const done=am539Learn(w,n)?.action==='done';
+  if(!am539LearnPut(id,n,done)) return wskRender();
+  wskLearnPaint(id,n);
+  amSnack(n+'：'+(done?'「できる」を外しました':'「できる」にしました'),false,'元に戻す',()=>{ if(am539LearnPut(id,n,!done)) wskLearnPaint(id,n); });
+}
+function wskLearnUse(id){
+  if(!isAdmin) return;
+  const w=amWorks().find(w=>w.id===id); if(!w) return wskRender();
+  if(wskPut(wskWeek(),w,{...w,wsTraining:!w.wsTraining},false)) amSave();
+  wskLearnRender();
+}
+function wskLearnAll(n){
+  if(!isAdmin) return;
+  const has=wskLearnLast(), list=wskLearnWorks().filter(w=>am539Tracked(w)&&!has(w,n)&&(!am539Restricted(w)||am539AllowedIds(w).includes('name:'+n)));
+  if(!list.length) return amSnack(n+'：🔰 はもうありません',false);
+  if(!confirm(n+' の🔰 '+list.length+'件を、まとめて「できる」にしますか？')) return;
+  if(!state.wsLearning) state.wsLearning={};
+  for(const w of list){
+    const last=am539Learn(w,n), id=am539EventId();
+    state.wsLearning[id]={id,crewId:'name:'+n,taskId:w.id,action:'done',by:'admin',at:new Date(Math.max(Date.now(),last?Date.parse(last.at)+1:0)).toISOString()};
+  }
+  amSave(); wskLearnRender(); amSnack(n+'：'+list.length+'件を「できる」にしました',false);
+}
 function wskSettings(i){
+  if(i===12) return wskLearn();
   if(i===10) return wskScreen();
   if(i===11) return '';
   if(i===6||i===7||i===9) return '<div class="wsk-card" id="wsk-inline"></div>';
@@ -15303,7 +15384,7 @@ function wskRender(){
   const search=query&&{active:document.activeElement===query,start:query.selectionStart,end:query.selectionEnd,dir:query.selectionDirection,left:filter.scrollLeft,inputLeft:query.scrollLeft,
     kind:selected===0?null:selected===filter.children.length-2?'rest':filter.querySelector('.wsk-on')?.textContent.replace(/ [0-9]+$/,'')};
   const scroll=root.querySelector('.wsk-content')?.scrollTop||0, menu=root.querySelector('nav')?.scrollTop||0;
-  const nav=wskTitles.map((name,j)=>(groups[j]?'<small>'+groups[j]+'</small>':'')+wskBtn(name,'wskGo('+j+')',i===j?'wsk-on':'').replace('</button>',(!j?badge:'')+'</button>')).join('');
+  const nav=[0,1,2,3,4,5,6,7,8,12,9,10,11].map(j=>[wskTitles[j],j]).map(([name,j])=>(groups[j]?'<small>'+groups[j]+'</small>':'')+wskBtn(name,'wskGo('+j+')',i===j?'wsk-on':'').replace('</button>',(!j?badge:'')+'</button>')).join('');
   root.className='wsk-root'+(i<0?' wsk-menu':'');
   root.innerHTML='<nav>'+nav+'</nav><div class="wsk-content">'+wskBtn('‹ 管理','wskGo(-1)','wsk-back')+'<h2>'+(i===4?'種類と順番':wskTitles[i]||'管理')+'</h2><div id="wsk-body"></div></div>';
   root.parentElement.style.padding='0';
