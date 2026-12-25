@@ -5593,6 +5593,9 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 /* 5.82 */
 .nxa .nxa-side{position:absolute;overflow-y:auto;box-sizing:border-box;padding:10px;border:1px solid #DCE3EC;border-radius:12px;background:white}
 .nxa-side p{margin:14px 4px;color:#5B6B82;font-size:15px}
+/* 5.83：縦画面で 取りかかり中が2つ以上なら 2列 */
+.nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run)>:not(.nx547-run){grid-column:1/-1}
 </style>
 <!-- 統合アプリ(app.html)内で開かれた時だけ重複UIを隠す＋Gist同期を停止（単体URLでは従来通り） -->
 <script>window.__EMBEDDED=false;try{if(location.search.indexOf('embedded=1')>=0){window.__EMBEDDED=true;document.documentElement.classList.add('embedded-in-hub');}}catch(e){}</script>
@@ -6771,7 +6774,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.82.0';
+const APP_VERSION = '5.83.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -18916,7 +18919,12 @@ function amMapLbl(map,sc){
   }
   if((window.innerWidth||1024)<=AM_LBL_PH_W) return {F:v0.F, L:{}, ph:true};   // 5.29（店長 10/26「スマホでは、マスには名前なしで大丈夫。変に所々出るよりはマシ」）：幅 420px 以下は 名前を 全部 出さない（色と 印だけ）
   if(!(sc>0)) return v0;
-  const fl=amLblFloorPx(); if(v0.F*sc>=fl-0.01) return v0;
+  const fl=amLblFloorPx();
+  if(v0.F*sc>=fl-0.01){   // 大きい図でも、入らない名前だけ小さくする（元の覚えは変えない）
+    const miss=map.cells.filter(c=>c.label&&!v0.L[c.id]); if(!miss.length) return v0;
+    const L={...v0.L}; for(const c of miss) for(const px of [10,...AM_LBL_SMALL]){ const r=amLblCellAt(c,px/sc); if(r){ L[c.id]=Object.assign({},r,{f:px/sc}); break; } }
+    return {F:v0.F,L};
+  }
   const F2=Math.round(fl/sc*100)/100, k2=k+'#'+F2;
   if(_amLblC2.k===k2&&_amLblC2.v) return _amLblC2.v;
   const L={}; map.cells.forEach(c=>{ if(!c.label) return; const own=String(c.label).split('\n').filter(Boolean);
@@ -19308,8 +19316,8 @@ function amNxRenderBody(view){
   let M=null, C, S=null; const top=!!(map&&port&&!amNxCfg().mapLeft);
   if(top){
     // 5.81（れんさん「縦画面の時は上に配置するのどうかな？」「右の余白気になる」）：縦画面は、図を横に倒して上に。
-    // 図の比は変えない（れんさん「新村店そんな長方形じゃない気が」）。あと少しで幅いっぱいの時だけ 1.12倍まで伸ばす。正方形に近い図は、右の余りに「取りかかり中」を置く（S）
-    const mh=Math.min(bodyH*(bodyH>=1000||map.w/map.h>.7?.42:.32),(W-2*g)*map.w/map.h), fill=(W-2*g)*map.w/map.h/mh; map=amMapSide(map,fill<=1.12?fill:1);
+    // 図の比は変えない（れんさん「新村店そんな長方形じゃない気が」）。あと少しで幅いっぱいの時だけ 1.12倍まで伸ばす。正方形に近い図（新村）は、比のまま 幅いっぱいまで大きくする（れんさん「そのままの比率で右まで拡大してみて」）。それでも右が余る画面だけ、余りに「取りかかり中」を置く（S）
+    const mh=Math.min(map.w/map.h>.7?bodyH*.7:bodyH*(bodyH>=1000?.42:.32),(W-2*g)*map.w/map.h), fill=(W-2*g)*map.w/map.h/mh; map=amMapSide(map,fill<=1.12?fill:1);
     const mw=mh*map.w/map.h; const rest=Math.round(W-2*g-mw-14); if(rest>=250) S={x:Math.round(g+mw+14),y:g,w:rest,h:Math.round(mh)};
     M={x:S?g:Math.round((W-mw)/2),y:g,w:mw,h:mh}; C={x:g,y:Math.round(g+mh+10),w:W-2*g,h:Math.round(bodyH-2*g-mh-10)};
   }
