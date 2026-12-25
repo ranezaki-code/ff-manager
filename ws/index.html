@@ -5593,6 +5593,15 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 /* 5.83：縦画面で 取りかかり中が2つ以上なら 2列 */
 .nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run)>:not(.nx547-run){grid-column:1/-1}
+/* 5.85：ほかの店から写す */
+.cp p{margin:10px 0;font-size:15px;line-height:1.6;color:#43536B}.cp .cp-e{color:#C92A2A;font-weight:700}
+.cp-b{display:flex;gap:8px}.cp-b button{min-height:44px;padding:4px 14px;border:1px solid #cbd6e5;border-radius:10px;background:white;color:#1D4ED8;font-weight:700}
+.cp-l{max-height:46vh;overflow:auto;margin:8px 0;padding:0 10px;border:1px solid #DCE3EC;border-radius:12px}
+.cp-l h3{position:sticky;top:0;margin:0;padding:8px 0 4px;background:white;font-size:14px;color:#5B6B82}
+.cp-r{display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 0;border-top:1px solid #EDF1F6}
+.cp-r input{flex:none;width:24px;height:24px}.cp-r span{flex:1;min-width:0}.cp-r b{display:block;font-size:16px}.cp-r small{display:block;color:#5B6B82;font-size:13px}
+.cp-r em{flex:none;padding:2px 8px;border-radius:6px;background:#FFF4DE;color:#8A5200;font-size:13px;font-style:normal}
+.cp .cp-go{width:100%;min-height:52px;border:0;border-radius:12px;background:#1D4ED8;color:white;font-size:18px;font-weight:800}.cp .cp-go:disabled{opacity:.4}
 </style>
 <!-- 統合アプリ(app.html)内で開かれた時だけ重複UIを隠す＋Gist同期を停止（単体URLでは従来通り） -->
 <script>window.__EMBEDDED=false;try{if(location.search.indexOf('embedded=1')>=0){window.__EMBEDDED=true;document.documentElement.classList.add('embedded-in-hub');}}catch(e){}</script>
@@ -6771,7 +6780,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.84.0';
+const APP_VERSION = '5.85.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -16022,7 +16031,7 @@ function wskEdit(i,n=0,copy=false,tpl){
   person.classList.add('wsk-people'); person.innerHTML=wskPeople(w||{});
   f.append(person);
   sh.querySelector('.rg-mh').innerHTML='<div class="wsk-bar">'+wskBtn('‹ 一覧','amEditBack()')+'<strong>'+escapeHtml(document.getElementById('amw-name').value||'作業を足す')+'</strong></div>';
-  if(!w) sh.querySelector('.rg-mh .wsk-bar').insertAdjacentHTML('beforeend',wskBtn('見本から足す','wskTemplates()'));
+  if(!w) sh.querySelector('.rg-mh .wsk-bar').insertAdjacentHTML('beforeend',wskBtn('見本から足す','wskTemplates()')+(cpCan()?wskBtn('ほかの店から写す','cpOpen()'):''));
   const del=f.querySelector('.rg-del'); if(del){del.innerHTML=wskBtn(wsk.day>wskWeek()?'この週からなくす':'この作業を消す','wskRemove()','wsk-red');sh.querySelector('.rg-mf').prepend(del);}
   f.querySelector('.amw-timeadd').style.display='none';
   const how=document.getElementById('amw-how');
@@ -16235,8 +16244,8 @@ function amStatus(w, now){
   const plans=typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)?new Map():null;
   const skipped=plans?sl.map(x=>amMhSkipped(w,x,now,plans)):null;
   const hidden=skipped&&sl.some((x,i)=>skipped[i]&&x.s<=now&&amLogDay(x.s)===amLogDay(now));
-  let ci=-1, pi=-1;
-  for(let i=0;i<sl.length;i++){ if(skipped&&skipped[i]) continue; if(sl[i].e<=now&&(!hidden||amLogDay(sl[i].s)===amLogDay(now))) pi=i; if(sl[i].s<=now&&now<sl[i].e) ci=i; }
+  let ci=-1, pi=-1; const born=!last&&typeof amWorkSince==='function'?amWorkSince(w):0;   // 5.85：作る前に終わっていた回は、おくれにしない
+  for(let i=0;i<sl.length;i++){ if(skipped&&skipped[i]) continue; if(sl[i].e<=now&&sl[i].e>born&&(!hidden||amLogDay(sl[i].s)===amLogDay(now))) pi=i; if(sl[i].s<=now&&now<sl[i].e) ci=i; }
   const winStart=i=>i>0?sl[i-1].e:-Infinity;
   R.next=sl.find((x,i)=>x.s>now&&(!skipped||!skipped[i]))||null; R.cur=ci>=0?sl[ci]:null;
   if(ci>=0&&lt>=winStart(ci)) return Object.assign(R,{st:'done',rank:0});
@@ -17043,6 +17052,101 @@ function amTplOpen(key){
 }
 function amTplToggle(t,on){ if(on) delete _tpl.off[t]; else _tpl.off[t]=true; amTplOpen(_tpl.key); }
 /* 足す：もう一度 登録を 見て（同じ物が 入っていないか）から 足す。足した件数を 返す */
+/* ===== 5.85：ほかの店から作業を写す（れんさん「信濃大町駅で設定してるタスクを新村店に移植できる？」） =====
+   元の店は 読むだけ（作業・週の設定・種類・地図の4つの記録だけ。クルーや日ごとの記録は 読まない）。
+   写さない物：できる人の決まり（店ごとに人が違う）・おくれの基準の時刻。作業の番号は 新しく付ける＝写した後の回から数える。 */
+var _cp=null;
+/* ボタンは「＋ 作業を足す」の中だけ。作業がまだ少ない店にだけ出し、一度写したら出さない（れんさん「不要なボタンが増えない？」） */
+function cpCan(){ return !!(isAdmin&&window.__v2&&!amNxCfg().cp&&wsk.day===wskWeek()&&cpStores().length&&amWorks().length<40); }
+function cpStores(){ return (_gs.stores||[]).filter(s=>s&&s.id!==_STORE_ID); }
+async function cpRead(id){
+  const st=window.__v2?.store; if(!st) throw Error('読めません');
+  const name='ws~'+id, idx=await st.be.get(st.id('i',name));
+  const one=async k=>{
+    const rev=idx?.recs?.[k]; if(rev===undefined||idx?.dels?.[k]) return undefined;
+    const d=await st.be.get(st.id('r',name,k)); if(!d||d.del||typeof d.d!=='string'||d.rev!==rev) throw Error('読んでいる間に変わりました');
+    return JSON.parse(d.d);
+  };
+  const [works,weeks,tags,map]=await Promise.all(['s:amWorks','s:wsWeeks','s:amTags','s:amMap'].map(one));
+  if(!Array.isArray(works)&&!weeks) return {works:[],tags:{},map:null};
+  const nm=String((_gs.stores||[]).find(s=>s.id===id)?.name||''), base=Array.isArray(works)?works:DEFAULT_WORKS;
+  return {works:(weeks?wskResolve(base,weeks,wskWeek()):base).filter(w=>w&&typeof w==='object'&&w.name),tags:tags&&typeof tags==='object'?tags:{},
+    map:map&&Array.isArray(map.cells)?map:/大町/.test(nm)?OMACHI_MAP:/新村/.test(nm)?NIIMURA_MAP:null};
+}
+/* 場所は、棚の名前で合わせる。同じ名前の棚が無ければ、名前の一部が同じ棚 */
+function cpNm(l){ return String(l||'').normalize('NFKC').replace(/[\s・0-9①-⑳]/g,'').replace(/類$/,''); }
+function cpCells(w,src,dst){
+  if(!src||!dst||amIsOff(w)) return [];
+  const from=src.cells.filter(c=>Array.isArray(w.wsCells)?w.wsCells.includes(c.id):(c.works||[]).includes(w.id)), out=new Set();
+  for(const c of from){
+    const n=cpNm(c.label); if(n.length<1) continue;
+    let hit=dst.cells.filter(d=>cpNm(d.label)===n);
+    if(!hit.length&&n.length>1) hit=dst.cells.filter(d=>{ const m=cpNm(d.label); return m.length>1&&(m.includes(n)||n.includes(m)); });
+    hit.forEach(d=>out.add(d.id));
+  }
+  return [...out];
+}
+function cpOpen(){
+  if(!isAdmin) return; const list=cpStores();
+  if(wsk.edit){ if(amFormDirty()&&!confirm('保存せずに 開きますか？')) return; wskClose(); }
+  if(!window.__v2||!list.length) return amSnack('写せる ほかの店がありません',false);
+  _cp={id:list[0].id,off:{},data:null,err:'',rep:false}; cpLoad();
+}
+async function cpLoad(){
+  const q=_cp; q.data=null; q.err=''; cpDraw();
+  try{
+    const d=await cpRead(q.id); if(_cp!==q) return;
+    const have=new Set(amWorks().map(w=>amTplNm(w.name))); q.data=d; q.off={};
+    d.works.forEach(w=>{ if(have.has(amTplNm(w.name))||amKcIs(w)||AM_TPL_OMACHI.test(w.name)) q.off[w.id]=1; });
+  }catch(e){ if(_cp!==q) return; q.err='読めませんでした。ネットにつながっているか確かめて、もう一度押してください'; }
+  cpDraw();
+}
+function cpDraw(){
+  const q=_cp; if(!q) return; const nm=id=>String((_gs.stores||[]).find(s=>s.id===id)?.name||'ほかの店'), rank=amTagRank(), have=new Set(amWorks().map(w=>amTplNm(w.name))), map=amMap(), sc=document.querySelector('#am-sheet .cp-l')?.scrollTop||0;
+  const works=q.data?q.data.works.slice().sort((a,b)=>(rank[a.kind]??99)-(rank[b.kind]??99)):[], on=works.filter(w=>!q.off[w.id]), kindN=k=>String(q.data?.tags?.[k]?.n||amKindName(k)||'種類なし');
+  let last=null;
+  const rows=works.map(w=>{
+    const dup=have.has(amTplNm(w.name)), kc=amKcIs(w)||AM_TPL_OMACHI.test(w.name), cs=cpCells(w,q.data.map,map), k=String(w.kind??''), hd=k!==last?'<h3>'+escapeHtml(kindN(k))+'</h3>':''; last=k;
+    const when=amIsTimed(w)?amTimes(w).map(t=>wskLabel(w,t)).join('・'):wskBandLabel(wskCounts(w));
+    const place=amIsOff(w)?'売場以外':cs.length?cs.map(id=>String(map.cells.find(c=>c.id===id)?.label||'').replace(/\n/g,'')).filter((x,i,a)=>a.indexOf(x)===i).slice(0,3).join('・')+(cs.length>3?' など':''):'場所は後で選ぶ';
+    return hd+'<label class="cp-r"><input type="checkbox" '+(q.off[w.id]?'':'checked ')+'data-id="'+escapeHtml(String(w.id))+'" onchange="cpTick(this)"><span><b>'+escapeHtml(w.name)+'</b><small>'+escapeHtml(when)+'／'+escapeHtml(place)+'</small></span>'+(dup?'<em>同じ名前がある</em>':kc?'<em>厨房</em>':'')+'</label>';
+  }).join('');
+  _amSheet('<div class="nx-sh cp"><button class="am-x" onclick="_cp=null;amCloseSheet()" aria-label="閉じる">×</button><div class="am-title">ほかの店から作業を写す</div>'+
+    (cpStores().length>1?'<div class="pf-seg">'+cpStores().map(s=>'<button type="button" class="'+(s.id===q.id?'on':'')+'" data-id="'+escapeHtml(s.id)+'" onclick="_cp.id=this.dataset.id;cpLoad()">'+escapeHtml(s.name||'')+'</button>').join('')+'</div>':'')+
+    '<p><b>'+escapeHtml(nm(q.id))+'</b> → <b>'+escapeHtml(nm(_STORE_ID))+'</b>（いま '+amWorks().length+'件）</p>'+
+    (q.err?'<p class="cp-e">'+q.err+'</p><button type="button" class="btn-secondary" onclick="cpLoad()">もう一度読む</button>':!q.data?'<p>読んでいます…</p>':!works.length?'<p>この店には、写せる作業がありません</p>':
+      '<div class="cp-b"><button type="button" onclick="_cp.off={};cpDraw()">全部選ぶ</button><button type="button" onclick="_cp.data.works.forEach(w=>_cp.off[w.id]=1);cpDraw()">全部外す</button></div><div class="cp-l">'+rows+'</div>'+
+      (amWorks().length?'<label class="cp-r"><input type="checkbox" id="cp-rep" '+(q.rep?'checked':'')+' onchange="_cp.rep=this.checked;cpDraw()"><span><b>いまある '+amWorks().length+'件を外して、入れかえる</b><small>これまでの記録は残ります</small></span></label>':'')+
+      '<p>写す物：名前・時刻と回数・曜日・かかる時間・手順・区分・数字の欄・種類・場所（同じ名前の棚）。<br>写さない物：できる人の決まり・これまでの記録。'+escapeHtml(nm(q.id))+'の設定は変わりません。</p>'+
+      '<button type="button" class="wsk-main cp-go" '+(on.length?'':'disabled ')+'onclick="cpGo()">'+on.length+'件を写す</button>')+'</div>','wide','cp');
+  const l=document.querySelector('#am-sheet .cp-l'); if(l) l.scrollTop=sc;
+}
+function cpTick(e){ if(e.checked) delete _cp.off[e.dataset.id]; else _cp.off[e.dataset.id]=1; const n=_cp.data.works.filter(w=>!_cp.off[w.id]).length, b=document.querySelector('.cp-go'); b.textContent=n+'件を写す'; b.disabled=!n; }
+function cpGo(){
+  const q=_cp; if(!isAdmin||!q?.data) return;
+  const todo=q.data.works.filter(w=>!q.off[w.id]), old=amWorks().slice(), day=wskWeek(), map=amMap(); if(!todo.length) return;
+  if(q.rep&&!confirm('いまある '+old.length+'件を外して、'+todo.length+'件に入れかえますか？')) return;
+  const keep=['amWorks','wsWeeks','amTags','amNx'], snap=()=>JSON.stringify(keep.map(k=>state[k]??null)), before=snap(), t0=Date.now(); let nowhere=0;
+  // 種類：この店に無い物だけ足す。この店で何も決めていなければ、並びと名前も写す
+  const mine=amTagsRaw(), fresh=!Object.keys(mine).length, tags={...mine}, used=new Set(todo.map(w=>String(w.kind??'')));
+  for(const [k,r] of Object.entries(q.data.tags)) if(r&&typeof r==='object'&&!Object.hasOwn(mine,k)&&(fresh||(r.add&&used.has(k)))) tags[k]=JSON.parse(JSON.stringify(r));
+  if(Object.keys(tags).length) state.amTags=tags;
+  if(q.rep) old.forEach(w=>wskPut(day,w,null));
+  todo.forEach((w,i)=>{
+    const a=JSON.parse(JSON.stringify(w)), cs=cpCells(w,q.data.map,map);
+    for(const k of ['wsPermission','wsOverdueChangedAt','wsCells']) delete a[k];
+    a.id='w_'+(t0+i).toString(36); if(a.rep&&typeof a.rep==='object') a.rep.at=t0;
+    if(!amIsOff(a)){ if(cs.length) a.wsCells=cs; else nowhere++; }
+    wskPut(day,null,a);
+  });
+  state.amNx={...amNxCfg(),cp:1};
+  amSave(); const after=snap(); _cp=null; amCloseSheet(); wsk.filt=null; if(currentView==='dashboard') wskGo(3); else renderMapView();
+  amSnack(todo.length+'件を写しました'+(nowhere?'（場所を選ぶ物 '+nowhere+'件）':''),false,'元に戻す',()=>{
+    if(snap()!==after) return amSnack('写した後に変わった所があるので、まとめて戻せません',false);
+    JSON.parse(before).forEach((v,i)=>{ if(v===null) delete state[keep[i]]; else state[keep[i]]=v; });
+    wskMemo=null; wskDraft=null; amSave(); if(currentView==='dashboard') wskRender(); else renderMapView(); amSnack('写す前に戻しました',false);
+  });
+}
 function amTplAdd(key){
   if(!isAdmin) return 0;
   const d=amTplDefs().find(x=>x.key===key); if(!d) return 0;
