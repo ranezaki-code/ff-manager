@@ -5590,9 +5590,6 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .mhc .mhb>div>span:nth-child(2){min-width:0}.mhb-b i{display:block;height:9px;margin:2px 0;border-radius:4px}
 .mhb i.n{background:#9DB6E8}.mhb i.w{background:#1D4ED8}
 .mhb-v{text-align:right;font-weight:700;color:#5B7BC0;font-variant-numeric:tabular-nums}.mhb-v em{display:block;font-style:normal;color:#1D4ED8}
-/* 5.82 */
-.nxa .nxa-side{position:absolute;overflow-y:auto;box-sizing:border-box;padding:10px;border:1px solid #DCE3EC;border-radius:12px;background:white}
-.nxa-side p{margin:14px 4px;color:#5B6B82;font-size:15px}
 /* 5.83：縦画面で 取りかかり中が2つ以上なら 2列 */
 .nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run)>:not(.nx547-run){grid-column:1/-1}
@@ -6774,7 +6771,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.83.0';
+const APP_VERSION = '5.84.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -19313,13 +19310,12 @@ function amNxRenderBody(view){
   const vr=view.getBoundingClientRect(), vis=vr.width>0, W=vis?Math.round(view.clientWidth):1024, ph=W<=620, footH=isAdmin?(window.innerWidth>=621?22:0):18;
   const topY=vis?vr.top+(window.scrollY||window.pageYOffset||0):60, H=Math.max(amHoMapMin(ph,!!map&&!ckR), Math.floor((window.innerHeight||768)-topY-footH));
   const adH=isAdmin?(ph?96:52):0, topH=56, keyHtml=ph&&(_amNx.sel||ckR)?'':amNxLegendHtml(), keyH=keyHtml?ph?18:26:0, bodyH=H-adH-topH-keyH, g=ph?8:16, port=!ph&&H>W, gut=ph?0:port?28:44;   // 5.31：スマホの 管理者の 帯は 2段（96px）
-  let M=null, C, S=null; const top=!!(map&&port&&!amNxCfg().mapLeft);
+  let M=null, C; const top=!!(map&&port&&!amNxCfg().mapLeft);
   if(top){
-    // 5.81（れんさん「縦画面の時は上に配置するのどうかな？」「右の余白気になる」）：縦画面は、図を横に倒して上に。
-    // 図の比は変えない（れんさん「新村店そんな長方形じゃない気が」）。あと少しで幅いっぱいの時だけ 1.12倍まで伸ばす。正方形に近い図（新村）は、比のまま 幅いっぱいまで大きくする（れんさん「そのままの比率で右まで拡大してみて」）。それでも右が余る画面だけ、余りに「取りかかり中」を置く（S）
-    const mh=Math.min(map.w/map.h>.7?bodyH*.7:bodyH*(bodyH>=1000?.42:.32),(W-2*g)*map.w/map.h), fill=(W-2*g)*map.w/map.h/mh; map=amMapSide(map,fill<=1.12?fill:1);
-    const mw=mh*map.w/map.h; const rest=Math.round(W-2*g-mw-14); if(rest>=250) S={x:Math.round(g+mw+14),y:g,w:rest,h:Math.round(mh)};
-    M={x:S?g:Math.round((W-mw)/2),y:g,w:mw,h:mh}; C={x:g,y:Math.round(g+mh+10),w:W-2*g,h:Math.round(bodyH-2*g-mh-10)};
+    // 縦画面は、図を横に倒して上に（れんさん「縦画面の時は上に配置するのどうかな？」）。どの店も 図の縦横の比は変えず、真ん中に置く
+    // （「めっちゃ潰されてる」「中心に合わせれば右の余白が気にならない」）。高さは本文の半分まで＝下の作業の場所を残す
+    map=amMapSide(map); const mh=Math.min(bodyH*.5,(W-2*g)*map.h/map.w), mw=mh*map.w/map.h;
+    M={x:Math.round((W-mw)/2),y:g,w:mw,h:mh}; C={x:g,y:Math.round(g+mh+10),w:W-2*g,h:Math.round(bodyH-2*g-mh-10)};
   }
   else if(map&&!ph){
     // 縦で 左に置く時は 作業の 列の 幅を 残し、地図は 350px 以上を 目安に 広げる。
@@ -19382,8 +19378,6 @@ function amNxRenderBody(view){
   h+=`<div class="nxa-top"><div class="nxa-clk num">${amHM(now)}</div><button type="button" class="nxb nxa-dn" onclick="amNxDoneList()" aria-label="きょう 終わった">きょう ${total}件のうち <b>${done}件 済</b><progress max="${total||1}" value="${done}"></progress></button>${jump("おくれ","nxa-late",visibleRows.filter(x=>x.k==="fire"&&!x.lock).length)}${jump("いま","nx547-now",visibleRows.filter(x=>!amNxColumnFirst(x)&&!(amNxSlot(x,now)?.s>now)).length)}${amKcOn()?`<button type="button" class="nxb nxa-kc${kcv?' on':''}" id="nxa-kc" aria-pressed="${kcv}" aria-label="厨房スケジュール" onclick="amKcToggle()">${ph?'🍳':'🍳 厨房'}</button>`:''}</div>`;   // 5.29（店長 10/26「上が ごちゃごちゃ」）：「同じ急ぎなら（種類の 順）」は 上に 出さない（並びは 今までどおり。管理者は 🧰 の ↕ やる順）。厨房の 作業が ある 店だけ「🍳 厨房」
   h+=keyHtml+`<div class="nxa-body" id="nxa-body" style="height:${bodyH}px">`;
   if(M) h+=`<div class="nxa-map" id="nxa-map" style="left:${M.x}px;top:${M.y}px;width:${M.w}px;height:${M.h}px">${amNxMapSvg(map,M.h/map.h,cst,glow,pins,warn)}</div>`;
-  if(S){ const side=act.filter(r=>!ckR||r.k!==ckR.k).map(r=>amNxRunRowHtml(r,now,ph,dupK[amNxRid(r)]>1,(ho&&r.s<ho.cut)?ho.lab:'',false,0)).join('');
-    h+=`<div class="nxa-prun nxa-side" style="left:${S.x}px;top:${S.y}px;width:${S.w}px;height:${S.h}px">${secRun}${side||`<p>${ckR?'ほかには ありません':'いま 取りかかり中の作業は ありません'}</p>`}</div>`; }
   h+=`<svg class="nxa-lines" id="nxa-lines" width="${W}" height="${bodyH}" aria-hidden="true"></svg>`;
   if(ckR){ const B=ph?{x:g,y:g,w:W-2*g,h:bodyH-2*g}:C;
     h+=amNxCkHtml(ckR,now,B,ph);
@@ -19392,7 +19386,7 @@ function amNxRenderBody(view){
     h+=`<div class="nxa-col nx547-next" style="left:${B.x}px;width:${B.w}px;bottom:${g}px"><div class="nxa-sec">ほかの作業<small>Other tasks / अन्य काम</small></div>${visibleRows.slice(0,Math.max(1,Math.ceil((B.h-300)/(wide?78:100)))).map((x,i)=>amNxRowHtml(x,nums[i],now,ph,false,wide,i===0,true)).join('')}</div>`;
   } else {
     if(ph&&M&&(runsH||ban)) h+=`<div class="nxa-prun" style="left:${g}px;top:${g}px;width:${W-2*g}px;height:${M.y-g-4}px">${runsH||ban}</div>`;
-    const vngH=amNxVngHtml(vng,now), stkIn=((ph&&M||S)?vngH+trbH:((act.length||trbH)?vngH+secRun+trbH+runRows:vngH))+(!kcv&&lgA.length?'<div class="nxa-priority">'+longHtml(1)+'</div>':'');   // 取りかかり中は 列の 上に 貼り付く（.nxa-stk）
+    const vngH=amNxVngHtml(vng,now), stkIn=((ph&&M)?vngH+trbH:((act.length||trbH)?vngH+secRun+trbH+runRows:vngH))+(!kcv&&lgA.length?'<div class="nxa-priority">'+longHtml(1)+'</div>':'');   // 取りかかり中は 列の 上に 貼り付く（.nxa-stk）
     let col=(state.amMh?amMhSummary(now):'')+hoH+amPreDepartureHtml(now)+(stkIn?`<div class="nxa-stk" id="nxa-stk">${stkIn}</div>`:'')+(ph&&M?'':ban);
     if(ph&&M&&runsH) col+=ban;
     const missed=am5391ViewRows(amLogDay(now),now);
@@ -19519,7 +19513,7 @@ function amNxNearCell(map,ids,y){
 }
 /* 線：列の 左はしから、地図の 右の すき間（1本ごとに 別の 通り道）を 通って、マスの 右はしへ。マスが 上に ある 線ほど 地図に 近い 道（交わらない） */
 /* 縦画面用：図を反時計回りに90度回す（下のカウンターが右に来る）。sx＝横に伸ばす倍率 */
-function amMapSide(m,sx=1){ const r=o=>({...o,x:o.y*sx,y:m.w-o.x-o.w,w:o.h*sx,h:o.w}); return {...m,w:m.h*sx,h:m.w,frame:m.frame?r(m.frame):m.frame,cells:m.cells.map(r)}; }
+function amMapSide(m){ const r=o=>({...o,x:o.y,y:m.w-o.x-o.w,w:o.h,h:o.w}); return {...m,w:m.h,h:m.w,frame:m.frame?r(m.frame):m.frame,cells:m.cells.map(r)}; }
 function amNxWires(){
   const L=_amNx.lay, ln=document.getElementById('nxa-lines'); if(!ln) return; ln.innerHTML='';
   const body=document.getElementById('nxa-body'), svg=document.querySelector('#nxa-map svg'), map=amMap(); if(!L||!L.M||L.ph||L.top||!body||!svg||!map) return;
