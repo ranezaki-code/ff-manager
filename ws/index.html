@@ -5202,9 +5202,11 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 :is(.wsk-fields,#amw-times) .ws-lane-how{flex-basis:100%;margin:0;font-size:14px;color:#5B6B82}
 :is(.wsk-fields,#amw-times) .ws-clock-note{width:auto;flex:1 1 200px;box-sizing:border-box;min-height:44px;align-content:center;margin:0}
 .ws-lane{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;flex:1 1 100%;min-width:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#wsk-root .ws-lane button{min-width:0;min-height:48px;margin:0;padding:0 1px;border:1px solid #cbd6e5;border-radius:9px;background:white!important;color:#1B2A41!important;font-size:17px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums;touch-action:manipulation}
+#wsk-root .ws-lane button{min-width:0;min-height:48px;margin:0;padding:0 1px;border:1px solid #cbd6e5;border-radius:9px;background:white!important;color:#1B2A41!important;font-size:17px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums;touch-action:pan-y}
 #wsk-root .ws-lane button.in{background:#D3DFFB!important;border-color:#9DB7F5}
 #wsk-root .ws-lane button.on{background:#1D4ED8!important;border-color:#1D4ED8;color:white!important;font-size:16px;font-weight:700}
+#wsk-root .ws-lane button.last{font-weight:700;border-right:4px solid #1D4ED8}
+#wsk-root .ws-lane button.hold{box-shadow:0 0 0 4px #8FB0FF}
 #wsk-root .ws-lane button.sel{box-shadow:0 0 0 2px white,0 0 0 4px #1D4ED8}
 @container (max-width:680px){.ws-lane{grid-template-columns:repeat(8,minmax(0,1fr))}}
 @container (max-width:440px){.ws-lane{grid-template-columns:repeat(6,minmax(0,1fr))}}
@@ -14747,7 +14749,7 @@ function wskLaneRows(box){
   });
 }
 function wskLaneHtml(times,win){
-  return '<small class="ws-lane-how">押すと入る・もう一度押すと外れる。長く押すと30分</small><div class="ws-lane" oncontextmenu="return false">'+
+  return '<small class="ws-lane-how">押すと、その時刻から。長押ししたまま動かすと「何時から何時まで」</small><div class="ws-lane" oncontextmenu="return false" ontouchmove="if(this.holding&&event.cancelable)event.preventDefault()">'+
     Array.from({length:24},(_,i)=>'<button type="button" onpointerdown="wskHourHold(event,this,'+i+')" onclick="wskHourTap(this,'+i+')"></button>').join('')+'</div>'+
     times.map(t=>wskRange(t,win?.[t])).join('')+'<div role="status" class="ws-note ws-clock-note"></div>';
 }
@@ -14764,11 +14766,11 @@ function wskLane(box){
   }
   const text=r=>amTimeTxt(r.a.value)+(r.e?'〜'+amTimeTxt(r.b.value):'');
   [...lane.children].forEach((b,i)=>{
-    const {on,inside}=wskHourRows(rows,i), h=(i+3)%24;
-    b.className=on.length?'on':inside?'in':'';
+    const {on,inside,last}=wskHourRows(rows,i), h=(i+3)%24;
+    b.className=on.length?'on':last?'in last':inside?'in':'';
     b.setAttribute('aria-pressed',String(!!on.length));
-    b.setAttribute('aria-label',on.length?on.map(text).join('・'):h+'時'+(inside?'（'+text(inside)+' の中）':''));
-    b.textContent=on.length?on.map(r=>amTimeTxt(r.a.value)+(r.e?'〜':'')).join(' '):h;
+    b.setAttribute('aria-label',on.length?on.map(text).join('・'):h+'時'+(last&&!inside?'（'+text(last)+' の終わり）':inside?'（'+text(inside)+' の中）':''));
+    b.textContent=on.length?on.map(r=>amTimeTxt(r.a.value)+(r.e?'〜':'')).join(' '):last?'〜'+(last.e%60?amTimeTxt(last.b.value):h):h;
     b.classList.toggle('sel',on.some(r=>r.row===box.laneSel));
   });
   const err=box.id!=='amw-times'&&wskValidate({times:rows.map(r=>r.a.value),win:Object.fromEntries(rows.filter(r=>r.b.value).map(r=>[r.a.value,r.b.value]))});
@@ -14780,7 +14782,7 @@ function wskLane(box){
 // i番目の札（0が朝3時）に始まりがある回と、その札にかかっている「何時から何時まで」の回。
 function wskHourRows(rows,i){
   const m=180+i*60;
-  return {on:rows.filter(r=>r.s>=m&&r.s<m+60),inside:rows.find(r=>r.e!=null&&r.s<m&&r.e>m)};
+  return {on:rows.filter(r=>r.s>=m&&r.s<m+60),inside:rows.find(r=>r.e!=null&&r.s<m&&r.e>m),last:rows.find(r=>r.e!=null&&r.s<m&&r.e>=m&&r.e<m+60)};
 }
 function wskHourTap(b,i){
   const box=b.closest('.ws-lane').parentNode;
@@ -14791,24 +14793,58 @@ function wskHourTap(b,i){
   if(on.length||inside){ box.laneSel=(on.find(r=>r.row!==box.laneSel)||on[0]||inside).row; return wskLane(box); }
   wskLaneAdd(box,keep[i]??180+i*60);
 }
-// 長く押す：ちょうど⇔30分。ほかの分（11:50 など）は変えずに選ぶだけ。
+// 長押ししたまま動かす：押した札から離した札までの「何時から何時まで」。動かさずに離すと ちょうど⇔30分。
+// マウスは待たずに動かせる。動かしている間は欄だけを変え、離した時に決まる。取り消し・2本目の指では元に戻す。
 function wskHourHold(ev,b,i){
-  const box=b.closest('.ws-lane').parentNode, x=ev.clientX, y=ev.clientY;
+  const lane=b.closest('.ws-lane'), box=lane.parentNode, x=ev.clientX, y=ev.clientY, id=ev.pointerId;
+  if(!ev.isPrimary) return;
   box.laneHeld=false;
-  if(ev.button||!ev.isPrimary) return;
-  const off=()=>{ clearTimeout(timer); for(const k of ['pointerup','pointercancel','pointerleave']) b.removeEventListener(k,off); b.removeEventListener('pointermove',move); };
-  const move=e=>{ if(Math.hypot(e.clientX-x,e.clientY-y)>10) off(); };
-  const timer=setTimeout(()=>{
-    off(); if(!b.isConnected) return;
-    box.laneHeld=true;
-    const m=180+i*60, {on,inside}=wskHourRows(wskLaneRows(box).filter(r=>r.s!=null),i), r=on[0];
-    if(!r&&!inside) return wskLaneAdd(box,m+30);
-    box.laneSel=(r||inside).row;
-    if(on.length===1&&r.e==null&&(r.s===m||r.s===m+30)){ wskLaneSet(r,r.s===m?m+30:m,null); return wskLaneEnd(box); }
+  if(ev.button) return;
+  const m0=180+i*60, {on,inside}=wskHourRows(wskLaneRows(box).filter(r=>r.s!=null),i), old=on[0]||inside;
+  let r=old, was=old&&[old.a.value,old.b.value], cell=i;
+  const live=()=>b.isConnected&&(box.id!=='amw-times'||_amForm);
+  const hold=()=>{ if(!live()) return off(); lane.holding=box.laneHeld=true; b.classList.add('hold'); };
+  const timer=setTimeout(hold,450);
+  const undo=()=>{ if(!r) return; if(old) [r.a.value,r.b.value]=was; else { r.row.remove(); r=null; } };
+  const off=()=>{
+    clearTimeout(timer); lane.holding=false; b.classList.remove('hold');
+    document.removeEventListener('pointermove',move,true); document.removeEventListener('pointerup',up,true);
+    document.removeEventListener('pointercancel',stop,true); document.removeEventListener('pointerdown',second,true);
+  };
+  const move=e=>{
+    if(e.pointerId!==id) return;
+    if(!lane.holding){
+      if(Math.hypot(e.clientX-x,e.clientY-y)<=10) return;
+      if(e.pointerType!=='mouse') return off();   // 待つ前に動いた指は、画面を送る動き
+      clearTimeout(timer); hold(); if(!lane.holding) return;
+    }
+    const to=[...lane.children].indexOf(document.elementFromPoint(e.clientX,e.clientY)?.closest('.ws-lane button'));
+    if(to<0||to===cell) return;
+    cell=to; undo();
+    if(to===i){ if(old) box.laneSel=old.row; return wskLane(box); }
+    if(!r){ const note=box.querySelector('.ws-clock-note'); note.insertAdjacentHTML('beforebegin',wskRange(wskLaneHM(m0))); r=wskLaneRows(box).find(v=>v.row===note.previousElementSibling); }
+    const m=180+to*60, s0=old?old.s:m0;
+    let s=s0, end=old?.e??s0;
+    if(m>s0) end=Math.min(m,s0+720); else s=Math.max(m,end-720);
+    wskLaneSet(r,s,end); box.laneSel=r.row; wskLane(box);
+  };
+  const stop=()=>{ off(); if(live()){ undo(); if(box.laneSel&&!box.laneSel.isConnected) box.laneSel=null; wskLane(box); } };
+  const second=e=>{ if(e.pointerId!==id) stop(); };
+  const up=e=>{
+    if(e.pointerId!==id) return;
+    const held=lane.holding; off();
+    if(!held||!live()) return;
+    // 札の外で離すと click が来ないので、次の1回を止めないよう後で戻す。
+    setTimeout(()=>{ box.laneHeld=false; },60);
+    if(cell!==i) return wskLaneEnd(box);
+    if(document.elementFromPoint(e.clientX,e.clientY)?.closest('.ws-lane button')!==b) return;
+    if(!old) return wskLaneAdd(box,m0+30);
+    box.laneSel=old.row;
+    if(on.length===1&&old.e==null&&(old.s===m0||old.s===m0+30)){ wskLaneSet(old,old.s===m0?m0+30:m0,null); return wskLaneEnd(box); }
     wskLane(box);
-  },450);
-  for(const k of ['pointerup','pointercancel','pointerleave']) b.addEventListener(k,off);
-  b.addEventListener('pointermove',move);
+  };
+  document.addEventListener('pointermove',move,true); document.addEventListener('pointerup',up,true);
+  document.addEventListener('pointercancel',stop,true); document.addEventListener('pointerdown',second,true);
 }
 // 始まりを動かせるいちばん遅い時刻。
 function wskLaneMax(s,e){ return Math.max(s,e==null||e>1620?1605:1620-(e-s)); }
