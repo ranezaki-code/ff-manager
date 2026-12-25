@@ -13,7 +13,7 @@ test('5.47 完了と取消の記録処理は 8b94aa9 と同一',()=>{
 test('5.47 行の状態と翻訳',()=>{
   const row=vm.runInNewContext('('+body('amNxRowHtml')+')',{
     amCtrChip:()=>'',amNxDormOfId:()=>[],amCkOn:()=>false,am539Restricted:()=>false,amNxStamp:()=>'',escapeHtml:String,
-    amNxScheduleParts:()=>({start:'開始 12:30',end:'しめきり 12:00',count:'3回中2回目'}),amNxDuration:vm.runInNewContext('('+body('amNxDuration')+')'),amNxWhen2:x=>({t:x.lock?'12:30から':'11:00',s:''}),amNxSetAt:()=>0,amNxSlot:()=>null,amHM:()=>'12:30'
+    amNxTimeFig:()=>'',amNxScheduleParts:()=>({start:'開始 12:30',end:'しめきり 12:00',count:'3回中2回目'}),amNxDuration:vm.runInNewContext('('+body('amNxDuration')+')'),amNxWhen2:x=>({t:x.lock?'12:30から':'11:00',s:''}),amNxSetAt:()=>0,amNxSlot:()=>null,amHM:()=>'12:30'
   });
   for(const [k,m,t] of [['fire',-20,'20分おくれ'],['fire',-80,'1時間20分おくれ'],['soon',40,'あと40分'],['todo',90,'🔒 開始 12:30']]){
     const h=row({w:{en:'Work',ne:'काम'},k,due:m*60000,lock:k==='todo',name:'見本'},1,0,false,false);

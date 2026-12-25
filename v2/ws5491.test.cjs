@@ -8,7 +8,7 @@ const ctx={
   amCtrChip:()=>'',amNxDormOfId:()=>[],amCkOn:()=>false,am539Restricted:()=>false,
   amNxStamp:()=>'',amNxBandRight:()=>'',escapeHtml:String
 };
-const names=['amHM','amNext3am','amNxWhen2','amNxScheduleAt','amNxDuration','amNxScheduleParts','amNxScheduleText','amNxScheduleTr','amNxRowHtml'];
+const names=['amHM','amNext3am','amNxWhen2','amNxScheduleAt','amNxDuration','amNxScheduleParts','amNxScheduleText','amNxScheduleTr','amNxTimeFig','amNxRowHtml'];
 require('node:vm').runInNewContext(names.map(n=>{
   const i=src.indexOf('function '+n+'('), e=src.indexOf('\n',i);
   return src.slice(i,src.slice(i,e).trimEnd().endsWith('}')?e:src.indexOf('\n}',i)+2);
@@ -19,18 +19,18 @@ function item(due=time(24),s=time(19),extra={}){
 }
 const row=(x,t=now)=>ctx.amNxRowHtml(x,1,t,false,false).replace(/<[^>]*>/g,'');
 test('1回・日またぎ',()=>{
-  assert.equal(row(item()),'1見本しめきり 0:00あと3時間33分');
-  assert.match(row(item(time(25))),/しめきり 1:00あと4時間33分/);
+  assert.equal(row(item()),'1見本あと3時間33分しめきり 0:00');
+  assert.match(row(item(time(25))),/あと4時間33分しめきり 1:00/);
 });
 for(const [n,label] of [[0,'0分'],[45,'45分'],[60,'1時間'],[180,'3時間']]){
-  test('あと'+label,()=>assert.ok(row(item(now+n*60000)).endsWith('あと'+label)));
+  test('あと'+label,()=>assert.ok(row(item(now+n*60000)).startsWith('1見本あと'+label+'しめきり')));
 }
 test('5回・先の回・鍵・長い形・訳',()=>{
   const x=item(time(20,10),time(20));
   x.w.slots=[10,20,21,22,23].map(h=>({s:time(h)}));
-  assert.equal(row(x,time(19)),'1見本開始 20:00しめきり 20:10・5回中2回目');
+  assert.equal(row(x,time(19)),'1見本20:00〜20:10しめきり 20:10・5回中2回目');
   x.lock=true;x.lockAt=time(20);
-  assert.match(row(x,time(19)),/🔒 開始 20:00/);
+  assert.match(row(x,time(19)),/🔒 20:00〜20:10/);
   const text=ctx.amNxScheduleText(x,time(19));
   assert.equal(text,'開始 20:00　しめきり 20:10　5回中2回目');
   assert.match(ctx.amNxScheduleTr(text),/Start 20:00.*Due 20:10.*Round 2 of 5.*सुरु 20:00.*म्याद 20:10.*5 मध्ये 2/);
@@ -62,4 +62,12 @@ test('期限なし・開始のみ・時刻なし',()=>{
 });
 test('黄色は30分未満',()=>{
   for(const n of [29,30]) assert.equal(ctx.amNxRowHtml(item(now+n*60000),1,now).includes('nx5491-soon'),n<30);
+});
+test('時間の図：始まりからの割合・おくれは全部・何回目',()=>{
+  const p={at:time(10),due:time(11),total:5,nth:2};
+  assert.match(ctx.amNxTimeFig(p,time(10,15)),/width:25%.*data-t="10:00".*class="past".*class="on".*data-t="11:00"/);
+  assert.match(ctx.amNxTimeFig(p,time(12),true),/width:100%/);
+  assert.match(ctx.amNxTimeFig({...p,total:15,nth:4},time(10)),/data-t="4\/15"/);
+  assert.equal(ctx.amNxTimeFig({...p,due:Infinity},time(10)),'');
+  assert.doesNotMatch(ctx.amNxTimeFig(p,time(9),false,true),/class="bar"/);
 });
