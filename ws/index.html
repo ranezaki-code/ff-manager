@@ -3289,7 +3289,6 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 .nxa .nxa-ho{display:inline-block;font-size:13px;font-weight:800;line-height:1.2;padding:1px 8px;border:2px solid #D9A300;border-radius:999px;background:#FFF3CF;color:#5C4300;white-space:nowrap;vertical-align:middle}
 .nxa .nxa-it .nm small.nxa-ho{display:inline-block;opacity:1;color:#5C4300;margin:0 6px;font-size:13px}
 .nxa .nxa-stk{position:sticky;top:0;z-index:4;display:flex;flex-direction:column;gap:6px;flex:none;background:#EDF0F4;padding-bottom:6px;margin-bottom:-6px;box-shadow:0 6px 6px -6px rgba(19,41,75,.35)}
-.nxa .nxa-stk.nost{position:static;box-shadow:none}
 .nxa .nxa-hob{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;min-height:48px;padding:6px 12px;border-radius:8px;background:var(--ink);color:#fff;width:100%;flex:none}
 .nxa .nxa-hob .hb{flex:1;min-width:0;display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap}
 .nxa .nxa-hob b{font-size:var(--f16);font-weight:800}
@@ -5593,6 +5592,22 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 /* 5.83：縦画面で 取りかかり中が2つ以上なら 2列 */
 .nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run)>:not(.nx547-run){grid-column:1/-1}
+/* 5.86：取りかかり中が多い時は 詰めて 上に残す */
+#nx-wrap .nxa-stk.mini{gap:4px}
+#nx-wrap .nxa-wide .nxa-stk.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#nx-wrap .nxa-wide .nxa-stk.mini>:not(.nx547-run):not(.nxa-priority){grid-column:1/-1}
+#nx-wrap .nxa-wide .nxa-stk.mini>.nxa-priority{display:contents}
+#nx-wrap .nxa-wide .nxa-stk.mini>.nxa-priority>:not(.nx547-run){grid-column:1/-1}
+#nx-wrap .nxa-stk.mini .nxa-sec{margin:0;padding-block:0}
+#nx-wrap .nxa-stk.mini .nx547-run{padding:2px 4px;gap:4px;margin:0;min-width:0}
+#nx-wrap .nxa-stk.mini .nxa-rn{padding:2px;min-height:44px}
+#nx-wrap .nxa-stk.mini :is(.nx547-window,.nx547-take small,.rk){display:none}
+#nx-wrap .nxa-stk.mini .nxa-rn .nm{font-size:16px;line-height:1.25}
+#nx-wrap .nxa-stk.mini :is(.nx547-end,.nx547-take){min-height:44px;padding:2px 8px;font-size:15px}
+#nx-wrap .nxa-col:not(.nxa-wide) .nxa-stk.mini .nx547-run:has(.nx547-take){flex-wrap:nowrap}
+#nx-wrap .nxa-col:not(.nxa-wide) .nxa-stk.mini .nx547-run:has(.nx547-take)>.nxa-rn{flex:1 1 0}
+#nx-wrap .nxa-col:not(.nxa-wide) .nxa-stk.mini .nx547-run:has(.nx547-take)>:is(.nx547-take,.nx547-end){flex:none}
+#nx-wrap .nxa-stk.cap{box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain}
 /* 5.85：ほかの店から写す */
 .cp p{margin:10px 0;font-size:15px;line-height:1.6;color:#43536B}.cp .cp-e{color:#C92A2A;font-weight:700}
 .cp-b{display:flex;gap:8px}.cp-b button{min-height:44px;padding:4px 14px;border:1px solid #cbd6e5;border-radius:10px;background:white;color:#1D4ED8;font-weight:700}
@@ -6780,7 +6795,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.85.0';
+const APP_VERSION = '5.86.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -19005,7 +19020,7 @@ let _amLblC={k:'', v:null};
 /* 5.29（店長 10/26 の 決定「マスの外には表示させたくない。なるべくマスに収まるように」）：読める 下限（画面の 上で パソコン・タブレット 10px／スマホ 9px）。
    地図が 小さくて F が 下限より 小さく なる 画面では、その 画面の 間だけ 字を 下限の 大きさ（地図 全体で 1つ）に して 入れ直す。入らない マスは 下の AM_LBL_SMALL の 段で 入れる（5.80） */
 const AM_LBL_FLOOR_PC=10, AM_LBL_FLOOR_PH=9, AM_LBL_PH_W=420;   // 下限（px）・名前を 出さない スマホの 幅（px 以下）
-const AM_LBL_SMALL=[8.5,7.5,6.5,5.5];   // 下限で入らないマスの 字（画面の上の px）
+const AM_LBL_SMALL=[8.5,7.5,6.5,5.5,4.8];   // 下限で入らないマスの 字（画面の上の px）
 function amLblFloorPx(){ return (window.innerWidth||1024)<621?AM_LBL_FLOOR_PH:AM_LBL_FLOOR_PC; }
 let _amLblC2={k:'', v:null};
 function amMapLbl(map,sc){
@@ -19417,9 +19432,9 @@ function amNxRenderBody(view){
   let M=null, C; const top=!!(map&&port&&!amNxCfg().mapLeft);
   if(top){
     // 縦画面は、図を横に倒して上に（れんさん「縦画面の時は上に配置するのどうかな？」）。どの店も 図の縦横の比は変えず、真ん中に置く
-    // （「めっちゃ潰されてる」「中心に合わせれば右の余白が気にならない」）。高さは本文の半分まで＝下の作業の場所を残す
-    map=amMapSide(map); const mh=Math.min(bodyH*.5,(W-2*g)*map.h/map.w), mw=mh*map.w/map.h;
-    M={x:Math.round((W-mw)/2),y:g,w:mw,h:mh}; C={x:g,y:Math.round(g+mh+10),w:W-2*g,h:Math.round(bodyH-2*g-mh-10)};
+    // （「めっちゃ潰されてる」「中心に合わせれば右の余白が気にならない」）。高さは本文の4割弱まで・上に詰める＝下の作業を見せる（5.86 れんさん「ほんの少し。タスクが見えない」）
+    map=amMapSide(map); const mh=Math.min(bodyH*.385,(W-2*g)*map.h/map.w), mw=mh*map.w/map.h;
+    M={x:Math.round((W-mw)/2),y:4,w:mw,h:mh}; C={x:g,y:Math.round(mh+12),w:W-2*g,h:Math.round(bodyH-g-mh-12)};
   }
   else if(map&&!ph){
     // 縦で 左に置く時は 作業の 列の 幅を 残し、地図は 350px 以上を 目安に 広げる。
@@ -19536,7 +19551,7 @@ function amNxRenderBody(view){
   const col=document.getElementById('nxa-col');
   amPreFitDeparture(col?.querySelector('.nx-pre-depart'));
   if(amSheetName()==='nxpredepart') amPreRefreshDepartureList(now);
-  { const sk=document.getElementById('nxa-stk'); if(sk&&col){ if(sk.offsetHeight>col.clientHeight*0.55) sk.classList.add('nost'); else col.style.setProperty('--run-height',sk.offsetHeight+'px'); } }   // 取りかかり中が 列の 半分より 高い 時は 貼り付けない（急ぐ順が 見えなく なるため）
+  { const sk=document.getElementById('nxa-stk'); if(sk&&col){ const lim=col.clientHeight*.4; if(sk.offsetHeight>lim) sk.classList.add('mini'); if(sk.offsetHeight>lim*1.25){ sk.style.maxHeight=Math.round(lim*1.25)+'px'; sk.classList.add('cap'); sk.scrollTop=_amNx.ks||0; sk.addEventListener('scroll',()=>{ _amNx.ks=sk.scrollTop; },{passive:true}); } col.style.setProperty('--run-height',sk.offsetHeight+'px'); } }   // 5.86：いつも 貼り付ける（れんさん 12/25）。高い 時は 詰めて、まだ 高ければ 中だけ 送る
   if(col){ col.scrollTop=keep; if(_amNx.reveal) amNxReveal(_amNx.reveal); _amNx.reveal=''; col.addEventListener('scroll',amNxOnScroll,{passive:true}); }
   amNxFitTop(); amNxFitCk(); amNxBelow();
   if(ckR){
@@ -19561,7 +19576,7 @@ function amNxOnScroll(){ const col=document.getElementById('nxa-col'); if(!col) 
 function amNxReveal(id){
   const col=document.getElementById('nxa-col'); if(!col) return; const row=Array.prototype.find.call(col.querySelectorAll('.nxa-it'),e=>e.dataset.w===id); if(!row) return;
   const anchor=row.closest('.nxa-gvrow')||row;
-  const stk=col.querySelector('.nxa-stk:not(.nost)'), sh=stk?stk.offsetHeight+6:0;   // 5.27：上に 貼り付いた 取りかかり中の 下から 見せる
+  const stk=col.querySelector('.nxa-stk'), sh=stk?stk.offsetHeight+6:0;   // 5.27：上に 貼り付いた 取りかかり中の 下から 見せる
   const nx=anchor.nextElementSibling, op=(nx&&nx.classList.contains('nxa-open'))?nx:null, bot=op?op.offsetTop+op.offsetHeight:anchor.offsetTop+anchor.offsetHeight, room=col.clientHeight-sh-(op?8:52);   // 開いている 間は「下に あと◯件」を 出さない（amNxBelow）
   const wb=op&&(op.querySelector('.nxa-names,.nxa-btns,.nxa-lockn')||op.querySelector('.nxa-cl')), wbot=wb?wb.getBoundingClientRect().bottom-col.getBoundingClientRect().top+col.scrollTop:0;   // 5.26（テス：390 幅で「◯◯ が やる」が 下の 帯に 隠れた）：名前の ボタンまでは 必ず 見せる   // 5.31.3：上の ボタン（.nxa-cl）が 先に 来たので、最初の 名前の ボタンを 見る
   let st=col.scrollTop; if(anchor.offsetTop<st+sh+4) st=anchor.offsetTop-sh-8; if(bot>st+sh+room) st=Math.min(anchor.offsetTop-sh-8,bot-room-sh); if(wbot>st+sh+room) st=wbot-room-sh;
@@ -19625,7 +19640,7 @@ function amNxWires(){
   const cr=box.getBoundingClientRect(), vb=svg.viewBox.baseVal, sr=svg.getBoundingClientRect(); if(!(sr.width>0&&vb&&vb.width>0)) return;
   const s=Math.min(sr.width/vb.width,sr.height/vb.height), ox=sr.left+(sr.width-vb.width*s)/2, oy=sr.top+(sr.height-vb.height*s)/2;
   const rows=col?Array.prototype.slice.call(col.querySelectorAll('[data-w]')):[], items=[];
-  const bel=document.getElementById('nxa-below'), bottom=cr.bottom, stk=col&&col.querySelector('.nxa-stk:not(.nost)'), top=Math.max(cr.top,stk?stk.getBoundingClientRect().bottom:cr.top);   // 5.27：貼り付いた 取りかかり中の 下に かくれた 行には 線を 引かない
+  const bel=document.getElementById('nxa-below'), bottom=cr.bottom, stk=col&&col.querySelector('.nxa-stk'), top=Math.max(cr.top,stk?stk.getBoundingClientRect().bottom:cr.top);   // 5.27：貼り付いた 取りかかり中の 下に かくれた 行には 線を 引かない
   L.wires.forEach(wd=>{
     let ry; if(panel) ry=cr.top+40; else { const row=rows.find(e=>e.dataset.w===wd.key); if(!row) return; const r=row.getBoundingClientRect(); ry=r.top+r.height/2; if(wd.sel&&col.querySelector('.nxa-open'))ry=Math.max(top+10,Math.min(bottom-10,ry)); if(ry<top+4||ry>bottom-4) return; }
     const best=amNxNearCell(map,wd.cells,(ry-oy)/s);
