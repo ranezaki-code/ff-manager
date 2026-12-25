@@ -3702,6 +3702,27 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 .nxa .nxa-vng b{color:#B42318;font-weight:900;font-size:16px}
 .nxa .nxa-vng small{color:#475467;font-weight:700;font-size:13px}
 #who-view .aw2-t small .nw{white-space:nowrap;display:inline-block;margin-right:6px;font-style:normal}
+.nxa-mhc{display:inline-flex;gap:4px;margin-left:auto}
+.nxa .nxa-mhc .am-cfgbtn{min-width:44px;min-height:44px}
+.nxa .nxa-mhc b{font-size:17px;font-variant-numeric:tabular-nums}
+.nxa .nxa-mhc .on{background:#FFF4DE;border-color:#EBCB8B;color:#8A5200}
+.nxa .nxa-mhc :disabled{opacity:.4}
+.mhc p{margin:6px 0;color:#5B6B82;font-size:15px}
+.mhc-n{display:flex;align-items:center;justify-content:center;gap:18px;margin:10px 0 0}
+.mhc-n>b{min-width:150px;text-align:center;font-size:40px;line-height:1.1;color:#1B2A41;font-variant-numeric:tabular-nums}
+.mhc-n small{margin-left:4px;font-size:16px;color:#5B6B82}
+.mhc-n+p{text-align:center}
+.mhc button:not(.am-x){min-height:44px;padding:4px 14px;border:1px solid #cbd6e5;border-radius:10px;background:white;color:#1D4ED8;font-size:15px;font-weight:700}
+.mhc .mhc-n button{width:60px;min-height:56px;font-size:28px;line-height:1}
+.mhc button:disabled{opacity:.4}
+.mhc-to{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 0}
+.mhc-to input{width:92px;min-height:44px;margin-left:6px;padding:4px 8px;border:1.5px solid #cbd6e5;border-radius:8px;font-size:17px;font-weight:700}
+.mhc h3{display:flex;align-items:center;justify-content:space-between;margin:14px 0 4px;font-size:16px}
+.mhc-l{max-height:38vh;overflow:auto}
+.mhc-l>div{display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid #E7EDF5}
+.mhc-l .nxa-st{flex:none;display:grid;place-items:center;background:var(--tc);color:white;border-radius:6px}
+.mhc-l span:nth-child(2){flex:1;min-width:0}
+.mhc-l small{display:block;color:#5B6B82;font-size:13px}
 .nxa.ph .nxa-ad{height:96px;flex-wrap:wrap;align-content:center;gap:6px;padding:0 8px;overflow:hidden}   /* 5.31（5.30 テス △）：スマホの 管理者の 帯は 2段（📝 作業の 登録・🗺 地図の 登録 が 送らずに 見える）。5.30 までは 横に 送る 1段 */
 .nxa.ph .nxa-ad .am-cfgbtn{font-size:13px;padding:0 9px}
 #who-view .aw-num .nxt-sec small{font-size:13px;color:#7586a0;font-weight:600}
@@ -6626,7 +6647,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.66.0';
+const APP_VERSION = '5.67.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15868,7 +15889,7 @@ function amStatus(w, now){
   const last=amLast(w.id), lt=last?new Date(last.at).getTime():-Infinity, min=last?Math.max(0,Math.floor((now-lt)/60000)):null;
   const sl=amSlots(w,now), R={last, min, lv:0};
   if(!sl.length) return Object.assign(R,{st:'none',rank:-1});
-  const plans=typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'?new Map():null;
+  const plans=typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)?new Map():null;
   const skipped=plans?sl.map(x=>amMhSkipped(w,x,now,plans)):null;
   const hidden=skipped&&sl.some((x,i)=>skipped[i]&&x.s<=now&&amLogDay(x.s)===amLogDay(now));
   let ci=-1, pi=-1;
@@ -17672,7 +17693,7 @@ function am5391Rounds(w,now,observed=now,dayOnly=''){
   if(dayOnly&&days[i]!==dayOnly)return null;
   const nx=slots[i+1],end=am5391Cut(w,x,nx),recEnd=am5391Keep(w)?Infinity:nx?nx.o:Infinity,done=rs.some(r=>r.wsScheduled!=null?r.wsScheduled===x.s:(r.t>=x.o&&r.t<recEnd)||(r.s&&new Date(r.s).getTime()>=x.o&&new Date(r.s).getTime()<recEnd)),day=days[i];
   return {w:w.id,name:w.name||'',s:x.s,e:x.e,o:x.o,end,day,round:rounds.get(day).filter(t=>t<=x.s).length,done,eligible:x.e>since&&x.s>=timeSince};
- }).filter(Boolean).filter(x=>typeof state==='undefined'||!state.amMh||w.mhCls!=='add'||!amMhSkipped(w,x,observed,plans));
+ }).filter(Boolean).filter(x=>typeof state==='undefined'||!state.amMh||w.mhCls!=='add'&&!state.amMh.cut||!amMhSkipped(w,x,observed,plans));
 }
 function am5391Missed(day,now){
  const rows=new Map(),key=AM_LOG_PRE+day;
@@ -18975,7 +18996,7 @@ function amNxRenderBody(view){
   }
   const chips=ckR?'':amNxStaffOrd(here).map(h=>{ /* 5.31.3：上の 丸の 列も 登録の 並び（staffList）。登録に 無い 名前は 後ろ（5.27.1 の きょうの 人を 先に、の 順） */ const n=hold[h.n]||0, c=amNxCol(h.n), lg=lgM[h.n]||0; return `<button type="button" class="nxb nxa-pc${(n||lg)?'':' free'}" data-k="${escapeHtml(h.k)}" style="--pc:${c};--pt:${amNxTint(c)}" onclick="amNxHereTap(this.dataset.k)">${amNxAv2(h.n,ph?32:36)}<span><b>${escapeHtml(ph?amNxIni(h.n):h.n)}</b><small>${[n?n+'つ 取りかかり中':'',lg?`長い ${lg}件`:''].filter(Boolean).join('・')||'あいている'}</small></span></button>`; }).join('');   // 5.36.3：長い 印は 分けて 書く
   let h=`<div class="nxa ${ph?'ph':port?'port':'land'}${map&&ph?' map':''}${map&&!ph?' has-map':''}${q.length>9?' many':''}${kcv?'':' queue'}" id="nx-wrap" style="height:${H}px">`;
-  if(isAdmin) h+=`<div class="nxa-ad"><button type="button" class="am-cfgbtn nxa-trbad${T.band.length?' on':''}" id="nxt-open" onclick="amNxTrbList()">⚠ 困った ${T.band.length}</button><button type="button" class="am-cfgbtn nxa-trbad${NA.some(x=>x.y==='out'||x.y==='dz'||x.y==='exp')?' on':''}" id="nxn-open" onclick="amNumAlertList()">🔔 知らせ ${NA.length}</button>${amLcBandBtn(now)}<button type="button" class="am-cfgbtn" onclick="setView('dashboard')">管理をひらく</button></div>`;   // 5.29：管理者の 帯は 1行（↕ やる順 は 🧰 の 中）   // 5.28：🔔 知らせ（範囲の 外・ずれ・入れ直し・気に なる 答え方。押すと 一覧）   // 5.27：⚠ 困った（店長 待ちの 数。押すと 一覧）
+  if(isAdmin) h+=`<div class="nxa-ad"><button type="button" class="am-cfgbtn nxa-trbad${T.band.length?' on':''}" id="nxt-open" onclick="amNxTrbList()">⚠ 困った ${T.band.length}</button><button type="button" class="am-cfgbtn nxa-trbad${NA.some(x=>x.y==='out'||x.y==='dz'||x.y==='exp')?' on':''}" id="nxn-open" onclick="amNumAlertList()">🔔 知らせ ${NA.length}</button>${amLcBandBtn(now)}<button type="button" class="am-cfgbtn" onclick="setView('dashboard')">管理をひらく</button>${amMhCutBar(now)}</div>`;   // 5.29：管理者の 帯は 1行（↕ やる順 は 🧰 の 中）   // 5.28：🔔 知らせ（範囲の 外・ずれ・入れ直し・気に なる 答え方。押すと 一覧）   // 5.27：⚠ 困った（店長 待ちの 数。押すと 一覧）
   const {total,done}=amDayDone(now);
   const visibleRows=kcv?[]:amNxColumnRows(cq,now,hoRead,act.concat(lgA));
   const jump=(label,cls,n)=>n?`<button class="nxb nx547-jump ${cls}" onclick="if(_amNx.ck)amNxShut();document.querySelector('#nxa-col .${cls}')?.scrollIntoView({block:'start'})">${label} ${n}</button>`:'';
@@ -22073,7 +22094,7 @@ function amOffStatus(w, now){
   const rcOn=amRecheckMin(w)>0, rs=rcOn?amOffRecsOf(w,now):null;   // 5.8：再チェックを決めている作業だけ、記録を 日ごとの記録からも読む（df の印を見るため）。決めていない作業は 今までどおり 直近40件だけ
   const sl=am5391Slots(w,now,rs), R={st:'none', lock:false, slot:null, next:null, rec:null};
   if(!sl.length) return R;
-  const plans=typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'?new Map():null;
+  const plans=typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)?new Map():null;
   const visible=x=>!plans||!amMhSkipped(w,x,now,plans);
   const display=(x,until)=>(w.mhMin||w.goal||typeof state!=='undefined'&&state.wsWeeks)?amFireSlot(w,x,now,until):x;
   const next=from=>{const x=sl.slice(from).find(visible);return x?display(x,sl[sl.indexOf(x)+1]?.o??Infinity):null;};
@@ -22192,7 +22213,7 @@ function amRepStatus(w, now){
   const O=amRepOcc(w,now), o=amRepEntry(w,O,now,amRepRecs(w),amRepSince(w)), last=amLast(w.id), lt=last?new Date(last.at).getTime():-Infinity;
   const R={last, min:last?Math.max(0,Math.floor((now-lt)/60000)):null, lv:0, st:'none', rank:-1, rep:o.rep, carry:false, early:false, O, next:null, cur:{s:o.s,e:o.e}};
   if(o.rec){ if(now<amRepDoneUntil(o.rec.t)){ R.st='done'; R.rank=0; } return R; }   // やった：その日の終わりまで「済」。その後は 次の回まで 出さない（none）
-  if(typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'&&amMhSkipped(w,o,now)){ R.mhSkipped=true; return R; }
+  if(typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)&&amMhSkipped(w,o,now)){ R.mhSkipped=true; return R; }
   if(o.pre) return R;   // 登録した時には もう 締切を過ぎていた回：🔥 を出さない（次の回から）
   if(o.st==='miss'){ R.st='fire'; R.rank=3; R.lv=1; R.carry=o.carry; R.deadline=o.e; return R; }
   R.early=o.early; if(o.sub==='soon'){ R.st='soon'; R.rank=2; } else { R.st='todo'; R.rank=1; }   // 時刻の作業で まだ押せない（fut）も ここ（todo）
@@ -22202,7 +22223,7 @@ function amRepStatus(w, now){
 function amRepOffStatus(w, now){
   const O=amRepOcc(w,now), o=amRepEntry(w,O,now,amRepRecs(w),amRepSince(w)), slot={s:o.s,e:o.e,o:o.a,t:true}, R={st:'none', lock:false, slot:null, next:null, rec:null, rep:o.rep, carry:false, O};
   if(o.rec){ if(now<amRepDoneUntil(o.rec.t)){ R.st='done'; R.slot=slot; R.rec={at:new Date(o.rec.t).toISOString(), by:o.rec.by}; } return R; }
-  if(typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'&&amMhSkipped(w,o,now)){ R.mhSkipped=true; return R; }
+  if(typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)&&amMhSkipped(w,o,now)){ R.mhSkipped=true; return R; }
   if(o.pre) return R;
   R.slot=slot; R.deadline=o.e;
   if(o.st==='fut'){ R.st='todo'; R.lock=true; R.next=slot; return R; }
@@ -22213,7 +22234,7 @@ function amRepOffStatus(w, now){
 function amRepListItem(w, now){
   const O=amRepOcc(w,now), o=amRepEntry(w,O,now,amRepRecs(w),amRepSince(w)); let k, lock=false;
   if(o.rec){ if(now>=amRepDoneUntil(o.rec.t)) return null; k='done'; }
-  else if(typeof state!=='undefined'&&state.amMh&&w.mhCls==='add'&&amMhSkipped(w,o,now)) return null;
+  else if(typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)&&amMhSkipped(w,o,now)) return null;
   else if(o.pre) return null;
   else if(o.st==='fut'){ k='todo'; lock=true; }
   else if(o.st==='miss') k='fire';
@@ -22230,7 +22251,7 @@ function amRepSettle(now){
     for(let i=0;i<8;i++){
       const P=amRepOcc(w,O.A-1); if(P.N<now-AM_LOG_DAYS*D) break;   // 1つ前の回（O が始まる 直前にいた回）
       const slot=amRepSlot(w,P);
-      if(slot.e>since&&!recs.some(r=>r.t>=P.A&&r.t<P.N)&&(!state.amMh||w.mhCls!=='add'||!amMhSkipped(w,slot,now))){
+      if(slot.e>since&&!recs.some(r=>r.t>=P.A&&r.t<P.N)&&(!state.amMh||w.mhCls!=='add'&&!state.amMh.cut||!amMhSkipped(w,slot,now))){
         const key=AM_LOG_PRE+amLogDay(P.N), id='m_'+String(w.id).replace(/[^0-9A-Za-z_]/g,'')+'_'+P.A.toString(36);
         if(!state[key]||typeof state[key]!=='object'||Array.isArray(state[key])) state[key]={};
         if(!(id in state[key])){ state[key][id]={w:w.id, at:new Date(P.N).toISOString(), by:'', d:amDevId(), miss:1}; n++; }
@@ -22400,12 +22421,85 @@ function amMhPlan(day,now){
   return result;
 }
 function amMhSkipped(w,slot,now,plans){
-  if(typeof state==='undefined'||!state.amMh||!state.amMh.days||w.mhCls!=='add'||!slot) return false;
+  if(typeof state==='undefined'||!state.amMh||!state.amMh.days||w.mhCls!=='add'&&!state.amMh.cut||!slot) return false;
   const day=amLogDay(slot.s);
   if(!state.amMh.days[day]) return false;
+  if(state.amMh.days[day].hide?.includes(amMhKey(w,slot.s,slot.re))) return true;
+  if(w.mhCls!=='add') return false;
   if(plans&&!plans.has(day)) plans.set(day,amMhPlan(day,now));
   const p=plans?plans.get(day):amMhPlan(day,now);
   return !!p&&p.skipped.has(amMhKey(w,slot.s,slot.re));
+}
+/* 今日の必要MHと、減らす・戻す（れんさん 12/25「必須でなく、優先順位の低いタグから消されてく」）。
+   保存は その日の分だけ：days[日]＝{to:合わせるMH, hide:[見送る回の鍵], pin:[戻した回の鍵]}。朝3時で次の日になると元に戻る。
+   減らさない物：必須・鮮度管理・週1や月1・もう終わった回・取りかかり中・おくれ・時間が入っていない作業。 */
+function amMhCutPlan(to,now=Date.now()){
+  const day=amLogDay(now), dayMs=amLogDayMs(day), entry=state.amMh?.days?.[day]||{}, ctx=amOccCtx(dayMs,dayMs,now); ctx.mhRaw=true;
+  const plan=amMhPlan(day,now), old=new Set(entry.hide||[]), pin=new Set(entry.pin||[]), rank=amTagRank(), order=new Map(amNxOrdered().map((w,i)=>[w.id,i]));
+  const runs=amRunActive(now).concat(amNxLongRuns(now)).filter(r=>!r.sa), untimed=new Set();
+  let need=0, total=0, done=0; const fixed=[], can=[];
+  for(const o of amDayOcc(dayMs,ctx)){
+    const w=o.w, {n,min}=amMhOne(w), key=amMhKey(w,o.s,o.re);
+    if(o.re||plan?.skipped.has(key)) continue;
+    if(min===null){ untimed.add(w.id); continue; }
+    const mh=n*min/60, end=o.t&&!w.win?Math.min(o.e,o.s+amFireMinutes(w,o.s)*60000):o.e, it={o,w,key,mh};
+    total+=mh; if(o.rec){ done+=mh; need+=mh; continue; }
+    const live=end>now&&!amIsRep(w)&&w.mhCls!=='must'&&!amIsFreshLegacy(w)&&!runs.some(r=>r.w===w.id&&r.s>=o.a&&r.s<o.b);
+    if(live&&!pin.has(key)) can.push(it);
+    if(old.has(key)&&!live) fixed.push(it); else need+=mh;
+  }
+  const tag=w=>rank[w.kind==null?'':w.kind]??999;
+  can.sort((a,b)=>tag(b.w)-tag(a.w)||(order.get(b.w.id)??1e6)-(order.get(a.w.id)??1e6)||b.o.s-a.o.s);
+  const cut=[]; let i=0;
+  if(to!=null) for(;i<can.length&&need>to+1e-9;i++){ cut.push(can[i]); need-=can[i].mh; }
+  return {day,total,need,done,cut,fixed,next:can[i]||null,untimed:untimed.size,entry};
+}
+function amMhCutNow(now=Date.now()){
+  const p=amMhCutPlan(null,now), old=new Set(p.entry.hide||[]), cut=[];
+  // いま見送っている物を、保存した鍵から数える。
+  const all=amMhCutPlan(-1,now).cut; for(const x of all) if(old.has(x.key)){ cut.push(x); p.need-=x.mh; }
+  return Object.assign(p,{cut});
+}
+function amMhCutPut(day,patch){
+  const m=state.amMh||{}, days={...m.days}, e={...days[day],...patch};
+  for(const k of Object.keys(patch)) if(patch[k]==null||Array.isArray(patch[k])&&!patch[k].length) delete e[k];
+  if(Object.keys(e).length) days[day]=e; else delete days[day];
+  amMhPrune(days,Date.now());
+  state.amMh={...m,cut:1,days}; amSave(); renderMapView();
+}
+function amMhCutTo(to){
+  if(!isAdmin) return;
+  const now=Date.now(), cur=amMhCutNow(now), before={to:cur.entry.to??null,hide:cur.entry.hide||[],pin:cur.entry.pin||[]}, p=amMhCutPlan(to,now);
+  const hide=p.fixed.concat(p.cut).map(x=>x.key), n=p.cut.length-cur.cut.length, less=to!=null&&to<cur.need;
+  if(less&&!n) return amSnack('これ以上は減らせません（残りは必須・鮮度管理・始まった作業など）',false);
+  const all=p.cut.length===0;
+  amMhCutPut(p.day,{to:all?null:to,hide});
+  const names=x=>[...new Set(x.map(x=>x.w.name))].slice(0,2).join('・');
+  const was=new Set(cur.cut.map(x=>x.key)), is=new Set(p.cut.map(x=>x.key)), diff=n>0?p.cut.filter(x=>!was.has(x.key)):cur.cut.filter(x=>!is.has(x.key));
+  amSnack(!diff.length?'今日の作業は '+amMhText(p.need)+' MH です':(n>0?diff.length+'件を見送り：':diff.length+'件を戻しました：')+names(diff)+(new Set(diff.map(x=>x.w.name)).size>2?' など':''),false,'元に戻す',()=>{ amMhCutPut(p.day,before); if(amSheetName()==='mhcut') amMhCutOpen(); });
+  if(amSheetName()==='mhcut') amMhCutOpen();
+}
+function amMhCutStep(d){
+  const p=amMhCutNow(); amMhCutTo(Math.max(0,Math.round((p.need+d)*100)/100));
+}
+function amMhCutBack(key){
+  if(!isAdmin) return;
+  const {day,entry}=amMhCutNow();
+  amMhCutPut(day,{hide:(entry.hide||[]).filter(k=>k!==key),pin:[...(entry.pin||[]),key]}); amMhCutOpen();
+}
+function amMhCutOpen(){
+  if(!isAdmin) return;
+  const p=amMhCutNow(), next=amMhCutPlan(p.need-1e-6).cut.find(x=>!p.cut.some(c=>c.key===x.key));
+  _amSheet('<div class="nx-sh mhc"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="am-title">今日の必要MH</div>'+
+    '<div class="mhc-n"><button type="button" aria-label="1MH 減らす" onclick="amMhCutStep(-1)">−</button><b>'+amMhText(p.need)+'<small>MH</small></b><button type="button" aria-label="1MH 増やす" onclick="amMhCutStep(1)"'+(p.cut.length?'':' disabled')+'>＋</button></div>'+
+    '<p>済 '+amMhText(p.done)+'・残り '+amMhText(Math.max(0,p.need-p.done))+(p.cut.length||p.fixed.length?'（減らす前は '+amMhText(p.total)+'）':'')+'</p>'+
+    '<div class="mhc-to"><label>今日使えるMH <input id="mhc-to" type="number" inputmode="decimal" min="0" step="0.5" placeholder="例：'+Math.floor(p.need)+'"></label><button type="button" onclick="{const e=document.getElementById(\'mhc-to\'),v=amMhNum(e.value);if(v===null)e.focus();else amMhCutTo(v)}">合わせる</button></div>'+
+    (p.cut.length?'<h3>見送っている作業 '+p.cut.length+'件 <button type="button" onclick="amMhCutTo(null)">全部戻す</button></h3><div class="mhc-l">'+p.cut.map(x=>'<div>'+amNxStamp(x.w.kind,22)+'<span><b>'+escapeHtml(x.w.name||'')+'</b><small>'+amHM(x.o.s)+(x.o.t?'':'〜'+amHM(x.o.e))+'・'+amMhText(x.mh)+' MH</small></span><button type="button" data-k="'+escapeHtml(x.key)+'" onclick="amMhCutBack(this.dataset.k)">戻す</button></div>').join('')+'</div>':'')+
+    '<p class="mhc-note">減らす時は、後ろの種類の作業から消えます。'+(next?'次に消えるのは「'+escapeHtml(next.w.name||'')+'」。':'')+'必須・鮮度管理・週1と月1・始まった作業は消えません。明日は元に戻ります。'+(p.untimed?'<br>かかる時間が入っていない作業 '+p.untimed+'件は、数に入っていません。':'')+'</p></div>','card','mhcut');
+}
+function amMhCutBar(now){
+  const p=amMhCutNow(now), n=p.cut.length;
+  return '<span class="nxa-mhc"><button type="button" class="am-cfgbtn" onclick="amMhCutOpen()" aria-label="今日の必要MH '+amMhText(p.need)+'。くわしく">必要 <b>'+amMhText(p.need)+'</b> MH</button><button type="button" class="am-cfgbtn" aria-label="1MH 減らす" onclick="amMhCutStep(-1)">−</button><button type="button" class="am-cfgbtn" aria-label="1MH 増やす" onclick="amMhCutStep(1)"'+(n?'':' disabled')+'>＋</button>'+(n?'<button type="button" class="am-cfgbtn on" onclick="amMhCutOpen()">見送り '+n+'</button>':'')+'</span>';
 }
 function amMhMissRows(rows,now){
   if(typeof state==='undefined'||!state.amMh) return rows;
@@ -22450,8 +22544,9 @@ function amDayOcc(dayMs, ctx){
   if(ctx.mhRaw||!state.amMh||!state.amMh.days) return out;
   const day=amLogDay(from);
   if(!state.amMh.days[day]) return out;
-  const p=amMhPlan(day,now);
-  return p?out.filter(o=>!p.skipped.has(amMhKey(o.w,o.s,o.re))):out;
+  const p=amMhPlan(day,now), hide=state.amMh.days[day].hide;
+  const shown=p?out.filter(o=>!p.skipped.has(amMhKey(o.w,o.s,o.re))):out;
+  return hide?.length?shown.filter(o=>o.rec||!hide.includes(amMhKey(o.w,o.s,o.re))):shown;
 }
 /* ⏰ 売場以外：きょうの1回ぶんずつ（クルーの画面用）。k：fire／soon／todo／done／gone（記録なしのまま次の回になった）。lock＝まだ押せない
    5.7：3:00 の前後の分も出す（dd＝どの日の分か。−1＝きのうの分で まだ押せる・🔥・きょう記録した物／+1＝あしたの分（3:00〜3:29 の作業）で もう押せる物）。きょうの分（dd＝0）は今までどおり全部 */
