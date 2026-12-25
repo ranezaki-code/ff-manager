@@ -82,12 +82,11 @@
   });
   await check('大町だけ・無効と新村は表示しない', () =>
     Tana.available(true, '大町') && !Tana.available(false, '大町') && !Tana.available(true, '新村'));
-  await check('WS の清掃のすぐ下・赤の数・往復の窓口', async () => {
+  await check('WS の一覧に清掃と棚の行を出さない・往復の窓口は残る', async () => {
     const ws = await fetch('../ws/index.html').then(r => r.text());
     const hub = await fetch('index.html').then(r => r.text());
     const uriba = await fetch('uriba/index.html').then(r => r.text());
-    return /amCleaningRow\(amCleaning.count\);\s*}\s*col\+=amShelfRow/.test(ws) &&
-      ws.includes('今日の棚') && ws.includes('赤 ${') &&
+    return !/col\+=am(?:CleaningRow|ShelfRow)/.test(ws) &&
       hub.includes('showShelfFromWs') && uriba.includes('openShelfFromWs') &&
       uriba.includes('returnFromShelf');
   });
@@ -406,7 +405,7 @@
       }) && doc.documentElement.scrollWidth === doc.documentElement.clientWidth;
     }));
 
-  await check('WS の今日の棚を押す・全体の赤と同数・戻る・機能なしと新村では非表示', async () => {
+  await check('WS の一覧に今日の棚は出ない・棚を開いて戻れる・機能なしと新村では非表示', async () => {
     const source = await fetch('index.html').then(response => response.text());
     for (const [storeName, enabled] of [['大町', true], ['大町', false], ['新村', true]]) {
       const dom = new DOMParser().parseFromString(source, 'text/html');
@@ -442,17 +441,14 @@
           await delay(200);
           return !shelfRow() && entry.document.querySelector('#uriba-tab').hidden;
         }
-        const row = await until(() => {
-          const node = shelfRow();
-          return node?.previousElementSibling?.textContent.includes('今日の清掃') && /赤 \d+/.test(node.textContent) && node;
-        });
-        const count = Number(row.querySelector('.tm').textContent.replace('赤 ', ''));
-        row.click();
+        await delay(300);
+        if (shelfRow()) return false;
+        ws.eval('amOpenShelf()');
         const doc = await until(() => {
           const next = entry.eval('frames.uriba')?.contentDocument;
           return next?.querySelector('#shelf-return:not([hidden])') && next?.querySelector('.zone.late') && next;
         });
-        const same = count === doc.querySelectorAll('.zone.late').length && !doc.body.classList.contains('cleaning');
+        const same = !doc.body.classList.contains('cleaning');
         doc.querySelector('#shelf-return').click();
         return same && entry.eval('activeSys') === 'ws' && !entry.document.querySelector('#uriba-tab').hidden;
       }, true);
