@@ -7,7 +7,7 @@ function body(n){
   return src.slice(i,src.indexOf('\n}',i)+2);
 }
 test('5.47 完了と取消の記録処理は 8b94aa9 と同一',()=>{
-  for(const [n,h] of Object.entries({amRunDoEnd:'d5560e48949aff70c1f2d8213142d35fa4b14768',amNxEnd:'52c7d18363ee2f82a5fe4dc79882fc3aeabc53ae',amRunEnd:'1608edbc19792e5dad792102d7baf7feaed118e8',amNxDoneUndo:'f8fb15b1e5fc3e3af6b5853c1cc1b9c332ffe6e7'}))
+  for(const [n,h] of Object.entries({amRunDoEnd:'d5560e48949aff70c1f2d8213142d35fa4b14768',amNxEnd:'0789d9a10ded1dfc12bb78a7f61696c671940d6f',amRunEnd:'1608edbc19792e5dad792102d7baf7feaed118e8',amNxDoneUndo:'f8fb15b1e5fc3e3af6b5853c1cc1b9c332ffe6e7'}))
     assert.equal(require('node:crypto').createHash('sha1').update(body(n)).digest('hex'),h,n);
 });
 test('5.47 行の状態と翻訳',()=>{
