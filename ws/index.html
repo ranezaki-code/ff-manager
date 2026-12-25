@@ -5091,7 +5091,7 @@ button[data-action="startRequest"] small{display:block;font-size:13px;line-heigh
 .wsk-week .wsk-adjust{color:#1D4ED8}
 .wsk-root .aw-time>h3{display:none}
 .wsk-root .wsk-work small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wsk-work>span:last-child{min-width:0}
+.wsk-work>span:last-child{min-width:0;text-wrap:balance}
 .wsk-content .wsk-week .wsk-name{text-align:left}
 @media(min-width:1001px){
 .wsk-week{grid-template-columns:minmax(120px,2.7fr) repeat(7,minmax(0,1fr)) 64px 84px}
@@ -5410,7 +5410,7 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 @media(max-width:1049px){
 }
 @media(min-width:768px) and (max-width:1049px){
- .wsk-list .wsk-row{grid-template-columns:1.4fr 1.5fr .65fr .85fr .8fr 40px}
+ .wsk-list .wsk-row{grid-template-columns:2.1fr 1.5fr .55fr .85fr .5fr 28px}
 }
 #wsk-root .wsk-duration .aw-name{overflow-wrap:anywhere}
 @media(max-width:600px){
@@ -6717,7 +6717,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.69.0';
+const APP_VERSION = '5.70.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14918,7 +14918,7 @@ function wskReview(now){
 }
 function wskDetail(i){ _amSheet('<button class="am-x" onclick="amCloseSheet()">×</button>'+wsk.cells[i].map(o=>'<div class="wsk-round">'+amWhoDetail(o,staffList())+'</div>').join(''),'wide','wsk'); }
 function wskDay(n){ document.getElementById('who-view').style.display=''; amWho('day',n); document.getElementById('who-view').scrollIntoView(); }
-function wskTime(id){ wskGo(3); const i=wsk.rows.findIndex(w=>w.id===id); if(i>=0) wskQuick(i,'time'); else amSnack('今週はありません',false); }
+function wskTime(id){ wsk.filt=null; wskGo(3); const i=wsk.rows.findIndex(w=>w.id===id); if(i>=0) wskQuick(i,'time'); else amSnack('今週はありません',false); }
 function wskKeys(k){
   return k==='goal'?['mhN','mhMin','goal','mhCls']:k==='time'?['times','how','win','lead','grace','pointLead','pointGrace','sch','sch7']:[k];
 }
@@ -14992,6 +14992,8 @@ function wskTable(){
   const hidden=new Map(prev.map(w=>[w.id,w]));
   for(const w of Object.values(p.add)) hidden.set(w.id,w);
   wsk.rows=amNxOrdered(works).concat([...hidden.values()].filter(w=>p.off?.[w.id]&&!works.some(a=>a.id===w.id)));
+  // 並びは「種類と順番」と同じ：種類の順 → 時間帯ごとの作業 → 時刻の早い順
+  if(typeof amTagRank==='function'){ const rank=amTagRank(), t=w=>amIsTimed(w)?amTimeKey(amTimes(w)[0]):-1; wsk.rows.sort((a,b)=>(rank[a.kind??'']??999)-(rank[b.kind??'']??999)||t(a)-t(b)); }
   const cells=wskMap(state.amMap?.cells?state.amMap:amDefaultMap(),works)?.cells||[];
   const place=w=>amIsOff(w)?'売場以外':String(cells.find(c=>c.works?.includes(w.id))?.label||'売場').replace(/\n/g,'');
   const kinds=[...new Set(wsk.rows.map(w=>w.kind))], today=new Map(amWorks().map(w=>[w.id,w]));
@@ -15016,7 +15018,7 @@ function wskTable(){
       const one='<button class="mh-one" type="button" onclick="wskQuick('+i+',\'goal\')"><span class="mh-cap">1回のMH </span>'+amMhText(mh)+(mh===null?'':'<small>'+n+'人・<span class="mh-word">めやす</span>'+goal+'分</small>')+'</button>';
       const daily='<span class="mh-day"><span class="mh-cap">1日のMH </span>'+amMhText(mh===null?null:mh*count)+'<small>'+count+'回</small></span>';
       const meta=off?'':(days==='毎日'?'':cell(days,'days'))+wskBtn('1回 '+amMhText(mh)+(mh===null?'':'MH（'+n+'人・'+goal+'分）'),"wskQuick("+i+",'goal')")+'<span>1日 '+amMhText(mh===null?null:mh*count)+(mh===null?'':'MH')+'</span>';
-      return '<div data-wsk="'+i+'"><div class="wsk-row">'+'<div><button class="wsk-work" '+(p.off?.[id]?'disabled':'onclick="wskEdit('+i+')"')+'>'+amNxStamp(w.kind,34)+'<span>'+escapeHtml(w.name)+(tag?' <em>'+tag+'</em>':'')+'<small>'+escapeHtml(place(w))+'</small></span></button><div class="wsk-mini">'+meta+'</div>'+undo+'</div>'+(p.off?.[id]?'':'<button type="button" class="ws-when" aria-label="いつ '+escapeHtml(when)+'" onclick="wskQuick('+i+',\'time\')">'+wskWhenHtml(w)+'</button>'+cell(days,'days')+one+daily+wskBtn('›','wskEdit('+i+')'))+'</div>'+(d>cur&&tag==='直す'&&old&&label(old)!==when?'<small class="ws-old">今週は '+escapeHtml(label(old))+'</small>':'')+(next&&d===cur?'<small>来週は別の設定です</small>':'')+'<div id="wsk-q'+i+'"></div></div>';
+      return '<div data-wsk="'+i+'"><div class="wsk-row">'+'<div><button class="wsk-work" '+(p.off?.[id]?'disabled':'onclick="wskEdit('+i+')"')+'>'+amNxStamp(w.kind,34)+'<span>'+escapeHtml(w.name)+(tag&&(d>cur||wsk.changes||off)?' <em>'+tag+'</em>':'')+'<small>'+escapeHtml(place(w))+'</small></span></button><div class="wsk-mini">'+meta+'</div>'+undo+'</div>'+(p.off?.[id]?'':'<button type="button" class="ws-when" aria-label="いつ '+escapeHtml(when)+'" onclick="wskQuick('+i+',\'time\')">'+wskWhenHtml(w)+'</button>'+cell(days,'days')+one+daily+wskBtn('›','wskEdit('+i+')'))+'</div>'+(d>cur&&tag==='直す'&&old&&label(old)!==when?'<small class="ws-old">今週は '+escapeHtml(label(old))+'</small>':'')+(next&&d===cur?'<small>来週は別の設定です</small>':'')+'<div id="wsk-q'+i+'"></div></div>';
     }).join('')+wskMhFooter(works,d)+'</div>';
 }
 function wskFilter(j){
@@ -15024,6 +15026,7 @@ function wskFilter(j){
   if(j!=null) buttons.forEach((b,i)=>b.classList.toggle('wsk-on',i===j));
   else j=buttons.findIndex(b=>b.classList.contains('wsk-on'));
   const kinds=[...new Set(wsk.rows.map(w=>w.kind))];
+  wsk.filt={q,kind:!j?null:j===buttons.length-1?'rest':buttons[j].textContent.replace(/ [0-9]+$/,'')};
   document.querySelectorAll('[data-wsk]').forEach(el=>{
     const w=wsk.rows[el.dataset.wsk];
     el.hidden=!w.name.includes(q)||!!j&&(j===buttons.length-1?!amRgRest(w)&&!wskChanges(state.wsWeeks?.[wsk.day]).off[w.id]:w.kind!==kinds[j-1]);
@@ -15607,6 +15610,10 @@ function wskRender(){
   if(i===9) amPrePairEditOpen();
   if(i===1) target.append(who,old);
   root.querySelector('nav').scrollTop=menu;
+  if(i===3&&!search&&wsk.filt&&(wsk.filt.q||wsk.filt.kind)){
+    const q=root.querySelector('#wsk-q'), buttons=[...q.parentNode.querySelectorAll('button')], kind=wsk.filt.kind;
+    q.value=wsk.filt.q; wskFilter(kind==='rest'?buttons.length-1:Math.max(0,buttons.findIndex(b=>b.textContent.replace(/ [0-9]+$/,'')===kind)));
+  }
   if(search){
     const q=root.querySelector('#wsk-q'), buttons=[...q.parentNode.querySelectorAll('button')];
     q.value=query.value;
@@ -15909,6 +15916,7 @@ function wskSave(id,base,rec,sb,fo){
   if(_amForm.cset&&!fo.off) a.wsCells=_amForm.cells.slice();
   if(base&&wsk.day===wskWeek()&&fo.timed) am5391TimeChange(base,a.times);
   if(wskPut(wsk.day,base,a,only)) amSave();
+  if(!base) wsk.filt=null;   // 足した作業が、絞り込みで隠れないように
   wskClose();
 }
 function wskMap(base,jobs){
