@@ -4639,6 +4639,17 @@ html.nx-fit::-webkit-scrollbar{width:0}
 #nx-wrap .nxa-it:not(.nxa-clean):has(.nx-fig)>.tm.num.num{width:168px;max-width:none;min-width:0;align-items:stretch;gap:3px}
 #nx-wrap .nxa-it .tm.num>b{text-align:right;line-height:1.2}
 #nx-wrap .nxa-it .tm.num>small{text-align:right}
+#nx-wrap .nxa-it:is(.lock,.sel):not(.nxa-clean){padding-left:11.5px}
+@media(max-width:950px){#nx-wrap .nxa-col .nxa-it:is(.lock,.sel):not(.nxa-clean){padding-left:8.5px!important;padding-right:3px!important;column-gap:4px}}
+.nx-side{display:inline-flex;flex:none;width:40px;height:24px;border-radius:6px;overflow:hidden;vertical-align:middle}
+.nx-side i{flex:1;font-style:normal;font-size:14px;font-weight:800;line-height:24px;text-align:center}
+.nx-side i.in{background:#DCE7FC;color:#1D4FB8}
+.nx-side i.out{background:#FBE0CF;color:#9A3F0C}
+#nx-wrap .nxa-rn .nx-side{height:22px;margin-right:6px}
+#nx-wrap .nxa-rn .nx-side:empty{display:none}
+.nxa .nxa-key .nx-side{width:20px;height:18px;border-radius:4px}
+.nxa .nxa-key .nx-side i{font-size:12px;line-height:18px}
+#nx-wrap .nxa-it.later:not(.nx547-future):not(.lock):not(.sel){border-left-color:#D69200}
 .nx-fig{display:block;--on:#5B8DEF}
 .nxa-it.late .nx-fig{--on:#C92A2A}
 .nxa-it:has(.nx5491-soon) .nx-fig{--on:#D69200}
@@ -4654,6 +4665,7 @@ html.nx-fit::-webkit-scrollbar{width:0}
 .nx-fig .dots i.on{width:9px;height:9px;background:#1B2A41;border-color:#1B2A41}
 #nx-wrap .nxa-it.lock:not(.sel){border-style:dashed;border-width:1.5px;border-color:#B4C0D0;background:transparent;box-shadow:none}
 #nx-wrap .nxa-it.lock:not(.sel)>:is(.tx,.nxa-mark,.nxa-st,.rk){opacity:.72}
+#nx-wrap .nxa-it.lock:not(.sel)>.nx-side{opacity:.65}
 #nx-wrap .nxa-it.lock:not(.sel)>.tm{color:#5B6B82}
 .nx-fig>.dots{justify-content:flex-end}
 #nx-wrap .nx-ran b{font-weight:800;color:#1B2A41}
@@ -4668,6 +4680,16 @@ html.nx-fit::-webkit-scrollbar{width:0}
  .nx-fig .dots{gap:2px}
  .nx-fig .dots i:not(.n){width:5px;height:5px;border-width:1px}
  .nx-fig .dots i.on{width:7px;height:7px}
+}
+@media(max-width:1099px){.nxa-it .nx-side{width:32px}.nxa-it .nx-side i{font-size:13px}.nxa-it .nx-side i+i,.nxa-it .nx-side i:has(+i){font-size:12px}}
+/* せまい列では、名前の幅をへらさないよう、印のすぐ下に置く */
+@media(max-width:950px){
+ #nx-wrap .nxa-it:not(.nxa-clean)>.nx-side{grid-area:1/2;align-self:end;justify-self:center;width:24px;height:18px;border-radius:4px;margin-bottom:1px}
+ #nx-wrap .nxa-it:not(.nxa-clean)>.nx-side i{font-size:12px;line-height:18px}
+ #nx-wrap .nxa-it:not(.nxa-clean)>.nx-side:not(:empty)~.tx{min-height:46px;align-content:center}
+ #nx-wrap .nxa-col .nxa-it:not(.nxa-clean):has(>.nx-side>i)>:is(.nxa-mark,.nxa-st){align-self:start;margin-top:1px}
+ #nx-wrap .nxa-rn .nx-side{width:24px;height:20px;margin-right:4px}
+ #nx-wrap .nxa-rn .nx-side i{font-size:12px;line-height:20px}
 }
 @media(max-width:620px){
  #nx-wrap .nxa-it:not(.nxa-clean):has(.nx-fig .bar)>.tm.num.num{width:98px!important;gap:1px}
@@ -6555,7 +6577,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.62.0';
+const APP_VERSION = '5.63.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -18144,8 +18166,9 @@ function amNxDuration(m){
 }
 function amNxScheduleParts(x,now){
   const slot=amNxSlot(x,now), main=amNxSetAt(x);
-  const at=Number.isFinite(main)?main:Number.isFinite(slot?.s)?slot.s:x.lockAt;
+  const at0=Number.isFinite(main)?main:Number.isFinite(slot?.s)?slot.s:x.lockAt;
   const due=x.due===undefined?slot?.e:x.due;
+  const at=x.lock&&Number.isFinite(x.lockAt)&&x.lockAt>at0?x.lockAt:at0;
   const start=Number.isFinite(at)?'開始 '+amNxScheduleAt(at,now):'';
   const end=Number.isFinite(due)?'しめきり '+amNxScheduleAt(due,now):'';
   const to=amNext3am(now), from=to-86400000;
@@ -18502,9 +18525,8 @@ function amNxMapSvg(map,sc,st,glow,pins,warn){   // 5.27：warn＝困った の 
 /* ---- 右の 列 ---- */
 function amNxRunRowHtml(r,now,ph,dup,hoLab,wide=false,rank=0,take=false){   // 5.27：hoLab＝前の 時間帯から 続いている（「昼から」等）
   const L=amNxRunLabel(r), w=L.w, g=(w&&!r.sa)?amGoalOf(w):0, mn=amRunMin(r,now), ck=(w&&!r.sa&&amCkReq(w,null))?amNxCkMine(r,amCkNow(w,now),now):null, lg0=!g&&amNxIsLong(r,now), ov=(!!g&&mn>=g)||lg0, c=r.by?amNxCol(r.by):'#98a2b3';   // 5.36.2：lg0＝目標の 無い 作業が 戻る 時刻を すぎた
-  const ct=amCtrChip(L.base,!wide);
   const xg=amNxLongX(r,now);   // 5.34 ⑥：目標の 2倍を すぎた 行は「目標の ◯倍」を うすく（5.36.2：どの 店も）
-  return `<div class="nx547-run${am539People(r).length>1||am539Practice(L.base,r.by)?' team':''}"><button type="button" class="nxb nxa-rn${ov?' over':''}${_amNx.ck===r.k?' sel':''}${ct?' ct':''}" data-w="r:${escapeHtml(r.k)}" data-k="${escapeHtml(r.k)}" style="--pc:${c};--pt:${amNxTint(c)}" onclick="amNxCkOpen(this.dataset.k)">${rank?`<span class="rk num">${rank}</span>`:''}${am539People(r).length===1&&am539People(r)[0].n===r.by&&!am539Practice(L.base,r.by)?amNxAv2(r.by,30):''}<span class="nm">${wide?amNxStamp(L.tag,18):''}<span>${hoLab?`<span class="nxa-ho">${hoLab}</span> `:''}${escapeHtml(L.name)}${ct}${dup?'<span class="wn">⚠ 別の 印も あります</span>':''}${am539People(r).length>1||am539People(r)[0]?.n!==r.by||am539Practice(L.base,r.by)||am539TeamState(r).rejected.length?am539PeopleHtml(r,L.base):''}</span>${amNxLongLateHtml(r,now)}<small class="nx-ran">${escapeHtml(r.by||"名前なし")}・${g?`<span class="nx-mbar${mn>g?' over':''}" aria-hidden="true"><i style="width:${Math.min(100,Math.round(mn/g*100))}%"></i></span>`:''}<b>${mn}分</b>たちました${g?" ／ めやす "+g+"分":""}</small>${amNxRunSchedule(r,now)}</span><span class="tm num">${ck?`<br>✓${ck.n}/${ck.keys.length}`:''}${xg&&!take?`<br><small class="xg">目標の ${xg}倍</small>`:lg0&&!take?'<br><small class="xg">長い</small>':''}</span></button>${take?`<button type="button" class="nxb nx547-take" data-k="${escapeHtml(r.k)}" onclick="amNxTake(this.dataset.k)">代わりにやる<small>Take over / सट्टामा गर्ने</small></button>`:''}<button type="button" class="nxb nx547-end" data-k="${escapeHtml(r.k)}" onclick="amNxFinTap(this.dataset.k,true)">✓ 終わった<small>Done / सकियो</small></button></div>`;
+  return `<div class="nx547-run${am539People(r).length>1||am539Practice(L.base,r.by)?' team':''}"><button type="button" class="nxb nxa-rn${ov?' over':''}${_amNx.ck===r.k?' sel':''}" data-w="r:${escapeHtml(r.k)}" data-k="${escapeHtml(r.k)}" style="--pc:${c};--pt:${amNxTint(c)}" onclick="amNxCkOpen(this.dataset.k)">${rank?`<span class="rk num">${rank}</span>`:''}${am539People(r).length===1&&am539People(r)[0].n===r.by&&!am539Practice(L.base,r.by)?amNxAv2(r.by,30):''}<span class="nm">${wide?amNxStamp(L.tag,18):''}<span>${amCtrSide(L.base)}${hoLab?`<span class="nxa-ho">${hoLab}</span> `:''}${escapeHtml(L.name)}${dup?'<span class="wn">⚠ 別の 印も あります</span>':''}${am539People(r).length>1||am539People(r)[0]?.n!==r.by||am539Practice(L.base,r.by)||am539TeamState(r).rejected.length?am539PeopleHtml(r,L.base):''}</span>${amNxLongLateHtml(r,now)}<small class="nx-ran">${escapeHtml(r.by||"名前なし")}・${g?`<span class="nx-mbar${mn>g?' over':''}" aria-hidden="true"><i style="width:${Math.min(100,Math.round(mn/g*100))}%"></i></span>`:''}<b>${mn}分</b>たちました${g?" ／ めやす "+g+"分":""}</small>${amNxRunSchedule(r,now)}</span><span class="tm num">${ck?`<br>✓${ck.n}/${ck.keys.length}`:''}${xg&&!take?`<br><small class="xg">目標の ${xg}倍</small>`:lg0&&!take?'<br><small class="xg">長い</small>':''}</span></button>${take?`<button type="button" class="nxb nx547-take" data-k="${escapeHtml(r.k)}" onclick="amNxTake(this.dataset.k)">代わりにやる<small>Take over / सट्टामा गर्ने</small></button>`:''}<button type="button" class="nxb nx547-end" data-k="${escapeHtml(r.k)}" onclick="amNxFinTap(this.dataset.k,true)">✓ 終わった<small>Done / सकियो</small></button></div>`;
 }
 /* 5.34 ⑥：戻る 時刻を すぎた 印の「目標の ◯倍」（始めてからの 分。小数 1けた・切り捨て）。目標の 無い 作業・あとの 作業は ''（長いかは amNxIsLong で 見る）。5.36.5：戻る 時刻より 前は ''（5.36 の 行と 同じ） */
 function amNxLongX(r,now){
@@ -18513,7 +18535,7 @@ function amNxLongX(r,now){
 }
 function amNxRowHtml(x,rk,now,ph,isSel,wide=false,first=rk===1,list=false){
   const cls=x.lock?'lock':x.k==='fire'?'late':x.k==='soon'?'soon':'later';
-  const ct=amCtrChip(x.w,!wide||typeof innerWidth!=="undefined"&&innerWidth<=950), mk=(x.handover?'<small class="nxa-ho" data-ho-pin>🤝 '+x.handover+'</small>':'')+(x.ho?`<small class="nxa-ho">${x.ho}</small>`:'')+(x.af?'<small>➡ あとの作業</small>':'')+(x.re?'<small>🔁 再チェック</small>':'')+(x.rep?`<small>${escapeHtml(amRepTag(x.w))}</small>`:'');
+  const mk=(x.handover?'<small class="nxa-ho" data-ho-pin>🤝 '+x.handover+'</small>':'')+(x.ho?`<small class="nxa-ho">${x.ho}</small>`:'')+(x.af?'<small>➡ あとの作業</small>':'')+(x.re?'<small>🔁 再チェック</small>':'')+(x.rep?`<small>${escapeHtml(amRepTag(x.w))}</small>`:'');
   const dm=amNxDormOfId(x.id,now), cn=(!x.af&&amCkOn(x.w))?amCkNow(x.w,now):null, sub=dm.length?`<span class="sb">⏸ ${escapeHtml(dm.map(r=>r.by||'名前なし').join('・'))} の 印が 残っています${(cn&&cn.n)?`・✓ ${cn.n}／${cn.keys.length}`:''}</span>`:'';   // 5.36.5：だれでもに 戻った 印が 残っている 作業：その 人と ✓ の 数
 
   const wn=amNxWhen2(x,now), future=x.lock||amNxSlot(x,now)?.s>now;
@@ -18526,10 +18548,8 @@ function amNxRowHtml(x,rk,now,ph,isSel,wide=false,first=rk===1,list=false){
   const missed=x.s?.cur&&x.k==='fire'&&x.due<=x.s.cur.s;
   const note=[carry||(/持ち越し/.test(wn.t)?wn.t:''),wn.t?.includes('きのう')?wn.t:'',wn.s?.includes('押せます')&&!fig&&!span?wn.s:'',missed?'前の枠 抜け':'',!x.af&&!x.re&&!x.rep?kind:''].filter(Boolean).join('・');
   const tr=[(x.af?x.tro:x.w)?.en,(x.af?x.tro:x.w)?.ne].filter(Boolean).join(' / ');
-  const title=x.base||x.name, tail=ct&&!mk&&title===x.name&&typeof innerWidth!=='undefined'&&innerWidth>=621&&innerWidth<=950;
-  const chars=tail?Array.from(title):[];
-  const name=tail?escapeHtml(chars.slice(0,-2).join(''))+'<span class="nx548-tail">'+escapeHtml(chars.slice(-2).join(''))+ct+'</span>':escapeHtml(title);
-  const html=`<button type="button" class="nxb nxa-it ${cls}${future&&x.k!=="fire"?" nx547-future":""}${am539Restricted(x.w)?' permission':''}${isSel?' sel':''}${first?' first':''}${typeof rk==='string'?' kcr':''}" data-w="${escapeHtml(x.id)}" onclick="${x.handoverRun?'amNxCkOpen(this.dataset.hoRun)':"amNxSel(this.dataset.w)"}"${x.handoverRun?' data-ho-run="'+escapeHtml(x.handoverRun)+'"':''}><span class="rk num">${rk}</span>${list?`<span class="nxa-mark">${amNxStamp(x.tag,wide?28:24)}${amNxGvMark(x,now)}</span>`:amNxStamp(x.tag,ph?24:28)}<span class="tx"><span class="nm">${am539Restricted(x.w)?'<small class="ws539-lock">🔒 権限の人だけ</small>':''}${name}${(x.base&&x.name.length>x.base.length)?`<small class="zs">${escapeHtml(x.name.slice(x.base.length))}</small>`:''}${mk}${tail?'':ct}</span>${tr?`<small class="nx547-tr">${escapeHtml(tr)}</small>`:""}${sub}</span><span class="tm num${min>=60&&x.k==='fire'?' nx547-hours':''}">${status?`<b class="${span?'nx-span':''}${left&&x.due-now<1800000?' nx5491-soon':''}">${escapeHtml(status)}</b>`:amNxBandRight(x,now)}${fig}${summary?`<small class="nxa-schedule${fig||span?' nx-vh':''}">${escapeHtml(end)}${count?`<span class="nx550-n">${end?'・':''}${escapeHtml(count)}</span>`:''}</small>`:""}${note?`<small${/^\d+:\d\d ?から ?押せます$/.test(note)?' class="nx550-note"':''}>${escapeHtml(note)}</small>`:""}</span></button>`;
+  const name=escapeHtml(x.base||x.name);
+  const html=`<button type="button" class="nxb nxa-it ${cls}${future&&x.k!=="fire"?" nx547-future":""}${am539Restricted(x.w)?' permission':''}${isSel?' sel':''}${first?' first':''}${typeof rk==='string'?' kcr':''}" data-w="${escapeHtml(x.id)}" onclick="${x.handoverRun?'amNxCkOpen(this.dataset.hoRun)':"amNxSel(this.dataset.w)"}"${x.handoverRun?' data-ho-run="'+escapeHtml(x.handoverRun)+'"':''}><span class="rk num">${rk}</span>${list?`<span class="nxa-mark">${amNxStamp(x.tag,wide?28:24)}${amNxGvMark(x,now)}</span>`:amNxStamp(x.tag,ph?24:28)}${amCtrSide(x.w)}<span class="tx"><span class="nm">${am539Restricted(x.w)?'<small class="ws539-lock">🔒 権限の人だけ</small>':''}${name}${(x.base&&x.name.length>x.base.length)?`<small class="zs">${escapeHtml(x.name.slice(x.base.length))}</small>`:''}${mk}</span>${tr?`<small class="nx547-tr">${escapeHtml(tr)}</small>`:""}${sub}</span><span class="tm num${min>=60&&x.k==='fire'?' nx547-hours':''}">${status?`<b class="${span?'nx-span':''}${left&&x.due-now<1800000?' nx5491-soon':''}">${escapeHtml(status)}</b>`:amNxBandRight(x,now)}${fig}${summary?`<small class="nxa-schedule${fig||span?' nx-vh':''}">${escapeHtml(end)}${count?`<span class="nx550-n">${end?'・':''}${escapeHtml(count)}</span>`:''}</small>`:""}${note?`<small${/^\d+:\d\d ?から ?押せます$/.test(note)?' class="nx550-note"':''}>${escapeHtml(note)}</small>`:""}</span></button>`;
   return html;
 }
 /* 5.27.1（テス △1）：今いる人の 並び。きょうの 人（交代・朝3時の 後に 入った 人。入った 順）→ 前からの 人（新しい 順）。 */
@@ -18873,7 +18893,7 @@ function amNxRenderBody(view){
 function amNxLegendTags(){ const used=amTagUse(); return amTagSorted().filter(t=>used[t.k]); }
 function amNxLegendHtml(){
   const tags=amNxLegendTags(); if(!tags.length) return '';
-  return `<div class="nxa-key"><div class="tags" aria-label="種類の印。左から 先にやる順">${tags.map(t=>`<span>${amNxStamp(t.k,18)}${escapeHtml(t.n)}</span>`).join('')}</div><button type="button" class="am-ctr-info" aria-label="印の見かた" onclick="amCtrHelp()"><span aria-hidden="true">i</span></button></div>`;
+  return `<div class="nxa-key"><div class="tags" aria-label="種類の印。左から 先にやる順">${tags.map(t=>`<span>${amNxStamp(t.k,18)}${escapeHtml(t.n)}</span>`).join('')}<span>${amCtrSide({ctr:'in'})}カウンター内</span><span>${amCtrSide({ctr:'out'})}カウンター外</span></div><button type="button" class="am-ctr-info" aria-label="印の見かた" onclick="amCtrHelp()"><span aria-hidden="true">i</span></button></div>`;
 }
 function amNxOnScroll(){ const col=document.getElementById('nxa-col'); if(!col) return; _amNx.sc=col.scrollTop; amNxBelow(); if(!_amNx.raf){ _amNx.raf=requestAnimationFrame(()=>{ _amNx.raf=0; amNxWires(); }); } }
 /* 開いた 行（と その下の 開いた 所）が 列の 中で 見えるように 送る（ページは 送らない） */
@@ -19718,6 +19738,11 @@ function amCtrHelp(){
     <p><b style="color:#2F5FC4">カウンター内</b>＝レジを 見ながら、お客様が 来たら すぐ 戻れる 作業。${amTr2('Inside: watch the register and return quickly for customers.','भित्र: क्यास काउन्टर हेर्दै ग्राहक आउँदा तुरुन्त फर्कन सकिने काम।')}</p>
     <p><b style="color:#C8561C">カウンター外</b>＝売場や 店の 外など、レジを 離れて 回る 作業。${amTr2('Outside: work away from the register, on the sales floor or outside.','बाहिर: क्यास काउन्टरबाट टाढा, बिक्री कक्ष वा पसलबाहिर गर्ने काम।')}</p>`;
   d.showModal();
+}
+// 一覧の「内・外」：名前の長さで場所がずれないよう、印のすぐ右の決まった列に出す（れんさん 12/25「列が揃ってないからかな？」）。
+function amCtrSide(w){
+  const c=amCtrOf(w), v=c.v&&(!c.est||AM_CTR_SHOW_EST)?c.v:'';
+  return '<span class="nx-side"'+(v?' role="img" aria-label="'+(v==='both'?'カウンター内と外':AM_CTR[v].t)+'"':'')+'>'+(v==='both'?['in','out']:v?[v]:[]).map(k=>'<i class="'+k+'">'+AM_CTR[k].s+'</i>').join('')+'</span>';
 }
 function amCtrChip(w,small){ const c=amCtrOf(w); if(!c.v||c.est&&!AM_CTR_SHOW_EST) return ''; const ks=c.v==='both'?['in','out']:[c.v];
   return `<span class="am-ctrt">${ks.map(k=>{ const L=AM_CTR[k]; return `<i class="${c.est?'est':''}" style="--cc:${L.c};--cb:${L.b}">${small?L.s:L.t}</i>`; }).join('')}</span>`; }

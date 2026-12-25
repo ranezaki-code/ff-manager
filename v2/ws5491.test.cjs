@@ -5,7 +5,7 @@ const time=(h,m=0)=>new Date(2026,11,24,h,m).getTime(), now=time(20,27);
 const ctx={
   amNxSlot:x=>x.o,amNxSetAt:x=>x.s&&!x.s.tm?NaN:x.o?.s,amIsRep:w=>!!w.rep,amRepTag:w=>w.rep,
   amIsTimed:()=>true,amOffSlots:w=>w.slots||[],amTr2:(a,b)=>a+' / '+b,
-  amCtrChip:()=>'',amNxDormOfId:()=>[],amCkOn:()=>false,am539Restricted:()=>false,
+  amCtrSide:()=>'',amNxDormOfId:()=>[],amCkOn:()=>false,am539Restricted:()=>false,
   amNxStamp:()=>'',amNxBandRight:()=>'',escapeHtml:String
 };
 const names=['amHM','amNext3am','amNxWhen2','amNxScheduleAt','amNxDuration','amNxScheduleParts','amNxScheduleText','amNxScheduleTr','amNxTimeFig','amNxRowHtml'];
@@ -70,4 +70,9 @@ test('時間の図：始まりからの割合・おくれは全部・何回目',
   assert.match(ctx.amNxTimeFig({...p,total:15,nth:4},time(10)),/data-t="4\/15"/);
   assert.equal(ctx.amNxTimeFig({...p,due:Infinity},time(10)),'');
   assert.doesNotMatch(ctx.amNxTimeFig(p,time(9),false,true),/class="bar"/);
+});
+test('間をあける作業は、押せる時刻から出す',()=>{
+  const x=item(time(12),time(11),{lock:true,lockAt:time(11,23)});
+  assert.match(row(x,time(11,1)),/🔒 11:23〜12:00/);
+  x.lockAt=time(10,30);assert.match(row(x,time(10)),/🔒 11:00〜12:00/);
 });
