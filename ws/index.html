@@ -4199,6 +4199,14 @@ html.nx-fit::-webkit-scrollbar{width:0}
 .nx-pre-box button[data-pre-pair][aria-pressed=true]:not(.am-x){background:#e7f0fc;border-color:#194bbc;color:#13294b}
 .nx-pre-choices button{flex:1 1 75px;overflow-wrap:anywhere}
 .nx-pre-box .nx-pre-times button:not(.am-x){font-size:17px}
+.am-dials{position:relative;display:flex;justify-content:center;align-items:center;gap:8px;height:240px;margin:4px auto 10px;max-width:340px;font-variant-numeric:tabular-nums}
+.am-dials:before{content:"";position:absolute;left:0;right:0;top:96px;height:48px;border-radius:12px;background:#DCE7FF}
+.am-dials>b{position:relative;font-size:30px;line-height:48px;color:#13294b}
+.am-dial{position:relative;width:120px;height:240px;overflow-y:scroll;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+.am-dial::-webkit-scrollbar{display:none}
+.am-dial:before,.am-dial:after{content:"";display:block;height:96px}
+.am-dial>div{height:48px;line-height:48px;text-align:center;font-size:24px;font-weight:600;color:#5B6B82;scroll-snap-align:center}
+.am-dial>div.on{font-size:32px;font-weight:800;color:#13294b}
 .nx-pre-crew button{flex-basis:42%}
 .nx-pre-status{padding:8px;border-radius:8px;background:#e7f0fc}
 .nx-pre-mark{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;padding:2px 0}
@@ -6468,7 +6476,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.56.1';
+const APP_VERSION = '5.57.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -19242,11 +19250,52 @@ function amPreDraw(){
   amPreCount();
 }
 function amPreCancel(){ _amPre=null; amCloseSheet(); }
-function amPreTime(hour){
-  const choose=hour===undefined, pad=n=>String(n).padStart(2,'0');
-  const buttons=Array.from({length:choose?24:60},(_,i)=>choose?`<button type="button" onclick="amPreTime(${i})">${i}時</button>`:`<button type="button" onclick="amPreOut('${pad(hour)}:${pad(i)}')">${pad(i)}分</button>`).join('');
-  amPreSheet(choose?amPreLabel('帰る 時刻・時を 選ぶ','Departure hour','जाने घण्टा छान्नुहोस्'):amPreLabel(hour+'時・分を 選ぶ','Departure minute','जाने मिनेट छान्नुहोस्'),'<div class="nx-pre-choices nx-pre-times">'+buttons+'</div>',
-    `<button type="button" onclick="${choose?'amPreDraw()':'amPreTime()'}">${amPreLabel('もどる','Back','फर्कनुहोस्')}</button>`,'amPreDraw()','nxpretime');
+/* 帰る時刻：時と分を くるくる回して選ぶ。真ん中の帯にある数字が選んだ時刻。端まで行っても続くように同じ並びを何回か重ね、止まったら真ん中の並びへ戻す。 */
+const AM_DIAL_H=48;
+function amDialHtml(n,copies,label,unit){
+  return '<div class="am-dial" tabindex="0" role="spinbutton" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="'+(n-1)+'" data-n="'+n+'" data-copies="'+copies+'" data-unit="'+unit+'" onscroll="amDialMove(this)" onkeydown="amDialKey(event,this)" onclick="amDialTap(event,this)">'+
+    Array.from({length:n*copies},(_,i)=>'<div>'+String(i%n).padStart(2,'0')+'</div>').join('')+'</div>';
+}
+function amDialAt(el){ return Math.round(el.scrollTop/AM_DIAL_H); }
+function amDialPut(el,v){ el.scrollTop=(Math.floor(el.dataset.copies/2)*el.dataset.n+v)*AM_DIAL_H; }
+function amDialValue(){
+  return [...document.querySelectorAll('#am-sheet .am-dial')].map(el=>String(amDialAt(el)%el.dataset.n).padStart(2,'0')).join(':');
+}
+function amDialShow(){
+  const b=document.getElementById('nx-pre-dial'); if(!b) return;
+  const t=amDialValue(), now=new Date(), [h,m]=t.split(':').map(Number), next=h*60+m<now.getHours()*60+now.getMinutes();
+  b.innerHTML=amPreLabel((next?'あした ':'')+amTimeTxt(t)+' に帰る',(next?'Tomorrow ':'')+'Leave at '+amTimeTxt(t),(next?'भोलि ':'')+amTimeTxt(t)+' मा जाने');
+  document.querySelectorAll('#am-sheet .am-dial').forEach(el=>{
+    const at=amDialAt(el), v=at%el.dataset.n;
+    if(el.amOn!==el.children[at]){ el.amOn?.classList.remove('on'); el.amOn=el.children[at]; el.amOn?.classList.add('on'); }
+    el.setAttribute('aria-valuenow',v); el.setAttribute('aria-valuetext',v+el.dataset.unit);
+  });
+}
+function amDialMove(el){
+  amDialShow();
+  clearTimeout(el.amStop);
+  el.amStop=setTimeout(()=>{ if(el.isConnected&&!el.amTouch) amDialPut(el,amDialAt(el)%el.dataset.n); },180);
+}
+function amDialKey(e,el){
+  const d={ArrowUp:-1,ArrowDown:1}[e.key]; if(!d) return;
+  e.preventDefault(); amDialPut(el,(amDialAt(el)+d+ +el.dataset.n)%el.dataset.n);
+}
+function amDialTap(e,el){
+  const i=[...el.children].indexOf(e.target.closest('.am-dial>div'));
+  if(i>=0) el.scrollTo({top:i*AM_DIAL_H,behavior:'smooth'});
+}
+function amPreTime(){
+  const now=new Date(), start=_amPre.out||String((now.getHours()+1)%24).padStart(2,'0')+':00';
+  amPreSheet(amPreLabel('帰る 時刻を 選ぶ','Departure time','जाने समय छान्नुहोस्'),'<div class="am-dials">'+amDialHtml(24,7,'時','時')+'<b>:</b>'+amDialHtml(60,5,'分','分')+'</div>',
+    `<button type="button" onclick="amPreDraw()">${amPreLabel('もどる','Back','फर्कनुहोस्')}</button><button type="button" id="nx-pre-dial" class="nx-go" onclick="amPreOut(amDialValue())"></button>`,'amPreDraw()','nxpretime');
+  const v=start.split(':').map(Number);
+  document.querySelectorAll('#am-sheet .am-dial').forEach((el,i)=>{
+    // 指がふれている間は、並びの戻しをしない
+    el.addEventListener('touchstart',()=>{ el.amTouch=true; },{passive:true});
+    for(const k of ['touchend','touchcancel']) el.addEventListener(k,e=>{ if(!e.touches.length){ el.amTouch=false; amDialMove(el); } },{passive:true});
+    amDialPut(el,v[i]);
+  });
+  amDialShow();
 }
 function amPreOut(t){
   if(!_amPre||!/^([01]?\d|2[0-3]):[0-5]\d$/.test(t)) return;
