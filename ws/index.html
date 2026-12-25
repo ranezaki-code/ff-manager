@@ -4468,7 +4468,7 @@ html.nx-fit::-webkit-scrollbar{width:0}
 #nx-wrap .nxa-acts{display:flex;flex-wrap:wrap;gap:6px}
 #nx-wrap .nxa-acts .nxa-cl{flex:none;min-height:46px;background:white;color:#1B2A41;border:1px solid #DCE3EC;padding:6px 10px;font-size:16px}
 #nx-wrap .nxa-acts .trb{background:#FFF4DE;color:#B45309}
-#nx-wrap .nxa-acts button:nth-last-child(2){order:-1}
+#nx-wrap .nxa-acts .more{order:-1}
 #nx-wrap .nxa-acts button:last-child{margin-left:auto}
 #nx-wrap .nxa-ck{border:2px solid #1D4ED8;border-radius:12px;box-shadow:0 6px 22px #1B2A4126;gap:10px;overflow:auto}
 #nx-wrap .nxa-ck .meta{background:#EAF1FF;color:#1B2A41;border-radius:10px;padding:12px;font-size:19px}
@@ -5592,6 +5592,8 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 /* 5.83：縦画面で 取りかかり中が2つ以上なら 2列 */
 .nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .nxa.port .nxa-wide .nxa-stk:has(.nx547-run ~ .nx547-run)>:not(.nx547-run){grid-column:1/-1}
+/* 5.87 */
+#nx-wrap .nx-last{color:#5B6B82;font-size:14px}
 /* 5.86：取りかかり中が多い時は 詰めて 上に残す */
 #nx-wrap .nxa-stk.mini{gap:4px}
 #nx-wrap .nxa-wide .nxa-stk.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -6795,7 +6797,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.86.0';
+const APP_VERSION = '5.87.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -19238,17 +19240,19 @@ function amNxOpenHtml(x,q,here,hold,now){
   const gvOk=x.k==='fire'&&!x.lock&&amGvOn(), fr=gvOk&&amIsFresh(x.w);   // 5.31：おくれの 行だけ「🏳 諦める」。鮮度管理には 出さず 一言   // 5.32：店の 設定で 使わない 時は 出さない・諦められない 札は 設定から
   const frH=fr?(amGvCfg().set?`<div class="nxa-fr">🔒 「${escapeHtml(amGvNgName(x.w))}」の 作業は 最後まで（諦められません）<small>This kind cannot be given up / यो प्रकारको काम छोड्न मिल्दैन</small></div>`:`<div class="nxa-fr">🧊 食品の 安全のため 最後まで<small>Food safety: finish this one / खाद्य सुरक्षा: अन्त्यसम्म</small></div>`):'';   // 5.32：設定の ある 店は 札に 合う 一般の 文（無い 店は 今までの 文）
   /* 5.75（れんさん「名前まで出す必要はない。タッチで出てくるから」）：長押しの くわしくは、手順・数字の欄だけ。始めるは 下のボタン（名前の窓が出る） */
-  const info=typeof amNxQuickOn==='function'&&amNxQuickOn()&&!x.lock&&!dm.length;
-  if(info){
+  const full=typeof amNxQuickOn==='function'&&amNxQuickOn()&&!dm.length, info=full&&!x.lock;   // 5.87：full＝手順までこの画面に出す（「くわしく・手順」のボタンは要らない。れんさん 12/25）。🔒 の作業も手順は読める
+  if(full){
+    const lockN=x.lock?who:'', lr=x.af?null:amLast(x.w.id), ld=lr?new Date(lr.at):null, day=ld&&!isNaN(ld)?(amLogDay(ld.getTime())===amLogDay(now)?'きょう':(ld.getMonth()+1)+'/'+ld.getDate())+' '+amHM(ld.getTime()):'';
     const its=x.af||!Array.isArray(x.w.items)?[]:x.w.items.map(i=>Array.isArray(i)?i:[i]).filter(i=>i[0]), vs=x.af?[]:amVals(x.w), sub=x.af?'':String(x.w.sub||'').trim();
-    who=(sub?`<div class="nx-sub-t">${escapeHtml(sub)}</div>`:'')+(its.length?`<div class="q">やること<small>${its.length}つ</small></div><ol class="nxa-its">${its.map(i=>`<li>${escapeHtml(i[0])}${i[1]?`<small>だめな時：${escapeHtml(i[1])}</small>`:''}</li>`).join('')}</ol>`:'')+
+    who=(sub?`<div class="nx-sub-t">${escapeHtml(sub)}</div>`:'')+(its.length?`<div class="q">やること<small>${its.length}つ</small></div><ol class="nxa-its">${its.map(i=>`<li>${escapeHtml(i[0])}${i[1]?`<small>だめな時：${escapeHtml(i[1])}</small>`:''}${amIsoFig(i[0])}</li>`).join('')}</ol>`:'')+
       (vs.length?`<div class="q">終わる時に入れる数字</div><div class="nx-vals">${vs.map(d=>`<span>${escapeHtml(d.label||'数字')}${d.unit?'（'+escapeHtml(d.unit)+'）':''}</span>`).join('')}</div>`:'')+
-      `<button type="button" class="nxb nx-start" data-w="${escapeHtml(x.id)}" onclick="amNxStartAsk(this.dataset.w)">▶ 始める<small>Start / सुरु</small></button>`;
+      (day?`<div class="nx-last">前回 ${day}${lr.by?'　'+escapeHtml(lr.by):''}</div>`:'')+
+      (x.lock?lockN:`<button type="button" class="nxb nx-start" data-w="${escapeHtml(x.id)}" onclick="amNxStartAsk(this.dataset.w)">▶ 始める<small>Start / सुरु</small></button>`);
   }
-  const acts=`<div class="nxa-acts">${x.lock?'':`<button type="button" class="nxb nxa-cl trb" data-w="${escapeHtml(x.id)}" onclick="amNxTrbAskI(this.dataset.w)">! 困った</button>`}${(gvOk&&!fr)?`<button type="button" class="nxb nxa-cl gv" data-w="${escapeHtml(x.id)}" onclick="amNxGvAskI(this.dataset.w)">🏳 諦める</button>`:''}<button type="button" class="nxb nxa-cl" data-w="${escapeHtml(x.w.id)}" onclick="${more}">くわしく・手順</button><button type="button" class="nxb nxa-cl" onclick="amNxShut()">とじる</button></div>`;
+  const acts=`<div class="nxa-acts">${x.lock?'':`<button type="button" class="nxb nxa-cl trb" data-w="${escapeHtml(x.id)}" onclick="amNxTrbAskI(this.dataset.w)">! 困った</button>`}${(gvOk&&!fr)?`<button type="button" class="nxb nxa-cl gv" data-w="${escapeHtml(x.id)}" onclick="amNxGvAskI(this.dataset.w)">🏳 諦める</button>`:''}${full?'':`<button type="button" class="nxb nxa-cl more" data-w="${escapeHtml(x.w.id)}" onclick="${more}">くわしく・手順</button>`}<button type="button" class="nxb nxa-cl" onclick="amNxShut()">とじる</button></div>`;
   const schedule=amNxScheduleText(x,now);
   const cw=amNxCkWin(x), wn=cw&&x.k==='fire'?amNxWhen2(x,now):null, miss=(wn&&/^〜/.test(wn.t)&&wn.t!=='〜'+cw.b)?wn.t:'';   // 5.34（5.33 テス △2）：おくれの 時は「今も 押せます」・時間帯の 抜けた 枠が 行の 右と ちがう 時は それも 添える
-  const cwH=cw?`<div class="nxa-ckw"><div>✓できる 時間 <b>${cw.a}〜${cw.b}</b>${x.k==='fire'?`<em class="lt">おくれ・今も 押せます${miss?`（抜けた 枠 ${escapeHtml(miss)}）`:''}</em>`:''}<details><summary aria-label="できる 時間の 説明">？</summary><small>${escapeHtml(cw.n)} ／ Check window / ✓ गर्न सकिने समय</small></details></div></div>`:'';   // 5.33：meta の 下に「✓できる 時間」（順番だけの 作業には 出さない）
+  const cwH=cw?`<div class="nxa-ckw"><div>✓できる 時間 <b>${cw.a}〜${cw.b}</b>${x.k==='fire'?`<em class="lt">おくれ・今も 押せます${miss?`（抜けた 枠 ${escapeHtml(miss)}）`:''}</em>`:''}${full?'':`<details><summary aria-label="できる 時間の 説明">？</summary><small>${escapeHtml(cw.n)} ／ Check window / ✓ गर्न सकिने समय</small></details>`}</div></div>`:'';   // 5.33：meta の 下に「✓できる 時間」（順番だけの 作業には 出さない）
   return `<div class="nxa-open"><div class="nx547-meta">${meta}${info?'':`<div class="nx5491-info">${escapeHtml(schedule)}${amNxScheduleTr(schedule)}</div>`}${cwH}</div>${stH}${info?'':amNxSkipHtml(amNxSkip(x.id,q))}${dmH}${frH}${am539Why(x.w)}${who}${acts}</div>`;
 }
 /* ✓ の 窓（取りかかり中の 行を 押す）：✓ が 要る 作業は 1行ずつ ✓（10行まで 送らずに 見える：広い 窓は 2列・せまい 窓は 44px の 行）。NG時の 行は 出さない。下に「✓ 終わった」 */
