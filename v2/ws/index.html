@@ -6481,7 +6481,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.57.0';
+const APP_VERSION = '5.57.1';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15022,7 +15022,7 @@ function wskScreen(){
   return '<div class="wsk-card">'+
     row('「今いる人」を上に出す','作業の画面に表示',toggle('amNxOptTgl("noHere",'+(amNxOptCfg().noHere?0:1)+');amCloseSheet();wskRender()',!amNxOptCfg().noHere))+
     row('交代の時刻','今いる人から外れる時刻',wskBtn(amNxShifts().join('・')||'朝3時','wskScreenEdit(this,"sh")'))+
-    row('忙しい時間','質問を出さない時間',wskBtn(amNxBz().map(b=>b.t).join('・')||'なし','wskScreenEdit(this,"bz")'))+
+    (!amWorks().some(w=>amQz(w).length)?'':row('忙しい時間','質問を出さない時間',wskBtn(amNxBz().map(b=>b.t).join('・')||'なし','wskScreenEdit(this,"bz")')))+
     row('リーダーのぬき打ち','1日に見てくる数',wskBtn(amNxLc()+'件','wskScreenEdit(this,"lc")'))+
     row('押せる時間を0分に','時刻ちょうどから',wskBtn('選ぶ','amLd0Panel()'))+
     row('おくれの音','おくれが増えたら鳴らす',toggle('amSndToggle()',amSndOn()))+
@@ -15312,7 +15312,10 @@ function wskLayout(sh,f,w,i,copy,person){
     panels.push(panel);grid.append(b);
   }
   // DOM順を固定し、開閉だけではフォームの控えを変えない。
-  [...grid.children].forEach((b,j)=>{ b.style.order=j*2; panels[j].style.setProperty('--row', (j|1)*2+1);panels[j].style.setProperty('--single',j*2+1); });
+  // 残す数字は、前に入れてある作業（温度など）だけに出す（れんさん 12/25「残す数字もいらない」）。欄は隠すだけで、保存の中身は変えない。
+  grid.children[1].hidden=_amForm.cont!=='re'&&![...sh.querySelectorAll('.amw-v-l')].some(e=>e.value.trim());
+  let place=0;
+  [...grid.children].forEach((b,j)=>{ const k=b.hidden?0:place++; b.style.order=k*2; panels[j].style.setProperty('--row', (k|1)*2+1);panels[j].style.setProperty('--single',k*2+1); });
   grid.append(...panels);
   const [steps,values,people,after,kitchen,other]=panels;
   const warn=make('amw-warn','項目を入れると1行ずつ✓できます');
@@ -20458,17 +20461,16 @@ function amNxCfgSave(){
 /* 5.27：登録の 窓 ③ に カウンター内／外／両方。「見こみ」＝決めない（名前と 地図から 見こんで 点線の 札） */
 function amCtrBoxHtml(w){ const v=(w&&(w.ctr==='in'||w.ctr==='out'||w.ctr==='both'))?w.ctr:'', e=w?amCtrOf(Object.assign({},w,{ctr:undefined})):{v:''};
   return `<label class="rg-f amw-ctr"><span>🧾 カウンター（ひと目で 分かる 札）</span><select id="amw-ctr" onchange="amFormSync()"><option value=""${v?'':' selected'}>見こみ${e.v?'（いま：'+AM_CTR[e.v].t+'）':'（なし）'}</option>${['in','out','both'].map(k=>`<option value="${k}"${v===k?' selected':''}>${AM_CTR[k].t}</option>`).join('')}</select></label>`; }
-/* 5.30：登録の 窓「くわしく」：終わった 時の くじの 質問（3つまで。新しい 画面だけ） */
+/* 5.30：終わった 時の くじの 質問。5.57.1：新しくは 決めない（れんさん 12/25「この質問の設定は消していい」）。前に 入れた 作業だけ、直す・空にする ために 出す */
 function amQzBoxHtml(w){
-  const qs=w?amQz(w):[], e=escapeHtml, rows=Array.from({length:AM_QZ_MAX},(_,i)=>i).map(i=>{ const d=qs[i]||{}, f=d.f||'yn';
+  const qs=w?amQz(w):[]; if(!qs.length) return '';
+  const e=escapeHtml, rows=qs.map((_,i)=>i).map(i=>{ const d=qs[i]||{}, f=d.f||'yn';
     return `<div class="amw-qrow${(i>0&&!qs[i])?' rg-vhide':''}" data-k="${e(d.k||'')}"><label class="amw-f"><span>聞く 言葉 ${i+1}</span><input type="text" id="amw-qt-${i}" class="amw-q-t" value="${e(d.t||'')}" placeholder="例：棚は いちばん 前まで そろった？"></label>
       <div class="amw-2"><label><span>形</span><select id="amw-qf-${i}" class="amw-q-f">${Object.keys(AM_QZ_F).map(k=>`<option value="${k}"${f===k?' selected':''}>${AM_QZ_F[k].t}</option>`).join('')}</select></label><label><span>いつ 出すか</span><select id="amw-qe-${i}" class="amw-q-e"><option value="0"${d.ev?'':' selected'}>${AM_QZ_N}回に 1回（くじ）</option><option value="1"${d.ev?' selected':''}>毎回</option></select></label></div>
       <label class="amw-f"><span>えらぶ 物（「えらぶ」の 時だけ。「・」で 区切る）</span><input type="text" id="amw-qo-${i}" class="amw-q-o" value="${e((Array.isArray(d.o)?d.o:[]).join('・'))}" placeholder="例：上・中・下"></label></div>`; }).join('');
-  return `<div id="amw-qz-box"><div class="amw-lbl amw-l2">終わった 時の くじの 質問（新しい 画面だけ。使わない 行は 空のまま）</div>${rows}
-    ${qs.length<AM_QZ_MAX?`<button type="button" class="btn-secondary rg-vmore" onclick="amRgQMore()">＋ 質問を もう1つ 足す</button>`:''}
+  return `<div id="amw-qz-box"><div class="amw-lbl amw-l2">終わった 時の くじの 質問（やめる 行は 空にする）</div>${rows}
     <div class="amw-note">「✓ 終わった」の 後に 1つだけ 出て、1回 押すだけで 済みます（数字は 打たない）。<b>${AM_QZ_N}回に 1回</b>＝忙しい 時間の 外で 終わった 回だけを 数えて、${AM_QZ_N}回の うち どれか 1回に 出ます（どの 回かは くじ）。<b>毎回</b>＝毎回 出ます。「日付」＝棚の いちばん 奥の 日付を 押す（きょうより 前なら 店長に 知らせる）。忙しい 時間は 🧰 → 🆕 で 決めます。</div></div>`;
 }
-function amRgQMore(){ const r=document.querySelector('#amw-qz-box .amw-qrow.rg-vhide'); if(r) r.classList.remove('rg-vhide'); const b=document.querySelector('#amw-qz-box .rg-vmore'); if(b&&!document.querySelector('#amw-qz-box .amw-qrow.rg-vhide')) b.style.display='none'; }
 /* ---- 📊（管理者だけ）：かかった時間 ---- */
 function amTimeRecs(from,to){
   const done=[], nf=[], d0=amLogDay(from), d1=amLogDay(to), xs={};
@@ -22376,7 +22378,7 @@ function amFormOffRead(w){
     if(vals.length||(w&&Array.isArray(w.vals))) set.vals=vals;
     if(Object.keys(vq).length||(w&&('vq' in w))) set.vq=vq;
   }
-  {   /* 5.30：くじの 質問（qz）。言葉が 空の 行は 無い 物。k は 前の 物を 残し、新しい 行は a〜c の 空き */
+  if(document.getElementById('amw-qz-box')){   /* 5.30：くじの 質問（qz）。欄を 出していない 時は さわらない。言葉が 空の 行は 無い 物。k は 前の 物を 残し、新しい 行は a〜c の 空き */
     const used={}, qz=[], old=w?amQz(w):[]; let bad='';
     Array.prototype.forEach.call(document.querySelectorAll('#amw-qz-box .amw-qrow'),row=>{
       const q=c=>{ const el=row.querySelector(c); return el?(el.value||'').trim():''; }, t=q('.amw-q-t'), f=q('.amw-q-f'), o=q('.amw-q-o'), ev=q('.amw-q-e')==='1';
