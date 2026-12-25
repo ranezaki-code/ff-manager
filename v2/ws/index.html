@@ -6773,7 +6773,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.78.0';
+const APP_VERSION = '5.79.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -22831,6 +22831,7 @@ function amMhCutBack(key){
 }
 function amMhCutOpen(){
   if(!isAdmin) return;
+  amMhCustLoad(60000);
   const p=amMhCutNow(), next=amMhCutPlan(p.need-1e-6).cut.find(x=>!p.cut.some(c=>c.key===x.key));
   _amSheet('<div class="nx-sh mhc"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="am-title">今日のマンアワー</div>'+
     amMhGoalHtml(p)+'<h3 class="mhc-h">ワークスケジュールのMH</h3>'+
@@ -22843,24 +22844,28 @@ function amMhCutOpen(){
 /* 5.76（れんさん「目標売上と目標人件費から、マンアワー算出できない？レジは一旦抜きで」）：必要MH（目標から）＝その日に使える人件費 ÷ 1時間の人件費。登録した作業の合計は「ワークスケジュールのMH」と呼び分ける（5.77）。
    月の目標人件費を日に分ける。曜日ごとの客数（直近4週の平均）が入っていれば その割合で、無ければ同じずつ。保存は state.amMh.goal[年-月]＝{s:目標売上, c:目標人件費, h:1時間の人件費, w:[日..土の客数]}。その月が無い時は、前のいちばん近い月。 */
 /* 5.78（れんさん「FFシステムにもあるこんな感じの方が、より精密に算出できますかね？」）：FF管理の「曜日別・時間帯別客数」を読むだけで使う（FF には書かない）。
-   今の週は まだ途中・前の週の写しの事があるので使わず、前の6週から、曜日ごとに 0 でない新しい4週を平均する。1時間に1回だけ読む。 */
+   FF は「開いている週」に 前の週の実績を入れる（12/22週の表＝火〜日は 12/15〜12/20、月は 12/14。ff の probHistory と同じ読み方）。だから今の週の表が いちばん新しい実績。
+   今の週から6週を読み、曜日ごとに 0 でない新しい4週を平均する。「前週引継ぎ」で写しただけの表（1つ前と全部同じ）は数えない。読むのは、週が変わった時・1時間ごと・窓を開いた時。 */
 var _mhCust=null;
 function amMhCustAvg(weeks){
+  weeks=weeks.map((w,i)=>w&&weeks.slice(i+1).find(Boolean)&&JSON.stringify(w)===JSON.stringify(weeks.slice(i+1).find(Boolean))?null:w);
   const rows=Array.from({length:7},(_,d)=>{
     const a=weeks.map(w=>w?.[d]).filter(r=>Array.isArray(r)&&r.length>=24&&r.some(x=>Number(x)>0)&&r.every(x=>x==null||x===''||Number(x)>=0)).slice(0,4);
     return a.length?{n:a.length,h:Array.from({length:24},(_,h)=>a.reduce((s,r)=>s+(Number(r[h])||0),0)/a.length)}:null;
   });
-  return rows.every(Boolean)?{h:rows.map(r=>r.h),n:Math.min(...rows.map(r=>r.n))}:null;
+  return rows.every(Boolean)?{h:rows.map(r=>r.h),n:Math.min(...rows.map(r=>r.n)),last:weeks.findIndex(w=>Array.isArray(w)&&w.some(r=>Array.isArray(r)&&r.some(x=>Number(x)>0)))}:null;
 }
-async function amMhCustLoad(){
+async function amMhCustLoad(wait=3600000){
   const v=window.__v2; if(!isAdmin||!v?.store?.be?.get||!amMhGoalHas()) return;
-  if(_mhCust&&_mhCust.sid===v.sid&&Date.now()-_mhCust.at<3600000) return;
-  const me=_mhCust={sid:v.sid,at:Date.now(),data:_mhCust?.sid===v.sid?_mhCust.data:null}, days=[1,2,3,4,5,6].map(i=>wskShift(wskWeek(),-i));
+  const wk=wskWeek();
+  if(_mhCust&&_mhCust.sid===v.sid&&_mhCust.wk===wk&&Date.now()-_mhCust.at<wait) return;
+  const me=_mhCust={sid:v.sid,wk,at:Date.now(),data:_mhCust?.sid===v.sid?_mhCust.data:null,to:_mhCust?.sid===v.sid?_mhCust.to:''}, days=[0,1,2,3,4,5].map(i=>wskShift(wk,-i));
   try{
     const docs=await Promise.all(days.map(d=>v.store.be.get(v.store.id('r','ff~'+v.sid,'w:'+d))));
     const weeks=docs.map(x=>{ try{ return x&&!x.del?JSON.parse(x.d)?.v?.cust:null; }catch(_){ return null; } });
     if(_mhCust!==me) return;
     const old=JSON.stringify(me.data); me.data=amMhCustAvg(weeks);
+    me.to=me.data&&amLogDay(wskAt(days[me.data.last])-2*86400000);
     if(JSON.stringify(me.data)===old) return;
   }catch(_){ me.at=Date.now()-3300000; return; }   // つながらない時は5分後にもう一度。前に読んだ数があれば そのまま使う
   if(currentView==='map') renderMapView(); else if(currentView==='dashboard'&&!wsk.edit&&!wskPending()) wskRender();
@@ -22910,7 +22915,7 @@ function amMhBandHtml(day,mh){
 function amMhGoalHtml(p){
   const g=amMhGoal(p.day), ym=p.day.slice(0,7), v=g?.v||{}, yen=x=>Math.round(x).toLocaleString('ja-JP')+'円', dif=g?p.need-g.mh:0, f=(l,x,ph)=>'<label>'+l+'<input inputmode="decimal" value="'+(x?Number(x).toLocaleString('ja-JP'):'')+'" placeholder="'+ph+'"></label>';
   return (g?'<div class="mhg-r '+(dif>.05?'over':'ok')+'"><div><small>必要MH（目標と客数から）</small><b>'+amMhText(g.mh)+'</b></div><div><small>ワークスケジュールは</small><b>'+(Math.abs(dif)<=.05?'ちょうど':amMhText(Math.abs(dif))+(dif>0?' 多い':' 少ない'))+'</b></div>'+(dif>.05?'<button type="button" onclick="amMhCutTo('+g.mh+')">作業を減らして、必要MHに合わせる</button>':'')+
-      '<p>'+(g.sales?'今日の目標売上 '+yen(g.sales)+'・1MHあたり '+yen(g.per)+'・人件費の割合 '+(g.rate*100).toFixed(1)+'%':'')+(g.cust?'<br>今日の曜日の客数 '+Math.round(g.cust)+'人（'+(g.byFF?'FF管理から自動・直近'+_mhCust.data.n+'週の平均':'手で入れた数')+'）':'')+(g.ym!==ym?'<br>'+Number(g.ym.slice(5))+'月の目標で計算しています':'')+'</p></div>'+amMhBandHtml(p.day,g.mh):'')+
+      '<p>'+(g.sales?'今日の目標売上 '+yen(g.sales)+'・1MHあたり '+yen(g.per)+'・人件費の割合 '+(g.rate*100).toFixed(1)+'%':'')+(g.cust?'<br>今日の曜日の客数 '+Math.round(g.cust)+'人（'+(g.byFF?'FF管理から自動・直近'+_mhCust.data.n+'週の平均'+(_mhCust.to?'・'+wskDate(_mhCust.to)+'まで':''):'手で入れた数')+'）':'')+(g.ym!==ym?'<br>'+Number(g.ym.slice(5))+'月の目標で計算しています':'')+'</p></div>'+amMhBandHtml(p.day,g.mh):'')+
     '<details class="mhg" data-ym="'+ym+'"'+(g?'':' open')+'><summary>'+Number(ym.slice(5))+'月の目標'+(g?'を直す':'から、必要MHを出す')+'</summary><div class="mhg-f">'+f('目標売上（月・円）',v.s,'例 10,000,000')+f('目標人件費（月・円）',v.c,'例 1,000,000')+f('1時間の人件費（円）',v.h,'例 1,000')+'</div>'+
     '<details'+(g?.byFF?'':' open')+'><summary>'+(g?.byFF?'曜日の客数は、FF管理から自動で入っています':'曜日で分ける（直近4週の平均客数）')+'</summary>'+(g?.byFF?'<small>FFの客数が読めない時だけ、下の数を使います</small>':'')+'<small>同じ曜日の直近4週の平均客数（人）。お客様の多い曜日に多くMHを分けます。空なら毎日同じ</small><div class="mhg-f w">'+'日月火水木金土'.split('').map((d,i)=>f(d,v.w?.[i],'')).join('')+'</div></details>'+
     '<div class="mhg-e" role="alert"></div><button type="button" onclick="amMhGoalSave(this)">保存</button><small>計算：その日に使える人件費 ÷ 1時間の人件費。レジの時間は分けていません。</small></details>';
