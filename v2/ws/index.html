@@ -5254,6 +5254,12 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .ws-panel>.ws-row :is(#amw-sub,#amw-tr-box){flex:1 1 100%}
 .ws-panel #amw-tr-box{margin:0;padding:0;border:0;background:none}
 .ws-blue{flex:1 1 100%;box-sizing:border-box;background:#eef5ff;color:#19458c;padding:11px 12px;border-radius:8px;font-size:15px;line-height:22px;font-weight:600}
+.ws-row[hidden]{display:none!important}
+.ws-keep small{display:block;margin:4px 0 10px;font-size:14px}
+.ws-keep>div{display:flex;flex-wrap:wrap;gap:8px}
+.wsk-root .ws-keep button{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-weight:700}
+.wsk-root .ws-keep button.on{background:#1D4ED8!important;border-color:#1D4ED8;color:white!important}
+.ws-keep .nxa-st{display:grid;place-items:center;background:var(--tc);color:white;border-radius:5px}
 .ws-leadbox{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .ws-grid{display:flex;flex-direction:column}
 .ws-grid>button{border:none;border-radius:0;border-bottom:1px solid #e8edf5;background:white;padding:4px 0;display:grid;grid-template-columns:var(--label) minmax(0,1fr) 20px;align-items:center;text-align:left;min-height:52px}
@@ -6620,7 +6626,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.65.0';
+const APP_VERSION = '5.66.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15367,7 +15373,7 @@ function wskSettings(i){
   if(i===6||i===7||i===9) return '<div class="wsk-card" id="wsk-inline"></div>';
   if(i!==4) return '';
   const items=[['順番・休み・巡回の役割','amRgKindOrder()'],['厨房の表','kcPanel()'],['厨房スケジュールを印刷','amKcPrint()']];
-  return '<div class="wsk-card">'+items.map(([label,action])=>'<div class="wsk-line"><b>'+label+'</b>'+wskBtn('ひらく ›',action)+'</div>').join('')+'</div><div class="wsk-card wsk-values">'+amOrdList(true)+amTagAddHtml()+'</div>';
+  return '<div class="wsk-card">'+items.map(([label,action])=>'<div class="wsk-line"><b>'+label+'</b>'+wskBtn('ひらく ›',action)+'</div>').join('')+'</div>'+amTagKeepHtml()+'<div class="wsk-card wsk-values">'+amOrdList(true)+amTagAddHtml()+'</div>';
 
 }
 function wskRender(){
@@ -15527,7 +15533,15 @@ function wskLayout(sh,f,w,i,copy,person){
     b.onclick=()=>{ leadIn.value=n; leadIn.dataset.set='1'; amFormSync(); }; leadSeg.append(b);
   }
   leadBox.append(leadSeg);
-  row('出る時',blue,leadBox); main.append(grid);
+  row('出る時',blue,leadBox);
+  // おくれた時：種類の設定に合わせるか、この作業だけ変えるか
+  const keepIn=document.createElement('input'), keepSeg=make('wsk-switch'), keepNote=make('ws-auto');
+  keepIn.type='hidden'; keepIn.id='wsk-keep'; keepIn.value=keepIn.dataset.was=typeof w?.wsOverdueKeep==='boolean'?w.wsOverdueKeep?'1':'0':'';
+  for(const [v,t] of [['','種類に合わせる'],['1','下げない'],['0','下げる']]){
+    const b=document.createElement('button'); b.type='button'; b.textContent=t; b.dataset.v=v;
+    b.onclick=()=>{ keepIn.value=v; refresh(); }; keepSeg.append(b);
+  }
+  const keepRow=row('おくれた時',keepSeg,keepNote,keepIn).parentNode; main.append(grid);
   const panels=[], summaries=[];
   for(const title of ['手順','残す数字','できる人','次に出す作業','厨房の表','そのほか']){
     const b=document.createElement('button'), panel=make('ws-panel');
@@ -15597,6 +15611,10 @@ function wskLayout(sh,f,w,i,copy,person){
     const prefix=a.rk==='w'?'毎週'+AM_REP_DOW[wd]+(wt&&wt!==wd?'〜'+AM_REP_DOW[wt]:'')+'曜に1回　':a.rk==='m'?'毎月'+g('rep-md').value+'日に1回　':'';
     const pending=g('time-in').value;
     const ts=[...new Set([...a.times,pending].filter(Boolean))].sort((x,y)=>amTimeKey(x)-amTimeKey(y)), t=ts.at(-1), lead=leadNow(), target={mhMin:min.value,grace:g('grace').value};
+    // 時間帯ごとの回数の作業は枠の終わりで次へ進み、週1・月1は元からやるまで残るので、選ぶのは毎日の時刻の作業だけ。
+    keepRow.hidden=a.how!=='time'||a.rk!=='d';
+    [...keepSeg.children].forEach(b=>{ const on=b.dataset.v===keepIn.value; b.classList.toggle('wsk-on',on); b.setAttribute('aria-pressed',on); });
+    keepNote.textContent=keepIn.value===''?'「'+(amKindName(g('kind').value)||'種類なし')+'」は'+(am5391Keep({kind:g('kind').value,name:name.value})?'下げない（やるまで残る）':'下げる（次の回か朝3時で消える）'):keepIn.value==='1'?'やるまで残る':'次の回か朝3時で消える';
     leadBox.hidden=a.how!=='time'||!!Object.keys(a.win).length;
     [...leadSeg.children].forEach(b=>{ const on=+b.dataset.n===lead; b.classList.toggle('wsk-on',on); b.setAttribute('aria-pressed',on); });
     const minutes=amFireMinutes(target,Infinity);
@@ -15715,9 +15733,14 @@ function wskPeople(w){
     return '<h3>'+title+'</h3>'+[...options].map(([v,label])=>'<label><input type="checkbox" data-rule="'+key+'" value="'+escapeHtml(String(v))+'" '+(p[key].includes(v)?'checked':'')+'>'+escapeHtml(label)+'</label>').join(' ');
   };
   return '<h3>人と 権限</h3><p>えらばない時は だれでも</p>'+group('ランク','ranks',am539Ranks())+group('担当','duties',am539DutyChoices())+group('名前','members',c.members.map(m=>[p.members.includes(m.id)?m.id:'name:'+m.name,m.name]))+
-    '<hr><label><input id="wsk-training" type="checkbox" '+(w.wsTraining?'checked':'')+'>練習中の印を 使う</label><label><input id="wsk-keep" type="checkbox" '+(am5391Keep(w)?'checked':'')+'>おくれても 下げない</label>';
+    '<hr><label><input id="wsk-training" type="checkbox" '+(w.wsTraining?'checked':'')+'>練習中の印を 使う</label>';
 }
 function wskReadPeople(w,base){
+  const keep=document.getElementById('wsk-keep');
+  if(keep&&keep.value!==keep.dataset.was){
+    if(keep.value) w.wsOverdueKeep=keep.value==='1'; else delete w.wsOverdueKeep;
+    w.wsOverdueChangedAt=Math.max(Date.now(),wskAt(wsk.day));
+  }
   const panel=document.querySelector('#am-sheet .wsk-people');
   if(!panel) return true;
   if([...panel.querySelectorAll('[data-rule]')].some(x=>x.checked!==x.defaultChecked)){
@@ -15725,11 +15748,10 @@ function wskReadPeople(w,base){
     panel.querySelectorAll('[data-rule]:checked').forEach(x=>p[x.dataset.rule].push(x.value));
     if(!am539PermSave(w,p)) return false;
   }
-  for(const [id,k] of [['wsk-training','wsTraining'],['wsk-keep','wsOverdueKeep']]){
+  for(const [id,k] of [['wsk-training','wsTraining']]){
     const input=document.getElementById(id);
     if(input.checked!==input.defaultChecked){
       w[k]=input.checked;
-      if(k==='wsOverdueKeep') w.wsOverdueChangedAt=Math.max(Date.now(),wskAt(wsk.day));
     }
   }
   return true;
@@ -17599,7 +17621,24 @@ function am5391Forgot(w,o,end){
  }
  return Object.keys(state).filter(k=>/^amLog_\d{4}-\d{2}-\d{2}$/.test(k)).some(k=>Object.values(state[k]||{}).some(r=>r&&!r.u&&r.nf&&r.miss&&!r.af&&String(r.w)===String(w)&&Date.parse(r.s)>=o&&Date.parse(r.s)<end));
 }
-function am5391Keep(w){ return typeof w.wsOverdueKeep==='boolean'?w.wsOverdueKeep:amIsFreshLegacy(w); }
+/* おくれても下げないか：作業ごとの設定 → 種類ごとの設定（amTags の kp。'on'／'off'）→ はじめの決まり（鮮度管理は下げない）の順に見る。 */
+function am5391Keep(w){
+ if(typeof w.wsOverdueKeep==='boolean')return w.wsOverdueKeep;
+ const t=typeof amTagRec==='function'?amTagRec(String(w.kind??'')):null;
+ return t?.kp?t.kp==='on':amIsFreshLegacy(w);
+}
+function amTagKeep(k){
+ if(!isAdmin)return;
+ if(wskPending())return amSnack('先に、打ちかけの入力を保存するか消してください',false);
+ const on=am5391Keep({kind:k});
+ am5391Settle();
+ if(amTagPut(k,{kp:on?'off':'on',kpAt:Date.now()})) amSnack(amKindName(k)+'：おくれたら'+(on?'下げます':'、やるまで残します'),false);
+ wskRender();
+}
+function amTagKeepHtml(){
+ return '<div class="wsk-card ws-keep"><b>おくれても下げない種類</b><small>青い種類は、おくれても、だれかがやるまで一覧に残ります（時刻で決めた作業だけ）。1つだけ変えたい時は、「作業の表」で作業を開いて「おくれた時」</small><div>'+
+  amTagSorted().filter(t=>!t.hide).map(t=>{ const on=am5391Keep({kind:t.k}); return '<button type="button" aria-pressed="'+on+'" class="'+(on?'on':'')+'" data-k="'+escapeHtml(t.k)+'" onclick="amTagKeep(this.dataset.k)">'+amNxStamp(t.k,20)+escapeHtml(t.n)+'</button>'; }).join('')+'</div></div>';
+}
 function am5391Toggle(id){
  if(!isAdmin)return; const w=amWorksEdit().find(w=>w.id===id);if(!w)return;
  am5391Settle(); w.wsOverdueKeep=!am5391Keep(w);w.wsOverdueChangedAt=Date.now();amSave();renderMapView();am539Settings(id);
@@ -17607,8 +17646,10 @@ function am5391Toggle(id){
 function am5391Cut(w,x,nx){
  if(!am5391Enabled()||x.re)return amOffCut(x,nx);
  if(am5391Keep(w))return Infinity;
- if(x.win) return Math.max(Math.min(nx?nx.s:Infinity,amNext3am(x.e)),Number(w.wsOverdueChangedAt)||0);
- return Math.max(Math.min(nx?nx.s:Infinity,amNext3am(x.s)),Number(w.wsOverdueChangedAt)||0);
+ // 「下げる」に変えた時刻より前には、さかのぼって下げない。種類で変えた時刻は、作業ごとの設定が無い作業だけに使う。
+ const t=typeof w.wsOverdueKeep!=='boolean'&&typeof amTagRec==='function'?amTagRec(String(w.kind??'')):null, changed=Math.max(Number(w.wsOverdueChangedAt)||0,Number(t?.kpAt)||0);
+ if(x.win) return Math.max(Math.min(nx?nx.s:Infinity,amNext3am(x.e)),changed);
+ return Math.max(Math.min(nx?nx.s:Infinity,amNext3am(x.s)),changed);
 }
 function am5391Slots(w,now,rs){
  const base=amOffSlots(w,now,rs);if(!am5391Enabled()||!am5391Keep(w))return base;
