@@ -65,6 +65,6 @@ for(const size of ['1180x820','768x1024','390x844'])test('5.47 横幅・44px・�
 
 test('5.47 きょうの予定は記録が複数ある回も1件、記録開始前は除外',()=>{
   const slots=[{rec:{},records:[{},{}]},{rec:null},{rec:{},pre:true},{rec:{}}];
-  const count=vm.runInNewContext('('+body('amDayDone')+')',{amLogDayMs:Number,amLogDay:Number,amOccCtx:()=>({}),amDayOcc:()=>slots});
+  const count=vm.runInNewContext('('+body('amDayDone')+')',{amLogDayMs:Number,amLogDay:Number,amOccCtx:()=>({}),amAnyOne:L=>L,amDayOcc:()=>slots});
   assert.deepEqual({...count(1)},{done:2,total:3});
 });

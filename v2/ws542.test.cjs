@@ -46,7 +46,7 @@ function setup(s=source,works=fixtures()){
   const mh=['amMhNum','amMhSettings','amMhKey','amMhPlan','amMhSkipped','amMhMissRows','amMhSummary',
     'amMhPrune','amMhCsv','amMhCsvRead','amMhImportRows','amMhPutWork','amMhValues'];
   const start=s.indexOf('const AM_BANDS = '), end=s.indexOf('const AM_NB',start);
-  run(c,s.slice(start,end)+'\nconst AM_NB=AM_BANDS.length;\n'+helpers.concat(s.includes('function amMhPlan(')?mh:[]).map(n=>fn(n,s)).join('\n'));
+  run(c,s.slice(start,end)+'\nconst AM_NB=AM_BANDS.length;\n'+helpers.concat(s.includes('function amMhPlan(')?mh:[],s.includes('function amAnyOne(')?['amAnyOne']:[]).map(n=>fn(n,s)).join('\n'));
   return c;
 }
 function setMh(c,mh,d=day){

@@ -3005,6 +3005,8 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 .nx-pk-n{font-size:20px;font-weight:700;overflow-wrap:anywhere;text-align:center}
 .nx-pk small{font-size:13px;color:#475467;font-weight:700;text-align:center;line-height:1.35}
 .nx-pk.full{opacity:.5;cursor:default}
+.nx-pk.lk,.nx-pk:disabled:not(.full){border:2px dashed #B9C3D1;background:#F3F5F8;cursor:default}.nx-pk:disabled:not(.full) .nx-pk-n{color:#7A879A}
+#am-sheet .nx-pk.nxa-who:disabled,#nx-wrap .nxa-who.full{border:2px dashed #B9C3D1!important;background:#EEF1F5!important}#am-sheet .nx-pk.nxa-who:disabled b,#nx-wrap .nxa-who.full b{color:#7A879A!important}#am-sheet .nx-pk.nxa-who:disabled .nxa-av,#nx-wrap .nxa-who.full .nxa-av{background:#B9C3D1!important}
 .nx-more{margin-top:12px;width:100%;min-height:48px;border-radius:12px;border:2px solid #e4e7ec;background:#fff;font:inherit;font-size:16px;font-weight:700;color:#475467;cursor:pointer}
 .nx-sh-n{margin-top:12px;font-size:14px;font-weight:700;color:#667085;line-height:1.5}
 .nx-sh-f{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
@@ -6840,7 +6842,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.92.0';
+const APP_VERSION = '5.93.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -14353,7 +14355,7 @@ function amFireMinutes(w,s){
   return s>=AM_FIRE_AT&&amMhOne(w).goal||amOffGrace(w);
 }
 function amFireSlot(w,x,now,until,rec){
-  if(x.re||x.win||x.s<AM_FIRE_AT) return x;
+  if(x.re||x.win||x.any||x.s<AM_FIRE_AT) return x;
   if(typeof state!=='undefined'&&state.wsWeeks&&wskWeek(x.s)!==wskWeek(now)) w=amWorks(x.s).find(a=>a.id===w.id)||w;
   if(!amMhOne(w).goal) return x;
   const ms=amFireMinutes(w,x.s)*60000, due=x.s+ms;
@@ -15977,6 +15979,10 @@ function wskLayout(sh,f,w,i,copy,person){
   shIn.type='hidden'; shIn.id='wsk-shelf'; shIn.value=shIn.dataset.was=w?.wsShelf===1?'1':w?.wsShelf===0?'0':'';
   for(const [v,t] of [['','自動'],['1','使う'],['0','使わない']]){ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.dataset.v=v; b.onclick=()=>{ shIn.value=v; refresh(); }; shSeg.append(b); }
   row('棚ごとに✓',shSeg,shNote,shIn);
+  const anIn=document.createElement('input'), anSeg=make('wsk-switch'), anNote=make('ws-auto');
+  anIn.type='hidden'; anIn.id='wsk-any'; anIn.value=anIn.dataset.was=w?.wsAny?'1':'';
+  for(const [v,t] of [['','全部の回をやる'],['1','どれか1回でよい']]){ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.dataset.v=v; b.onclick=()=>{ anIn.value=v; refresh(); }; anSeg.append(b); }
+  const anyRow=row('何回も出る時',anSeg,anNote,anIn).parentNode;
   const keepRow=row('おくれた時',keepSeg,keepNote,keepIn).parentNode; main.append(grid);
   const panels=[], summaries=[];
   for(const title of ['手順','残す数字','できる人','次に出す作業','厨房の表','そのほか']){
@@ -16033,6 +16039,9 @@ function wskLayout(sh,f,w,i,copy,person){
     if(members) rules.unshift(members+'人');
     [...shSeg.children].forEach(b=>{ const on=b.dataset.v===shIn.value; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
     shNote.textContent=shIn.value==='0'?'全部まとめて1回で終わらせる':(shIn.value===''?'前陳・品出しは使う、ほかは使わない。':'')+'場所を2つ以上えらんだ作業だけ。終わった棚から✓、全部そろうまで一覧に残る';
+    [...anSeg.children].forEach(b=>{ const on=b.dataset.v===anIn.value; b.classList.toggle('on',on); b.classList.toggle('wsk-on',on); b.setAttribute('aria-pressed',on); });
+    anyRow.hidden=a.rk!=='d';
+    anNote.textContent=anIn.value?'1回終わったら、その日の残りの回は消える。前の回をやらなくても、おくれにならない':'それぞれの回を、別の作業として出す';
     warn.hidden=a.ck!=='1'||!!num;
     df.hidden=a.rk!=='d'||a.place!=='off'||a.how!=='time';
     df.firstChild.classList.toggle('wsk-on',a.cont==='re');
@@ -16141,7 +16150,7 @@ function wskSave(id,base,rec,sb,fo){
     }
   }
   if(!base&&_amForm.sample?.tpl) a.tpl=_amForm.sample.tpl;
-  if(wsk.copy&&wsk.active){ for(const k of ['wsPermission','wsTraining','wsOverdueKeep','wsShelf','wsCells']) if(k in wsk.active) a[k]=JSON.parse(JSON.stringify(wsk.active[k])); }
+  if(wsk.copy&&wsk.active){ for(const k of ['wsPermission','wsTraining','wsOverdueKeep','wsShelf','wsAny','wsCells']) if(k in wsk.active) a[k]=JSON.parse(JSON.stringify(wsk.active[k])); }
   const only=wskOnly();
   if(!wskReadPeople(a,base)) return;
   const seq=document.getElementById('wsk-seq');
@@ -16182,6 +16191,8 @@ function wskReadPeople(w,base){
   }
   const shelf=document.getElementById('wsk-shelf');
   if(shelf&&shelf.value!==shelf.dataset.was){ if(shelf.value) w.wsShelf=+shelf.value; else delete w.wsShelf; }
+  const any=document.getElementById('wsk-any');
+  if(any&&any.value!==any.dataset.was){ if(any.value) w.wsAny=1; else delete w.wsAny; }
   const panel=document.querySelector('#am-sheet .wsk-people');
   if(!panel) return true;
   if([...panel.querySelectorAll('[data-rule]')].some(x=>x.checked!==x.defaultChecked)){
@@ -16292,6 +16303,27 @@ function amLast(id){ const raw=_amChecks()[id], arr=Array.isArray(raw)?raw.filte
 function amHM(ms){ const d=new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`; }
 function amSchText(w){ const c=amSch(w), s=AM_BANDS.map((b,i)=>c[i]?`${b.label}${c[i]}`:'').filter(Boolean).join('・'); const d=(Array.isArray(w.days)&&w.days.length&&w.days.length<7)?`（${w.days.map(i=>'日月火水木金土'[i]).join('・')}）`:''; if(amIsRep(w)) return (s?s+'回・':'')+amRepText(w); return s?s+'回'+d:'予定なし'; }   // 5.9：くり返し（週1・月1）の作業は、時間帯の回数のあとに「週1（水）」を書く
 /* その作業の「枠」を前々日〜翌日ぶん並べる（深夜 24-3 は日付をまたぐので、3時始まりの営業日で数える） */
+/* ===== 5.93：「1日のうち どれか1回でよい」（wsAny:1。れんさん 12/26「精算って1日2回設定してて、どっちかでやってもらえれば OK」） =====
+   ・その日（朝3時まで）に1回でも記録があれば、ほかの回は出さない・抜けにも数えない。取り消せば また出る。
+   ・前の回をやらずに しめきりが来ても おくれにしない（しめきりを 同じ日の次の回が始まる時まで のばす）。最後の回だけが おくれ・抜けになる。
+   ・何も保存しない（設定の印と記録から その場で決める）。週1・月1と再チェックの回には使わない。 */
+function amAnyExt(rows){
+  const m=rows.filter(x=>!x.re).sort((a,b)=>a.s-b.s), to=new Map();
+  m.forEach((x,i)=>{ const y=m[i+1], t=y&&(isFinite(y.o)?y.o:y.s); if(y&&amLogDay(y.s)===amLogDay(x.s)&&t>x.e) to.set(x,t); });
+  return rows.map(x=>to.has(x)?{...x,e:to.get(x),any:1}:x);
+}
+function amAnySkip(w,slot,now){
+  if(!w||!w.wsAny||!slot||slot.re||amIsRep(w)) return false;
+  const tm=amIsTimed(w), day=amLogDay(slot.s), all=(tm?amOffSlots(w,slot.s,[]):amSlots(w,slot.s)).filter(x=>!x.re), sl=all.filter(x=>amLogDay(x.s)===day), i=sl.findIndex(x=>x.s===slot.s);
+  if(sl.length<2||i<0) return false;
+  const at=x=>isFinite(x.o)?x.o:x.s, hit=new Set();
+  amOffRecsOf(w,slot.s).concat((_amChecksRead()[w.id]||[]).map(r=>({t:new Date(r.at).getTime(),wsScheduled:r.wsScheduled}))).forEach(r=>{
+    const x=r.wsScheduled!=null&&all.find(x=>x.s===r.wsScheduled)||(tm?all.filter(x=>at(x)<=r.t).pop():all.find(x=>x.e>r.t)); if(x&&sl.includes(x)) hit.add(x.s); });
+  if(hit.size) return !hit.has(slot.s);
+  return i<sl.length-1&&at(sl[i+1])<=now;
+}
+/* 件数・時間を数える時：まだどれも済んでいない日は、最後の回だけを1件と数える */
+function amAnyOne(L){ return L.some(o=>o.w.wsAny)?L.filter((o,i)=>!o.w.wsAny||o.rec||!L.some((p,j)=>j!==i&&p.w.id===o.w.id&&!p.re&&(p.rec||p.s>o.s))):L; }
 function amSlots(w, now){
   const out=[], base=new Date(now), sc=amSch(w); base.setHours(0,0,0,0);
   for(let d=-2; d<=1; d++){
@@ -16299,6 +16331,7 @@ function amSlots(w, now){
     if(Array.isArray(w.days)&&w.days.length&&!w.days.includes(day.getDay())) continue;
     AM_BANDS.forEach((b,i)=>{ const n=Math.max(0,Math.min(6,sc[i]||0)); if(!n)return; const S=day.getTime()+b.s*3600000, L=(b.e-b.s)*3600000/n; for(let k=0;k<n;k++) out.push({s:S+k*L, e:S+(k+1)*L}); });
   }
+  if(w.wsAny) return amAnyExt(out);
   return out;
 }
 /* st：fire（lv 1〜3）／soon／todo／done／none。rank は並べ替え・マスの色決め用（大きいほど急ぎ） */
@@ -16309,7 +16342,7 @@ function amStatus(w, now){
   const last=amLast(w.id), lt=last?new Date(last.at).getTime():-Infinity, min=last?Math.max(0,Math.floor((now-lt)/60000)):null;
   const sl=amSlots(w,now), R={last, min, lv:0};
   if(!sl.length) return Object.assign(R,{st:'none',rank:-1});
-  const plans=typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)?new Map():null;
+  const plans=w.wsAny||typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)?new Map():null;
   const skipped=plans?sl.map(x=>amMhSkipped(w,x,now,plans)):null;
   const hidden=skipped&&sl.some((x,i)=>skipped[i]&&x.s<=now&&amLogDay(x.s)===amLogDay(now));
   let ci=-1, pi=-1; const born=!last&&typeof amWorkSince==='function'?amWorkSince(w):0;   // 5.85：作る前に終わっていた回は、おくれにしない
@@ -17640,7 +17673,7 @@ function amShBar(c){ return '<span class="sh-bar" role="img" aria-label="'+c.key
 function amShLeft(x,now){ if(x.af||!amShOn(x.w)) return x.cells; const c=amCkNow(x.w,now), L=x.cells.filter(id=>{ const i=c.keys.indexOf('c_'+id); return i<0||!c.on[i]; }); return L.length?L:x.cells; }
 function amShSvg(w,c,rot,H){
   let map=amMap(); if(rot) map=amMapSide(map); const sc=1, on={}; c.keys.forEach((k,i)=>{ on[k.slice(2)]=c.on[i]?1:0; });
-  const W=Math.max(300,rot?window.innerWidth-70:window.innerWidth*.42), z=Math.min(W/map.w,(rot?H*.42:H-212)/map.h), LY=amMapLayers(map,q=>q.id in on,2/z), LB=amMapLbl({...map,cells:map.cells.map(q=>LY.box[q.id]?{...q,...LY.box[q.id]}:q)},z), f=map.frame;
+  const W=Math.max(300,rot?window.innerWidth-70:window.innerWidth*(window.innerHeight>window.innerWidth?.5:.42)), z=Math.min(W/map.w,(rot?H*.42:H-212)/map.h), LY=amMapLayers(map,q=>q.id in on,2/z), LB=amMapLbl({...map,cells:map.cells.map(q=>LY.box[q.id]?{...q,...LY.box[q.id]}:q)},z), f=map.frame;
   let o='<svg class="sh-map" viewBox="0 0 '+map.w+' '+map.h+'" style="width:'+Math.round(map.w*z)+'px;height:'+Math.round(map.h*z)+'px" onclick="amShMapTap(event)">';
   if(f&&f.w>0) o+='<rect x="'+(f.x+2)+'" y="'+(f.y+2)+'" width="'+Math.max(0,f.w-4)+'" height="'+Math.max(0,f.h-4)+'" fill="#FBFCFD" stroke="#13294B" stroke-width="'+2/z+'"/>';
   LY.seq.forEach(q=>{ const t=q.id in on, d=on[q.id], none=/^(text|zone|door|pin)$/.test(q.kind||''); if(!t&&q.kind==='pin') return; const bx=LY.box[q.id];
@@ -17648,7 +17681,7 @@ function amShSvg(w,c,rot,H){
   return o+'</svg>';
 }
 function amShHtml(r,now,W,H,ph){
-  const w=amWork(r.w), c=amCkNow(w,now), L=amNxRunLabel(r), rot=!ph&&window.innerHeight>window.innerWidth, e=amShEnt(w.id), cells=amMap().cells, g=amGoalOf(w), mn=amRunMin(r,now)+amShMin(w,now), its=(w.items||[]).map(x=>Array.isArray(x)?x:[x]).filter(x=>x[0]);
+  const w=amWork(r.w), c=amCkNow(w,now), L=amNxRunLabel(r), rot=!ph&&window.innerHeight>window.innerWidth&&!amNxCfg().mapLeft, e=amShEnt(w.id), cells=amMap().cells, g=amGoalOf(w), mn=amRunMin(r,now)+amShMin(w,now), its=(w.items||[]).map(x=>Array.isArray(x)?x:[x]).filter(x=>x[0]);
   const list=c.keys.map((k,i)=>{ const q=cells.find(x=>x.id===k.slice(2))||{}, by=c.on[i]?(e[k+'@']||''):''; return '<button type="button" role="checkbox" aria-checked="'+c.on[i]+'" class="nxb sh-c'+(c.on[i]?' on':'')+'" data-c="'+escapeHtml(k.slice(2))+'" onclick="amShTap(this.dataset.c)"><span class="bx">'+(c.on[i]?amNxIco('check',20,'#fff'):'')+'</span><span class="t">'+escapeHtml(amShName(q))+(by?'<small>'+escapeHtml(by)+'</small>':'')+'</span></button>'; }).join('');
   return '<div class="nxa-ck sh'+(rot?' rot':'')+(ph?' ph':'')+'" id="nxa-ck" data-k="'+escapeHtml(r.k)+'" style="left:'+(ph?4:12)+'px;top:4px;width:'+(W-(ph?8:24))+'px;height:'+(H-12)+'px">'+
     '<div class="sh-h"><h2>'+amNxStamp(L.tag,28)+'<span>'+escapeHtml(L.full)+'</span></h2><button type="button" class="nxb x" onclick="amNxShut()">とじる</button></div>'+
@@ -18126,7 +18159,8 @@ function am539AllowedIds(w){
  const p=am539Permission(w);if(!p)return [];const c=am539Crew();
  return [...new Set([...(Array.isArray(w.wsPermission.allowed)?w.wsPermission.allowed:am539Resolve(w)),...p.members.map(id=>{const m=c.members.find(m=>m.id===id);return m?'name:'+m.name:id;})])].sort();
 }
-function am539Allowed(w,name){return !am539Restricted(w)||!!isAdmin||am539AllowedIds(w).includes('name:'+name);}
+/* 5.93：管理者で開いている時も、権限の無い人の名前では始められない（れんさん 12/26「それ以外の人の名前も押して開始ができちゃう」）。できる人が1人も読めない時だけ、管理者は通す */
+function am539Allowed(w,name){if(!am539Restricted(w))return true;const ids=am539AllowedIds(w);return ids.includes('name:'+name)||!!isAdmin&&!ids.length;}
 function am539PermSave(w,p){
  const c=am539Crew();p=Object.assign({},p,{members:p.members.map(id=>{const m=c.members.find(m=>m.id===id);return m?'name:'+m.name:id;})});
  if(am539RosterMissing({wsPermission:p})){amSnack('権限の名簿を読めません。名簿のある端末で 保存してください',false);return false;}
@@ -18271,7 +18305,7 @@ function am5391Rounds(w,now,observed=now,dayOnly=''){
   if(dayOnly&&days[i]!==dayOnly)return null;
   const nx=slots[i+1],end=am5391Cut(w,x,nx),recEnd=am5391Keep(w)?Infinity:nx?nx.o:Infinity,done=rs.some(r=>r.wsScheduled!=null?r.wsScheduled===x.s:(r.t>=x.o&&r.t<recEnd)||(r.s&&new Date(r.s).getTime()>=x.o&&new Date(r.s).getTime()<recEnd)),day=days[i];
   return {w:w.id,name:w.name||'',s:x.s,e:x.e,o:x.o,end,day,round:rounds.get(day).filter(t=>t<=x.s).length,done,eligible:x.e>since&&x.s>=timeSince};
- }).filter(Boolean).filter(x=>typeof state==='undefined'||!state.amMh||w.mhCls!=='add'&&!state.amMh.cut||!amMhSkipped(w,x,observed,plans));
+ }).filter(Boolean).filter(x=>!w.wsAny||!amAnySkip(w,x,observed)).filter(x=>typeof state==='undefined'||!state.amMh||w.mhCls!=='add'&&!state.amMh.cut||!amMhSkipped(w,x,observed,plans));
 }
 function am5391Missed(day,now){
  const rows=new Map(),key=AM_LOG_PRE+day;
@@ -18420,7 +18454,7 @@ function am539Settings(id){
   const summary=restricted?eligible.length+'人に しぼっている':'だれでも';
   _amSheet('<div class="nx-sh ws539-settings"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button>'+
     '<h2>⚙ 作業の設定：<wbr>'+escapeHtml(w.name)+'</h2><div class="ws546-sections">'+
-    '<section><h3>① だれが できるか</h3><div class="ws539-result"><span>いま 選べる人：'+summary+'（店長は いつでも）</span>'+
+    '<section><h3>① だれが できるか</h3><div class="ws539-result"><span>いま 選べる人：'+summary+'</span>'+
     '<button type="button" class="nx-sub"'+data+' onclick="am539PermClear(this.dataset.w)"'+(restricted?disabled:' disabled')+'>だれでも に 戻す</button></div>'+
     '<h4>ランクで選ぶ<wbr>（いくつでも）</h4><div class="ws539-chips">'+choices('ranks',am539Ranks())+'</div>'+
     '<h4>担当業務で選ぶ<wbr>（いくつでも）</h4>'+(duties.length?'<div class="ws539-chips">'+choices('duties',duties)+'</div>':'<p>担当業務の 割り当てが ありません</p>')+
@@ -18948,7 +18982,7 @@ function amNxScheduleParts(x,now){
   else if(slot){
     const slots=(amIsTimed(x.w)?amOffSlots(x.w,now,[]):amSlots(x.w,now)).filter(v=>v.s>=from&&v.s<to&&!v.re);
     const i=slots.findIndex(v=>v.s===slot.s);
-    if(slots.length>1&&i>=0){ total=slots.length; nth=i+1; count=total+'回中'+nth+'回目'; }
+    if(slots.length>1&&i>=0){ if(x.w.wsAny) count='どれか1回でよい'; else { total=slots.length; nth=i+1; count=total+'回中'+nth+'回目'; } }
   }
   const carry=x.s?.carry||x.o?.carry||slot?.s<from?'持ち越し':'';
   return {start,end,count,kind,carry,at,due,total,nth};
@@ -18968,8 +19002,8 @@ function amNxScheduleText(x,now,brief=false){
   return [brief?'':start,end||(brief?'':'期限なし'),carry,kind,count].filter(Boolean).join(brief?'・':'　');
 }
 function amNxScheduleTr(text){
-  const en=text.replace(/開始 /g,'Start ').replace(/しめきり /g,'Due ').replace(/あした/g,'tomorrow').replace(/(\d+)回中(\d+)回目/g,'Round $2 of $1').replace(/時刻なし/g,'No time').replace(/期限なし/g,'No deadline').replace(/まで/g,' due').replace(/今日/g,'Today ').replace(/回目/g,'').replace(/済/g,'Done ').replace(/持ち越し/g,'Carried over').replace(/期間内1回/g,'Once per period').replace(/週1/g,'Weekly').replace(/月1/g,'Monthly').replace(/再チェック/g,'Recheck').replace(/あとの作業/g,'Follow-up').replace(/回数なし/g,'No count');
-  const ne=text.replace(/開始 /g,'सुरु ').replace(/しめきり /g,'म्याद ').replace(/あした/g,'भोलि').replace(/(\d+)回中(\d+)回目/g,'$1 मध्ये $2 औँ पालो').replace(/時刻なし/g,'समय छैन').replace(/期限なし/g,'म्याद छैन').replace(/まで/g,' सम्म').replace(/今日/g,'आज ').replace(/回目/g,' पटक').replace(/済/g,'सकियो ').replace(/持ち越し/g,'अघिदेखि बाँकी').replace(/期間内1回/g,'अवधिमा एक पटक').replace(/週1/g,'साप्ताहिक').replace(/月1/g,'मासिक').replace(/再チェック/g,'फेरि जाँच').replace(/あとの作業/g,'पछिको काम').replace(/回数なし/g,'गन्ती छैन');
+  const en=text.replace(/開始 /g,'Start ').replace(/しめきり /g,'Due ').replace(/あした/g,'tomorrow').replace(/(\d+)回中(\d+)回目/g,'Round $2 of $1').replace(/時刻なし/g,'No time').replace(/期限なし/g,'No deadline').replace(/まで/g,' due').replace(/今日/g,'Today ').replace(/回目/g,'').replace(/済/g,'Done ').replace(/持ち越し/g,'Carried over').replace(/期間内1回/g,'Once per period').replace(/週1/g,'Weekly').replace(/月1/g,'Monthly').replace(/再チェック/g,'Recheck').replace(/あとの作業/g,'Follow-up').replace(/回数なし/g,'No count').replace(/どれか1回でよい/g,'Once is enough');
+  const ne=text.replace(/開始 /g,'सुरु ').replace(/しめきり /g,'म्याद ').replace(/あした/g,'भोलि').replace(/(\d+)回中(\d+)回目/g,'$1 मध्ये $2 औँ पालो').replace(/時刻なし/g,'समय छैन').replace(/期限なし/g,'म्याद छैन').replace(/まで/g,' सम्म').replace(/今日/g,'आज ').replace(/回目/g,' पटक').replace(/済/g,'सकियो ').replace(/持ち越し/g,'अघिदेखि बाँकी').replace(/期間内1回/g,'अवधिमा एक पटक').replace(/週1/g,'साप्ताहिक').replace(/月1/g,'मासिक').replace(/再チェック/g,'फेरि जाँच').replace(/あとの作業/g,'पछिको काम').replace(/回数なし/g,'गन्ती छैन').replace(/どれか1回でよい/g,'एक पटक भए पुग्छ');
   return amTr2(en,ne);
 }
 function amNxRunSchedule(r,now,panel=false){
@@ -19047,14 +19081,14 @@ function amNxSkipHtml(sk){ if(!sk) return ''; const nm=sk.b.slice(0,3).map(x=>`�
   return `<div class="nxa-skip am-nxskip">${amNxIco('pin',20,'#13294B')}<div><b>先に ${nm} が あります${!amKcViewOn()&&Number.isFinite(sk.rank)?`（急ぐ順で ${sk.rank}番目）`:''}</b><small>このまま 始めても だいじょうぶ。注意は この1回だけ ／ You can still start / अझै सुरु गर्न सकिन्छ</small></div></div>`; }
 /* 済の 数（きょうの 今の 回で 済に なっている 作業） */
 function amDayDone(now){
-  const day=amLogDayMs(amLogDay(now)), slots=amDayOcc(day,amOccCtx(day,day,now)).filter(o=>!o.pre);
+  const day=amLogDayMs(amLogDay(now)), slots=amAnyOne(amDayOcc(day,amOccCtx(day,day,now)).filter(o=>!o.pre));
   return {done:slots.filter(o=>o.rec).length,total:slots.length};
 }
 function amNxDoneN(now){ let n=0; amFloorWorks().forEach(a=>{ if(amStatus(a,now).st==='done') n++; }); if(amOffWorks().length) n+=amOffColData(now).done.length; n+=amAfterList(now).filter(o=>o.up&&o.k==='done').length; return n; }
 
 /* 5.35：きょう 終わった。取り消しは u（ミリ秒）を足すだけ。▶ は戻さない。 */
 function amNxDoneUntil(w,t,r){
-  const end=amNext3am(t); if(!w||r.af||amIsRep(w)) return end;
+  const end=amNext3am(t); if(!w||r.af||amIsRep(w)||w.wsAny) return end;
   const sl=amIsTimed(w)?amOffSlots(w,t,amOffRecsOf(w,t)):amSlots(w,t);
   const next=sl.find(x=>(isFinite(x.o)?x.o:x.s)>t);
   return Math.min(end,next?(isFinite(next.o)?next.o:next.s):end);
@@ -19096,7 +19130,8 @@ function amNxHidden(rows,now){
   amWorks().forEach(w=>{ if(!w||on.has(w.id)) return; const o=amOffNow(w,now), nx=o.next&&isFinite(o.next.s)?o.next.s:0, today=nx>now&&nx<end, rp=amIsRep(w); let g, t='';
     if(trb[w.id]) g='stop', t='「困った」で止めている';
     else if(o.st==='fire'&&gv[w.id]) g='stop', t='この回は諦めた';
-    else if(o.st==='done') g=today?'next':'end', t=today?'次は '+amHM(nx):rp?amRepText(w):'';
+    else if(o.st==='done') g=today?'next':'end', t=today?'次は '+amHM(nx):rp?amRepText(w):w.wsAny?'どれか1回でよい・きょうは済み':'';
+    else if(w.wsAny&&!rp&&amNxDoneAll(now).some(d=>d.w.id===w.id&&!d.r.af)) g='end', t='どれか1回でよい・きょうは済み';
     else if(o.mhSkipped||o.band&&o.band.mhSkipped) g='stop', t='MHの調整で外した';
     else if(!rp&&(amIsTimed(w)?!amTimes(w).length:!amSch(w).some(n=>n>0))) g='bad', t='時刻も回数も入っていない';
     else { const s=rp?[]:(amIsTimed(w)?amOffSlots(w,now,null):amSlots(w,now)).filter(x=>x.s>=from&&x.s<end);
@@ -22771,7 +22806,7 @@ function amWorkSince(w){ const m=/^w_([0-9a-z]{6,10})$/.exec(String((w&&w.id)||'
    1回ぶん＝{s:時刻, e:締切（時刻＋grace 分）, o:押せるようになる時刻（時刻−lead 分）}。前々日〜翌日ぶん（3:00 始まりの日で数える）。
    記録は「o 〜 次の回の o」の間の物を、その回の分と数える（先の回を、何時間も前に押せない）。 */
 function amOffSlots(w, now, rs){
-  if(typeof state!=='undefined'&&state.wsWeeks&&(wskWeek(now-172800000)!==wskWeek(now)||wskWeek(now+86400000)!==wskWeek(now))) return wskWeekSlots(w,now,rs);
+  if(typeof state!=='undefined'&&state.wsWeeks&&(wskWeek(now-172800000)!==wskWeek(now)||wskWeek(now+86400000)!==wskWeek(now))) return w.wsAny?amAnyExt(wskWeekSlots(w,now,rs)):wskWeekSlots(w,now,rs);
   const out=[], base=new Date(now-3*3600000); base.setHours(0,0,0,0);
   const lead=amOffLead(w)*60000, ts=amTimes(w);
   for(let d=-2; d<=1; d++){
@@ -22780,6 +22815,7 @@ function amOffSlots(w, now, rs){
     ts.forEach(t=>{ const p=t.split(':'), h=+p[0], m=+p[1], s=new Date(day.getFullYear(),day.getMonth(),day.getDate()+(h<3?1:0),h,m,0,0).getTime(); out.push(w.win&&w.win[t]?{s,e:s+wskWidth(t,w.win[t])*60000,o:s,t:true,win:true}:{s,e:amOffGrace(w,s),o:s-lead,t:true}); });
   }
   out.sort((a,b)=>a.s-b.s);
+  if(w.wsAny) out.splice(0,out.length,...amAnyExt(out));
   /* 5.8：再チェックを決めている作業だけ、記録（rs＝その作業の記録を時刻の順に。無ければ ここで読む）から「もう一度」の枠を足す。決めていない作業は、上の並びのまま返す（今までと同じ） */
   if(amRecheckMin(w)){ const re=amReSlots(w,out,rs||amOffRecsOf(w,now)); if(re.length) return out.concat(re).sort((a,b)=>(a.o-b.o)||(a.s-b.s)); }   // 押せる時刻（o）の順に並べる（再チェックは 時刻と同時に押せる＝o は s）
   return out;
@@ -22818,7 +22854,7 @@ function amOffStatus(w, now){
   const rcOn=amRecheckMin(w)>0, rs=rcOn?amOffRecsOf(w,now):null;   // 5.8：再チェックを決めている作業だけ、記録を 日ごとの記録からも読む（df の印を見るため）。決めていない作業は 今までどおり 直近40件だけ
   const sl=am5391Slots(w,now,rs), R={st:'none', lock:false, slot:null, next:null, rec:null};
   if(!sl.length) return R;
-  const plans=typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)?new Map():null;
+  const plans=w.wsAny||typeof state!=='undefined'&&state.amMh&&(w.mhCls==='add'||state.amMh.cut)?new Map():null;
   const visible=x=>!plans||!amMhSkipped(w,x,now,plans);
   const display=(x,until)=>(w.mhMin||w.goal||typeof state!=='undefined'&&state.wsWeeks)?amFireSlot(w,x,now,until):x;
   const next=from=>{const x=sl.slice(from).find(visible);return x?display(x,sl[sl.indexOf(x)+1]?.o??Infinity):null;};
@@ -22829,7 +22865,7 @@ function amOffStatus(w, now){
   // 記録の対象と取り下げは従来のまま、表示の判定だけを合わせる。
   const burning=new Set();
   main.forEach((x,i)=>{
-    const nx=main[i+1];
+    const nx=main[i+1]; if(w.wsAny&&!visible(x)) return;
     if(now>=x.s&&now<am5391Cut(w,x,nx)&&now>display(x,nx?.o??Infinity).e) burning.add(x.s);
   });
   const pending=burning.size?am5391Rounds(w,now).find(v=>v.eligible&&!v.done&&burning.has(v.s)&&now<v.end):null;
@@ -23145,6 +23181,7 @@ function amMhPlan(day,now){
   return result;
 }
 function amMhSkipped(w,slot,now,plans){
+  if(w&&w.wsAny&&amAnySkip(w,slot,now)) return true;
   if(typeof state==='undefined'||!state.amMh||!state.amMh.days||w.mhCls!=='add'&&!state.amMh.cut||!slot) return false;
   const day=amLogDay(slot.s);
   if(!state.amMh.days[day]) return false;
@@ -23168,7 +23205,7 @@ function amMhCutPlan(to,now=Date.now()){
     if(min===null){ untimed.add(w.id); continue; }
     const mh=n*min/60, end=o.t&&!w.win?Math.min(o.e,o.s+amFireMinutes(w,o.s)*60000):o.e, it={o,w,key,mh};
     total+=mh; if(o.rec){ done+=mh; need+=mh; continue; }
-    const live=end>now&&!amIsRep(w)&&w.mhCls!=='must'&&!amIsFreshLegacy(w)&&!runs.some(r=>r.w===w.id&&r.s>=o.a&&r.s<o.b);
+    const live=end>now&&!w.wsAny&&!amIsRep(w)&&w.mhCls!=='must'&&!amIsFreshLegacy(w)&&!runs.some(r=>r.w===w.id&&r.s>=o.a&&r.s<o.b);
     if(live&&!pin.has(key)) can.push(it);
     if(old.has(key)&&!live) fixed.push(it); else need+=mh;
   }
@@ -23261,7 +23298,7 @@ function amMhBandRows(day,mh){
   const dayMs=amLogDayMs(day), hrs=amMhCustDay(new Date(dayMs+43200000).getDay()); if(!hrs) return null;
   const all=hrs.reduce((a,b)=>a+b,0), now=Date.now(), ctx=amOccCtx(dayMs,dayMs,now), H=3600000; if(!all) return null;
   const rows=AM_BANDS.map(b=>({b,cust:hrs.slice(b.s-3,b.e-3).reduce((x,y)=>x+y,0),work:0}));
-  for(const o of amDayOcc(dayMs,ctx)){ const m=amMhOne(o.w).mh; if(m==null||o.re) continue; const s=(o.s-dayMs)/H, e=Math.max(s+1/60,Math.min(27,((o.originalEnd??o.e)-dayMs)/H)); if(amIsRep(o.w)||s<3||s>=27){ const r=rows[o.bi]; if(r) r.work+=m; continue; }
+  for(const o of amAnyOne(amDayOcc(dayMs,ctx))){ const m=amMhOne(o.w).mh; if(m==null||o.re) continue; const s=(o.s-dayMs)/H, e=Math.max(s+1/60,Math.min(27,((o.originalEnd??o.e)-dayMs)/H)); if(amIsRep(o.w)||s<3||s>=27){ const r=rows[o.bi]; if(r) r.work+=m; continue; }
     for(const r of rows) r.work+=m*Math.max(0,Math.min(e,r.b.e)-Math.max(s,r.b.s))/(e-s); }
   return rows.map(r=>({...r,need:mh*r.cust/all}));
 }
@@ -23325,7 +23362,7 @@ function amDayOcc(dayMs, ctx){
     const since=(ctx.since==null)?Infinity:Math.max(ctx.since,amWorkSince(w));
     sl.forEach((x,i)=>{
       if(x.s<from||x.s>=to) return;
-      const nxt=sl[i+1]||null, a=timed?x.o:(i>0?sl[i-1].e:x.s-12*H), b=timed?(nxt?(x.re?Math.max(nxt.o,x.e):nxt.o):x.s+48*H):x.e;   // 5.8：再チェックの枠は、次の回が（再チェックの締切より）先に押せるようになっても、締切までの記録を 再チェックの記録と見る（次の回の記録が 再チェックもかねる）
+      const nxt=sl[i+1]||null, a=timed?x.o:(i>0?sl[i-1].e:x.s-12*H), b=timed?(nxt?(x.re?Math.max(nxt.o,x.e):nxt.o):x.s+48*H):x.e; if(w.wsAny&&amAnySkip(w,x,now)) return;   // 5.8：再チェックの枠は、次の回が（再チェックの締切より）先に押せるようになっても、締切までの記録を 再チェックの記録と見る（次の回の記録が 再チェックもかねる）
       const o={w, s:x.s, e:x.e, a, b, t:timed, rec:null, next:null, st:'', fe:x.e, burn:false, pre:x.e<=since, bi:amBandIdx((x.s-dayMs)/H)};
       if(x.re){ o.re=x.re; o.from=x.from; }   // 5.8：再チェックの枠（何回目か・もとの記録の時刻）
       const rec=rs.find(r=>timed&&r.wsScheduled!=null?r.wsScheduled===x.s:r.t>=a&&r.t<(timed&&!ctx.mhRaw&&am5391Keep(w)&&!x.re?Infinity:b))||null;
@@ -23346,7 +23383,8 @@ function amDayOcc(dayMs, ctx){
       out.push(o);
     });
   });
-  if(ctx.mhRaw||!state.amMh||!state.amMh.days) return out;
+  if(ctx.mhRaw) return amAnyOne(out);
+  if(!state.amMh||!state.amMh.days) return out;
   const day=amLogDay(from);
   if(!state.amMh.days[day]) return out;
   const p=amMhPlan(day,now), hide=state.amMh.days[day].hide;

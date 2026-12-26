@@ -80,8 +80,8 @@
     return !Object.keys(legacyStore.colls).includes('tana~sample') &&
       JSON.stringify(reread.data) === JSON.stringify(shelf.data) && reread.data.rows.flat().length > 0;
   });
-  await check('大町だけ・無効と新村は表示しない', () =>
-    Tana.available(true, '大町') && !Tana.available(false, '大町') && !Tana.available(true, '新村'));
+  await check('大町と新村だけ・無効とほかの店は表示しない', () =>
+    Tana.available(true, '大町') && !Tana.available(false, '大町') && Tana.available(true, '新村') && !Tana.available(true, '別の店'));
   await check('WS の一覧に清掃と棚の行を出さない・往復の窓口は残る', async () => {
     const ws = await fetch('../ws/index.html').then(r => r.text());
     const hub = await fetch('index.html').then(r => r.text());
@@ -405,9 +405,9 @@
       }) && doc.documentElement.scrollWidth === doc.documentElement.clientWidth;
     }));
 
-  await check('WS の一覧に今日の棚は出ない・棚を開いて戻れる・機能なしと新村では非表示', async () => {
+  await check('WS の一覧に今日の棚は出ない・棚を開いて戻れる・機能なしとほかの店では非表示', async () => {
     const source = await fetch('index.html').then(response => response.text());
-    for (const [storeName, enabled] of [['大町', true], ['大町', false], ['新村', true]]) {
+    for (const [storeName, enabled] of [['大町', true], ['大町', false], ['別の店', true]]) {
       const dom = new DOMParser().parseFromString(source, 'text/html');
       for (const script of dom.querySelectorAll('script[src^="https:"],script[src^="../autoupdate.js"]')) script.remove();
       const boot = [...dom.scripts].find(script => script.textContent.includes('function uribaAvailable'));
@@ -437,7 +437,7 @@
         });
         ws.eval("setView('map'); renderMapView();");
         const shelfRow = () => [...ws.document.querySelectorAll('.nxa-clean')].find(node => node.textContent.includes('今日の棚'));
-        if (!enabled || storeName === '新村') {
+        if (!enabled || storeName === '別の店') {
           await delay(200);
           return !shelfRow() && entry.document.querySelector('#uriba-tab').hidden;
         }
@@ -663,7 +663,7 @@
       return true;
     }));
 
-  await check('書き出しに棚と控えが入るのは大町だけ', async () => {
+  await check('書き出しに棚と控えが入るのは使う店だけ', async () => {
     const source = await fetch('index.html').then(response => response.text());
     const dom = new DOMParser().parseFromString(source, 'text/html');
     for (const script of dom.querySelectorAll('script[src^="https:"],script[src^="../autoupdate.js"]')) script.remove();
@@ -680,7 +680,7 @@
       await mapShelf.change('row-add');
       entry.testStore = db;
       entry.Uriba = Uriba;
-      entry.eval("store = testStore; curStore = 'sample'; meta = { getState: () => ({ stores: [{ id: 'sample', name: '大町' }, { id: 'other', name: '新村' }] }) };");
+      entry.eval("store = testStore; curStore = 'sample'; meta = { getState: () => ({ stores: [{ id: 'sample', name: '大町' }, { id: 'other', name: '別の店' }] }) };");
       entry.V2APP.open = async sys => ({ getState: () => sys === 'uriba' ? { zones: { export: {}, unused: {} } } : {} });
       let blob;
       entry.URL.createObjectURL = value => { blob = value; return 'blob:test'; };

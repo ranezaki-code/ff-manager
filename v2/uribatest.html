@@ -126,7 +126,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       const seed = create('seed', new entry.V2.MemKV());
       const stores = [{ id: 'test-om', name: '大町' }];
       if (options.other) {
-        stores.unshift({ id: 'test-other', name: '新村' });
+        stores.unshift({ id: 'test-other', name: '別の店' });
         entry.localStorage.setItem('v2_store', 'test-other');
       }
       (await seed.open('meta', 'meta')).setState({ stores });
@@ -1741,7 +1741,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         '売場直しかカレンダーが未送信です');
     });
   });
-  await test('第4回 1 非表示・新村でも列にある店だけを開いて送る', async () => {
+  await test('第4回 1 非表示・別の店でも列にある店だけを開いて送る', async () => {
     for (const [enabled, other] of [[false, false], [true, true]]) {
       await withEntry(enabled, false, async (entry, store, cloud) => {
         assert(entry.document.querySelector('#uriba-tab').hidden &&
@@ -2680,7 +2680,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     now += 600000;
     assert(!c.changeSetting('target', 'sokuseki', true, []), '鍵が切れた後も書けました');
   });
-  await test('第2段 清掃と棚は既定で開き、大町だけで使える', async () => {
+  await test('第2段 清掃と棚は既定で開き、棚は2店・清掃は大町だけで使える', async () => {
     const oldStore = localStorage.getItem('v2_store');
     const source = await (await fetch('index.html')).text();
     assert(source.includes('const URIBA_CLEAN_ENABLED=true;') && source.includes('const URIBA_SHELF_ENABLED=true;') &&
@@ -2688,7 +2688,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       source.includes("id!==curStore||!uribaAvailable()") &&
       !Uriba.tabAvailable(false, '信濃大町駅前店') && Uriba.tabAvailable(true, '大町') &&
       Uriba.tabAvailable(true, '大町店') && Uriba.tabAvailable(true, '信濃大町駅前店') &&
-      !Uriba.tabAvailable(true, '松本新村店') && !Uriba.tabAvailable(true, '別の店') &&
+      Uriba.tabAvailable(true, '松本新村店') && !Uriba.cleanAvailable(true, '松本新村店') &&
+      Uriba.cleanAvailable(true, '信濃大町駅前店') && !Uriba.cleanAvailable(true, '別の店') && !Uriba.tabAvailable(true, '別の店') &&
       !Uriba.tabAvailable(true, undefined), 'タブに店と既定値の制限がありません');
   });
   await test('第2段 390幅の横はみ出しは0、右の欄は地図の下', async () => {
@@ -2730,7 +2731,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
     const actual = omachi();
     assert(expected.cells.length === 59 && actual.cells.length === 59, 'マスが59個ではありません');
     expected.cells.forEach((cell, i) => assert(same(actual.cells[i], cell), 'マスが違います：' + cell.id));
-    assert(same(actual, expected) && Uriba.initialMap('新村') === null, '外枠か初期図の店が違います');
+    assert(same(actual, expected) && Uriba.initialMap('別の店') === null, '外枠か初期図の店が違います');
+    const other = Function('return ' + source.match(/const NIIMURA_MAP = (\(function\(\)\{[\s\S]*?\}\)\(\));/)[1])();
+    assert(other.cells.length > 60 && same(Uriba.initialMap('松本新村店'), other) && Uriba.inspectMap(other).valid, '新村の初期図が WS と違います');
+    assert(!other.cells.some(cell => expected.cells.some(item => item.id === cell.id)), '2店の区画の番号が重なりました');
   });
 
   await test('WS の読み出し・オフライン・開き直し・復帰・拒否で書き込み0件', async () => {
@@ -2770,7 +2774,7 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       assert(!view.ready && same(view.map, map), '拒否で前の地図が失われました');
       stop();
       view = undefined;
-      stop = Uriba.watchMap(make(), 'ws~another', '新村', value => { view = value; });
+      stop = Uriba.watchMap(make(), 'ws~another', '別の店', value => { view = value; });
       await until(() => view?.loaded);
       assert(!view.map && !view.ready && !view.error, '地図のない店に初期図が出ました');
       assert(cloud.writes === 0 && Object.keys(cloud.docs).length === 2, 'WS に書き込みました');

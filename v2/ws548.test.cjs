@@ -76,7 +76,7 @@ function tempShots(){
 }
 test('済んだは予定の回単位で時間帯の合計と一致',()=>{
   const c=context(), slots=[{bi:0,rec:{}},{bi:1,rec:{}},{bi:1}];
-  Object.assign(c,{amDayOcc:()=>slots,amOccCtx:()=>({}),amNxQueue:()=>[],amRunActive:()=>[],amNxHere:()=>[],AM_BANDS:[{s:3,e:6},{s:6,e:9}]});
+  Object.assign(c,{amAnyOne:L=>L,amDayOcc:()=>slots,amOccCtx:()=>({}),amNxQueue:()=>[],amRunActive:()=>[],amNxHere:()=>[],AM_BANDS:[{s:3,e:6},{s:6,e:9}]});
   vm.runInContext(src.slice(src.indexOf('function amDayDone('),src.indexOf('function amNxDoneN(')),c);
   const html=c.wskToday(at(12,0),[]);
   assert.match(html,/2 \/ 3/);

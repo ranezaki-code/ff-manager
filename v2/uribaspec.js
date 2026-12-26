@@ -103,9 +103,95 @@
   };
   const kindOf = cell => cell.kind === undefined ? 'cell' : cell.kind;
   const cellKinds = ['cell', 'pin', 'zone', 'door', 'text'];
-  const defaultIds = new Set(groups.flatMap(group => group.keys));
-  const initialMap = name => /大町/.test(name) ? OMACHI_MAP : null;
-  const cellName = cell => cell.label || '棚 ' + cell.id;
+  // 松本新村店の初期図（ワークスケジュールと同じ物。れんさん 2026-12-26「新村店でも売り場の直しタブ追加」）
+  const NIIMURA_MAP = (function(){
+    const ox=9, raw=[
+      ['wc','トイレ',283,10,365,65,'toilet'],
+      ['sake1','酒',365,65,502,120,'bottle'],
+      ['sake2','酒',502,65,638,120,'bottle'],
+      ['soft1','ソフト\nドリンク',638,65,775,120,'bottle'],
+      ['soft2','ソフト\nドリンク',775,65,912,120,'bottle'],
+      ['soft3','ソフト\nドリンク',912,65,1049,120,'bottle'],
+      ['reishoku1','冷食',201,147,283,229,'snow'],
+      ['reishoku2','冷食',201,229,283,311,'snow'],
+      ['beihan','米飯',9,311,119,420,'rice'],
+      ['pan','調理パン\nホット麺\n冷し麺',9,420,119,530,'archive'],
+      ['salad','サラダ\n焼そば他\nパスタ\n料理麺',9,530,119,639,'archive'],
+      ['nippai','日配',9,639,119,749,'archive'],
+      ['chicken','チキン\n野菜',9,749,119,858,'archive'],
+      ['chilled1','チルド飲料',9,858,119,967,'bottle'],
+      ['chilled2','チルド飲料',9,967,119,1077,'bottle'],
+      ['end3','エンド３',611,256,693,366,''],
+      ['josake1','常温酒',693,256,830,311,'bottle'],
+      ['josake2','常温酒',830,256,967,311,'bottle'],
+      ['chinmi','珍味',693,311,830,366,'box'],
+      ['beika','米菓珍味',830,311,967,366,'box'],
+      ['reion','冷温',967,256,1049,366,'thermo'],
+      ['dessert','デザート\nラウンドケース',201,448,420,557,'snow'],
+      ['yakigashi','焼菓子\n嗜好品',420,448,556,503,'box'],
+      ['bakery1','ベーカリー',556,448,693,503,'bakery'],
+      ['bakery2','ベーカリー',693,448,830,503,'bakery'],
+      ['bakery3','ベーカリー',830,448,967,503,'bakery'],
+      ['orig1','オリジナル\n菓子',420,503,556,557,'box'],
+      ['orig2','オリジナル\n菓子',556,503,693,557,'box'],
+      ['choco1','チョコ',693,503,830,557,'box'],
+      ['choco2','チョコ',830,503,967,557,'box'],
+      ['nl','NL',967,448,1049,557,'box'],
+      ['snack1','スナック',201,639,283,749,'box'],
+      ['snack2','スナック',283,639,420,694,'box'],
+      ['snack3','スナック',420,639,556,694,'box'],
+      ['gumi1','グミ',556,639,693,694,'box'],
+      ['gumi2','グミ',693,639,830,694,'box'],
+      ['ame','あめガム',830,639,967,694,'box'],
+      ['soup','スープ',283,694,420,749,'box'],
+      ['men1','即席麺',420,694,556,749,'box'],
+      ['men2','即席麺',556,694,693,749,'box'],
+      ['men3','即席麺',693,694,830,749,'box'],
+      ['men4','即席麺新商品\n同時購入セール',830,694,967,749,'box'],
+      ['end2','エンド２',967,639,1049,749,''],
+      ['season','シーズン\n生理',201,831,283,940,''],
+      ['mens','男性化粧\n洗面衛生',283,831,420,885,''],
+      ['choumi1','調味料',420,831,556,885,'box'],
+      ['choumi2','調味料',556,831,693,885,'box'],
+      ['kinou','機能性食品\nクッキー',693,831,830,885,'box'],
+      ['toy','玩具・駄菓子',830,831,967,885,'archive'],
+      ['muji1','無印\n化粧品',283,885,420,940,'archive'],
+      ['muji2','無印\n文具',420,885,556,940,'archive'],
+      ['muji3','無印\n衣料',556,885,693,940,'archive'],
+      ['muji4','無印\n衣料',693,885,830,940,'archive'],
+      ['drink','ドリンク剤',830,885,967,940,'bottle'],
+      ['end1','シーズン\nエンド１',967,831,1049,940,''],
+      ['denki','電気ペット\n作業文具',201,1022,338,1077,''],
+      ['katei','家庭タオル\n洗剤',338,1022,474,1077,''],
+      ['oral','オーラル\nマスク紙',474,1022,611,1077,''],
+      ['zasshi','コミック\n雑誌',611,1022,748,1077,'archive'],
+      ['shinbun','新聞',748,1050,857,1077,''],
+      ['regi2','レジ２',1185,120,1267,256,'counter'],
+      ['chuka','中華まん',1185,256,1267,338,'flame'],
+      ['hff','ホット\nFF',1185,338,1267,475,'flame'],
+      ['jff','常温\nFF',1185,475,1267,557,'rows'],
+      ['regi1','レジ１',1185,639,1267,776,'counter'],
+      ['regimae','レジ前売場',1131,256,1185,557,''],
+      ['counter','カウンター内',1267,120,1349,776,'counter'],
+      ['tabako','タバコ',1349,311,1404,639,'cig'],
+      ['ice','アイスクリーム',1267,831,1349,995,'snow'],
+      ['iriguchi','出入り口',1049,1080,1185,1132,'','door']
+    ];
+    // 犬走り（れんさん「犬走りが、新村店、載ってない。実際はある」）：出入り口のある壁の外。点線の区域
+    const inu={id:'n_inu',label:'犬走り',x:0,y:0,w:52,h:1395,zone:'none',works:[],kind:'zone',icon:''};
+    return { w:1123, h:1396, frame:{x:55,y:0,w:1067,h:1395},
+      cells: [inu].concat(raw.map(r=>({id:'n_'+r[0],label:r[1],x:1132-r[5],y:r[2]-ox,w:r[5]-r[3],h:r[4]-r[2],zone:'none',works:[],kind:r[7]||'cell',icon:r[6]}))) };})();
+  // 新村店の区画は番号が 'n_' で始まるので、大町の番号とは重ならない。商品の棚でない所は、はじめは対象にしない。
+  const niimuraOff = new Set(['n_inu', 'n_wc', 'n_regi1', 'n_regi2', 'n_counter', 'n_iriguchi']);
+  const defaultIds = new Set(groups.flatMap(group => group.keys)
+    .concat(NIIMURA_MAP.cells.map(cell => cell.id).filter(id => !niimuraOff.has(id))));
+  const initialMap = name => /大町/.test(name) ? OMACHI_MAP : /新村/.test(name) ? NIIMURA_MAP : null;
+  // 新村店は同じ名前の棚が多い（スナック3つ など）ので、名前を変えていない間は ①②③ を付けて見分ける。
+  const twins = new Map(NIIMURA_MAP.cells.map(cell => {
+    const same = NIIMURA_MAP.cells.filter(other => other.label === cell.label);
+    return [cell.id, same.length > 1 ? { label: cell.label, mark: '①②③④⑤⑥⑦⑧⑨'[same.indexOf(cell)] } : null];
+  }));
+  const cellName = cell => cell.label ? cell.label + (twins.get(cell.id)?.label === cell.label ? twins.get(cell.id).mark : '') : '棚 ' + cell.id;
   const iconMarkup = id => Object.hasOwn(AM_ICONS, id) ? AM_ICONS[id].d : '';
 
   function inspectMap(map) {
@@ -861,7 +947,7 @@
       (state.zones[key] || Object.hasOwn(conf.shelves, key) || conf.shelf(key).owner)).map(key => {
       const record = state.zones[key];
       const last = Object.values(record?.t || {}).map(entry => entry.d).sort().pop() || '';
-      const original = OMACHI_MAP.cells.find(cell => String(cell.id) === key);
+      const original = OMACHI_MAP.cells.concat(NIIMURA_MAP.cells).find(cell => String(cell.id) === key);
       return { key, name: (Object.hasOwn(names, key) && names[key]) || conf.shelf(key).label || record?.label ||
         (original ? cellName(original) : '名前の記録なし'), last };
     });
@@ -888,7 +974,9 @@
 
   const syncNotice = '同期できません。つながってから もう一度 押してください';
   const idleMs = 10 * 60 * 1000;
-  const tabAvailable = (enabled, name) => enabled && /大町/.test(name);
+  const tabAvailable = (enabled, name) => enabled && /大町|新村/.test(name);
+  // 清掃の場所の一覧は大町の物だけなので、清掃は大町だけ。
+  const cleanAvailable = (enabled, name) => enabled && /大町/.test(name);
 
   function settingsAccess(now = () => Date.now()) {
     let until = 0;
@@ -1235,6 +1323,6 @@
     };
   }
 
-  window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, weekStart, nextWeek, taskStatus, weeklyStatus, zoneStatus, previousZoneStatus, viewWeeks, offset, session, taskRecord, settingsAccess, tabAvailable, idleMs, syncNotice,
+  window.Uriba = { initialMap, inspectMap, watchMap, kindOf, cellName, iconMarkup, isTarget, removedShelves, archivedNames, open, receipt, actorExpiry, tasks, weekly, staff, today, weekday, memory, weekStart, nextWeek, taskStatus, weeklyStatus, zoneStatus, previousZoneStatus, viewWeeks, offset, session, taskRecord, settingsAccess, tabAvailable, cleanAvailable, idleMs, syncNotice,
     cleanDay, cleanKinds, cleanPlaces, cleanWeekdays, cleanWeekOrder, cleanRecordKey, cleanToday, readCleaning, readShelfRed };
 })();
