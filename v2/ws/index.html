@@ -5553,6 +5553,7 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 #am-sheet .nxa-who .wt small{text-align:left!important}
 /* 5.74 */
 .ws-cnt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;font-size:15px}
+.ws-cnt label.ws-gapq{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;white-space:nowrap;width:100%;margin:0;color:inherit;font-size:15px;font-weight:700}.ws-cnt label.ws-gapq[hidden]{display:none!important}.ws-gapq select{width:auto!important;flex:none}.ws-gapq select{min-height:44px;border:1.5px solid #cbd6e5;border-radius:8px;background:#fff;font:inherit;font-weight:700;padding:4px 8px}
 .ws-cnt strong{min-width:44px;text-align:center;font-size:19px}
 .ws-cnt small{margin:0!important;color:#5B6B82;font-size:13px}
 #wsk-root .ws-cnt button{width:48px;min-height:44px;padding:0;font-size:22px;line-height:1}
@@ -6842,7 +6843,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.93.0';
+const APP_VERSION = '5.94.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -15301,7 +15302,7 @@ function wskLaneRows(box){
   });
 }
 function wskLaneHtml(times,win){
-  return '<small class="ws-lane-how">押すと、その時刻から。長押ししたまま動かすと「何時から何時まで」</small><div class="ws-lane" oncontextmenu="return false" ontouchmove="if(this.holding&&event.cancelable)event.preventDefault()">'+
+  return '<small class="ws-lane-how">押すと、その時刻から。長押ししたまま動かすと「何時から何時まで」。その札を押すと、間に何回やるか・何分あけるかを決められます</small><div class="ws-lane" oncontextmenu="return false" ontouchmove="if(this.holding&&event.cancelable)event.preventDefault()">'+
     Array.from({length:24},(_,i)=>'<button type="button" onpointerdown="wskHourHold(event,this,'+i+')" onclick="wskHourTap(this,'+i+')"></button>').join('')+'</div>'+
     times.map(t=>wskRange(t,win?.[t])).join('')+'<div role="status" class="ws-note ws-clock-note"></div>';
 }
@@ -15319,7 +15320,10 @@ function wskLane(box){
     r.row.querySelector('.ws-end').textContent=range?'終わりをなくす':'何時までを付ける';
     const g=r.row===box.laneSel?wskLaneChain(box,r.row):[], n=g.length, ct=r.row.querySelector('.ws-cnt'); ct.hidden=!n;
     if(n){ const s=g[0].s, e=g[n-1].e, len=Math.round((e-s)/n); ct.querySelector('b').textContent=amTimeTxt(wskLaneHM(s))+'〜'+amTimeTxt(wskLaneHM(e))+' の間に'; ct.querySelector('strong').textContent=n+'回';
-      const [mi,pl]=ct.querySelectorAll('button'); mi.disabled=n<2; pl.disabled=!wskLaneCuts(s,e,n+1); ct.querySelector('small').textContent=n>1?'約'+(len>=60?Math.floor(len/60)+'時間'+(len%60?len%60+'分':''):len+'分')+'ごとに1回':''; }
+      const [mi,pl]=ct.querySelectorAll('button'); mi.disabled=n<2; pl.disabled=!wskLaneCuts(s,e,n+1); ct.querySelector('small').textContent=n>1?'約'+(len>=60?Math.floor(len/60)+'時間'+(len%60?len%60+'分':''):len+'分')+'ごとに1回':'';
+      // 5.94：間を何分あけるか。欄は「そのほか」の「押せない時間」と同じ物（ここは写して見せるだけ）
+      const gp=box.id==='amw-times'&&n>1&&document.getElementById('amw-gap'), gq=ct.querySelector('.ws-gapq'), gs=gq.querySelector('select'); gq.hidden=!gp;
+      if(gp){ const lim=amGapLimit(true,_amForm.times,[]), h=[...gp.options].filter(o=>+o.value<lim||o.selected).map(o=>'<option value="'+o.value+'">'+(+o.value?amGapText(+o.value)+(+o.value<lim?'':'（長すぎ）'):'0分')+'</option>').join(''); if(gs._h!==h){ gs.innerHTML=h; gs._h=h; } gs.value=gp.value; } }
   }
   const text=r=>amTimeTxt(r.a.value)+(r.e?'〜'+amTimeTxt(r.b.value):'');
   [...lane.children].forEach((b,i)=>{
@@ -15422,6 +15426,7 @@ function wskLaneCount(btn,d){
   c.slice(0,-1).forEach((v,i)=>{ note.insertAdjacentHTML('beforebegin',wskRange(wskLaneHM(v),wskLaneHM(c[i+1]))); if(!i) box.laneSel=note.previousElementSibling; });
   wskLaneEnd(box);
 }
+function wskLaneGap(sel){ const g=document.getElementById('amw-gap'); if(!g) return; g.value=sel.value; amFormSync(); }
 function wskLaneMax(s,e){ return Math.max(s,e==null||e>1620?1605:1620-(e-s)); }
 function wskLaneSet(r,s,e){
   r.a.value=wskLaneHM(s); r.b.value=e==null?'':wskLaneHM(e);
@@ -15502,7 +15507,7 @@ function wskRange(t='',end=''){
   const pad=v=>v&&v.padStart(5,'0');
   return '<div class="wsk-bar wsk-range"><input aria-label="始まり" type="time" value="'+pad(t)+'" data-v="'+t+'"><span class="ws-to">〜</span><input aria-label="終わり" type="time" value="'+pad(end)+'" data-v="'+end+'">'+
     wskBtn('15分早く','wskLaneDo(this,-15)')+wskBtn('15分遅く','wskLaneDo(this,15)')+wskBtn('何時までを付ける','wskLaneDo(this,"end")','ws-end')+wskBtn('消す','wskLaneDo(this,"out")','ws-out')+
-    '<div class="ws-cnt" hidden><b></b><button type="button" aria-label="回数を減らす" onclick="wskLaneCount(this,-1)">−</button><strong></strong><button type="button" aria-label="回数を増やす" onclick="wskLaneCount(this,1)">＋</button><small></small></div></div>';
+    '<div class="ws-cnt" hidden><b></b><button type="button" aria-label="回数を減らす" onclick="wskLaneCount(this,-1)">−</button><strong></strong><button type="button" aria-label="回数を増やす" onclick="wskLaneCount(this,1)">＋</button><small></small><label class="ws-gapq" hidden>終わったら <select aria-label="次を始めるまで何分あけるか" onchange="wskLaneGap(this)"></select> あける</label></div></div>';
 }
 function wskQuick(i,k,mode){
   const w=wsk.rows[i], el=document.getElementById('wsk-q'+i);
