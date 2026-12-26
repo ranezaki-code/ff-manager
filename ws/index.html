@@ -4567,6 +4567,14 @@ html.nx-fit::-webkit-scrollbar{width:0}
 #nx-wrap .nxa-ck h2 small{display:block;font-size:13px;font-weight:500;color:#5B6B82}
 #nx-wrap .nxa-ck .ws539-cancel{flex:1 1 auto;justify-content:flex-start;flex-wrap:wrap}
 #nx-wrap .ws539-extra summary{min-height:46px;font-size:16px;display:flex;align-items:center}
+#nx-wrap .nxa-ck .ws539-cancel:has(.ws539-extra[open]){flex:1 1 100%;width:100%;min-width:0}
+#nx-wrap .nxa-ck:has(.ws539-extra[open]) :is(.nxa-cancel,.nxa-trbb),#nx-wrap .nxa-ck:has(.ws539-extra[open])>.grow{display:none}
+#nx-wrap .nxa-ck .nxa-finr:has(.ws539-extra[open]){flex-wrap:wrap}
+#nx-wrap .nxa-ck .ws539-extra[open]{flex:1 1 100%;width:100%;min-width:0}
+#nx-wrap .nxa-ck .ws539-extra[open]>summary::after{content:'▲ とじる';margin-left:8px;color:#1D4ED8;font-size:14px}
+#nx-wrap .nxa-ck .ws539-extra[open]>summary{width:max-content;max-width:100%}
+#nx-wrap .nxa-ck .ws539-extra>div{position:static;max-height:none;margin-top:8px;border-width:1px;border-color:#B9C8E6;overflow:visible}
+.ws539-actions button:disabled,.ws539-learning button:disabled,.ws539-settings .nx-sub:disabled{opacity:.4;cursor:default}
 #nx-wrap .nxa-ck .meta>span{white-space:normal;overflow-wrap:anywhere}
 #nx-wrap .nxa-ck .nxa-finr{gap:6px}
 #nx-wrap .nxa-ck .nxa-finr .nxa-trbb{padding:4px 8px}
@@ -6862,7 +6870,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.95.0';
+const APP_VERSION = '5.96.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -10017,6 +10025,7 @@ function openAdminPwModal(){
   setTimeout(() => inp?.focus(), 50);
 }
 function closeAdminPwModal(){
+  if(_pwFor==='learn'){ _pwFor=''; _am539Pw=null; }
   if(_pwFor==='names'){ _pwFor=''; try{ const H=window.parent!==window&&window.parent.V2APP; if(H&&H.namesDone) H.namesDone(); }catch(_){} }   // 5.27.1（テス △3）：名前の 合言葉を やめた（キャンセル）→ 入口の タブを ワークスケジュールに 戻す
   document.getElementById('admin-pw-modal').classList.remove('show');
 }
@@ -10040,6 +10049,7 @@ async function submitAdminPw(){
     return;
   }
   if(_pwFor==='names'){ _pwFor=''; _namesOkUntil=Date.now()+600000; closeAdminPwModal(); amNamesSheet(); return; }   // 5.27：名前の 登録だけ（管理者モードには しない）
+  if(_pwFor==='learn'){ _pwFor=''; closeAdminPwModal(); am539LearnPwOk(); return; }   // 5.95.1：習得の 1回だけ（管理者モードには しない）
   isAdmin = true;
   sessionStorage.setItem('ws_admin_active', '1');
   closeAdminPwModal();
@@ -18207,11 +18217,43 @@ function am539Practice(w,name){const r=w&&am539Learn(w,name);return am539Tracked
 function am539Actor(){ try{ return sessionStorage.getItem('ws_am_me')||''; }catch(_){ return ''; } }
 function am539CanLearn(w,name,undo=false){const by=am539Actor(),last=am539Learn(w,name);return !!isAdmin||!!(by&&(undo?last&&last.action==='done'&&last.by===by:am539Restricted(w)&&am539Allowed(w,by)));}
 function am539EventId(){return Date.now().toString(36)+'_'+amDevId()+'_'+Math.random().toString(36).slice(2);}
-function am539LearnPut(id,name,undo=false){
- const w=amWork(id);if(!w||!am539CanLearn(w,name,undo))return false;const last=am539Learn(w,name);if(undo?(!last||last.action!=='done'):last&&last.action==='done')return false;
- const eid=am539EventId();if(!state.wsLearning)state.wsLearning={};state.wsLearning[eid]={id:eid,crewId:'name:'+name,taskId:id,action:undo?'undo':'done',by:isAdmin?'admin':am539Actor(),at:new Date(Math.max(Date.now(),last?Date.parse(last.at)+1:0)).toISOString()};
+function am539LearnPut(id,name,undo=false,by=''){
+ const w=amWork(id);if(!w||!(by?am539LearnBy(w,name,undo).includes(by)||by==='admin'&&Date.now()<_am539PwOk:am539CanLearn(w,name,undo)))return false;const last=am539Learn(w,name);if(undo?(!last||last.action!=='done'):last&&last.action==='done')return false;
+ const eid=am539EventId();if(!state.wsLearning)state.wsLearning={};state.wsLearning[eid]={id:eid,crewId:'name:'+name,taskId:id,action:undo?'undo':'done',by:by||(isAdmin?'admin':am539Actor()),at:new Date(Math.max(Date.now(),last?Date.parse(last.at)+1:0)).toISOString()};
  amSave();renderMapView();amSnack(undo?'習得完了を 取り消しました':'習得完了を 記録しました',false);return true;
 }
+/* 5.95.1：習得のボタンは いつでも押せる（れんさん 12/26「押しても反応しない」）。押せる人の決まりは同じ＝店長と、この作業の権限の人。取り消しは 押した人か 店長。
+   店の iPad は みんなで使うので、最後に名前を選んだ人ではなく、押した時に だれが確かめたかを聞く。店長は 合言葉（管理者モードには しない） */
+let _am539PwOk=0,_am539Pw=null;
+function am539LearnBy(w,name,undo){
+ if(undo){const l=am539Learn(w,name);return l&&l.action==='done'&&l.by&&l.by!=='admin'?[l.by]:[];}
+ return am539Restricted(w)?am539AllowedIds(w).map(id=>id.replace(/^name:/,'')).filter(n=>n!==name):[];
+}
+function am539LearnKeep(){const d=document.querySelector('.nxa-ck .ws539-extra');if(d){d.open=true;d.querySelector('.ws539-learning')?.scrollIntoView({block:'nearest'});}}
+function am539LearnTap(id,name,undo){
+ const w=amWork(id);if(!w)return;
+ if(isAdmin){if(undo&&!confirm('習得完了を 取り消しますか？'))return;if(am539LearnPut(id,name,undo))am539LearnKeep();return;}
+ const ns=am539LearnBy(w,name,undo),d=' data-w="'+escapeHtml(id)+'" data-t="'+escapeHtml(name)+'"';
+ _amSheet('<div class="nx-sh"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><h2>'+escapeHtml(name)+'さんの '+escapeHtml(w.name)+'</h2><p style="margin:8px 0 12px;font-size:17px;line-height:1.5">'+
+  (undo?'習得完了を 取り消します。押した人か 店長が 選んでください':'1人で できるように なりましたか？<br>確かめた人を 選んでください')+amTr2(undo?'Undo: who?':'Who checked it?',undo?'रद्द गर्ने: को?':'कसले जाँच्नुभयो?')+'</p>'+
+  '<div class="nx-pks">'+ns.map(n=>'<button type="button" class="nx-pk"'+d+' data-n="'+escapeHtml(n)+'" onclick="if(am539LearnPut(this.dataset.w,this.dataset.t,'+!!undo+',this.dataset.n)){amCloseSheet();am539LearnKeep()}">'+amNxAv(n,'big')+'<span class="nx-pk-n">'+escapeHtml(n)+'</span></button>').join('')+
+  '</div><button type="button" class="nx-more"'+d+' onclick="am539LearnPw(this.dataset.w,this.dataset.t,'+!!undo+')">🔐 店長（パスワードを 入れる）</button></div>','card','ws539learn');
+}
+function am539LearnPw(id,name,undo){
+ _am539Pw={id,name,undo};amCloseSheet();_pwFor='learn';openAdminPwModal();
+ const t=document.querySelector('#admin-pw-modal .modal-title'),d=document.getElementById('admin-pw-desc');
+ if(t)t.textContent=undo?'🔐 習得完了を 取り消す':'🔐 習得完了にする';if(d)d.textContent=name+'さんの 習得を '+(undo?'取り消します':'記録します')+'。管理者の パスワードを 入れてください（管理者モードには なりません）。';
+}
+function am539LearnPwOk(){const p=_am539Pw;_am539Pw=null;if(!p)return;_am539PwOk=Date.now()+5000;am539LearnPut(p.id,p.name,p.undo,'admin');_am539PwOk=0;am539LearnKeep();}
+/* 5.95.1：「代わりにやる」「ぬける」も同じ。最後に名前を選んだ人が 入っていない時や 2人以上の時は、だれの事かを 聞いてから進む */
+function am539TeamAsk(k,mode){
+ const r=amRunMap()[k];if(!amRunOk(r))return;const ps=am539People(r).filter(p=>p.n),go=n=>am539TeamAs(k,mode,n);
+ if(ps.length===1&&(mode==='replace'||ps[0].n===am539Actor()))return go(ps[0].n);
+ const w=amNxRunLabel(r).base;
+ _amSheet('<div class="nx-sh"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><h2>'+escapeHtml(w&&w.name||'作業')+'</h2><p>'+(mode==='leave'?'ぬける人は だれですか'+amTr2('Who is leaving?','को छोड्दै हुनुहुन्छ?'):'だれと 代わりますか'+amTr2('Who is being replaced?','कसको सट्टा?'))+'</p><div class="nx-pks">'+
+  ps.map(p=>'<button type="button" class="nx-pk" data-k="'+escapeHtml(k)+'" data-n="'+escapeHtml(p.n)+'" onclick="am539TeamAs(this.dataset.k,\''+mode+'\',this.dataset.n)">'+amNxAv(p.n,'big')+'<span class="nx-pk-n">'+escapeHtml(p.n)+'</span></button>').join('')+'</div></div>','card','ws539team');
+}
+function am539TeamAs(k,mode,n){try{sessionStorage.setItem('ws_am_me',n);}catch(_){}return mode==='leave'?am539TeamChange(k,'leave',n):am539TeamPick(k,'replace');}
 function am539TeamState(r){
  const raw=r&&(r.raw||amRunMap()[r.k]||r);if(!raw)return {people:[],rejected:[]};
  const a=Array.isArray(raw.wsPeople)&&raw.wsPeople.length?raw.wsPeople:[{n:raw.by||'',s:raw.s}];const people=a.map(p=>({n:String(p.n||''),s:String(p.s||raw.s)})),rejected=[];
@@ -18235,16 +18277,16 @@ function am539LearningHtml(w,names,settings=false){
   const rows=names.map(n=>{
     const r=am539Learn(w,n), done=r&&r.action==='done', enabled=am539CanLearn(w,n,!!done);
     if(!enabled) hasDisabled=true;
-    const status=done?'習得ずみ・'+(settings?[r.at.slice(0,10),r.by]:[r.by,r.at.slice(0,10)]).map(escapeHtml).join('・'):
+    const status=done?'習得ずみ・'+(settings?[r.at.slice(0,10),r.by]:[r.by==='admin'?'店長':r.by,r.at.slice(0,10)]).map(escapeHtml).join('・'):
       am539Tracked(w)?'🔰 練習中':'習得の記録なし';
-    const confirmUndo=settings&&done?"confirm('習得完了を 取り消しますか？')&&":'';
+    const tap=settings?'if('+(done?"confirm('習得完了を 取り消しますか？')&&":'')+'am539LearnPut(this.dataset.w,this.dataset.n,'+!!done+'))am539Settings(this.dataset.w)':'am539LearnTap(this.dataset.w,this.dataset.n,'+!!done+')';
     return '<div class="ws539-learnrow"><span>'+escapeHtml(n)+'<small>'+status+'</small></span>'+
       '<button type="button" class="nx-sub" data-w="'+escapeHtml(w.id)+'" data-n="'+escapeHtml(n)+
-      '" onclick="if('+confirmUndo+'am539LearnPut(this.dataset.w,this.dataset.n,'+!!done+'))am539Settings(this.dataset.w)"'+
-      (enabled?'':' disabled')+'>'+(done?'取り消す':'習得完了にする')+'</button></div>';
+      '" onclick="'+tap+'"'+
+      (enabled||!settings?'':' disabled')+'>'+(done?'取り消す':'習得完了にする')+'</button></div>';
   }).join('');
   return '<div class="ws539-learning"><b>習得（この作業を 1人で できる人）'+(settings?names.length+'人':'')+'</b>'+rows+
-    (!settings||hasDisabled?'<p>店長と この作業の権限の人が 押せます。取り消しは 押した人か 店長。</p>':'')+'</div>';
+    (!settings||hasDisabled?'<p>決めるのは 店長と この作業の権限の人。取り消しは 押した人か 店長。</p>':'')+'</div>';
 }
 function am539Why(w){
   if(!am539Restricted(w)) return '';
@@ -18601,8 +18643,8 @@ function am539LeaveRecord(k,r,p,now){
   if(!state[key][id]){state[key][id]={w:r.w,at:new Date(now).toISOString(),by:p.n,s:p.s,d:amDevId(),miss:1,wsLeft:1,minutes:Math.max(0,(now-new Date(p.s).getTime())/60000)};am539Credit(state[key][id],amNxRunLabel(r).base,true);}
 }
 function am539TeamActions(r){
-  const w=amNxRunLabel(r).base, ps=am539People(r), k=escapeHtml(r.k), me=am539Actor(), own=ps.some(p=>p.n===me);
-  return am539PeopleHtml(r,w)+'<div class="ws539-actions"><button type="button" class="nx-sub" data-k="'+k+'" onclick="am539TeamPick(this.dataset.k,\'join\')"'+(ps.length>=3?' disabled':'')+'>'+(ps.length>=3?'いっぱい（3人）':'＋ 一緒にやる（'+(ps.length+1)+'人目）')+'</button><button type="button" class="nx-sub" data-k="'+k+'" onclick="am539TeamPick(this.dataset.k,\'replace\')"'+(own?'':' disabled')+'>代わりにやる</button><button type="button" class="nx-sub" data-k="'+k+'" onclick="am539TeamChange(this.dataset.k,\'leave\',am539Actor())"'+(own?'':' disabled')+'>ぬける（自分だけ）</button><button type="button" class="nx-sub" data-k="'+k+'" onclick="amNxFix(this.dataset.k)">名前をまちがえた</button></div>'+(ps.length>=3?'<p>1つの作業は 3人までです</p>':'')+am539TeamState(r).rejected.map(n=>'<p role="alert">'+escapeHtml(n)+'：いっぱい（3人）のため 入れませんでした</p>').join('')+am539LearningHtml(w,ps.map(p=>p.n));
+  const w=amNxRunLabel(r).base, ps=am539People(r), k=escapeHtml(r.k), own=ps.some(p=>p.n);
+  return am539PeopleHtml(r,w)+'<div class="ws539-actions"><button type="button" class="nx-sub" data-k="'+k+'" onclick="am539TeamPick(this.dataset.k,\'join\')"'+(ps.length>=3?' disabled':'')+'>'+(ps.length>=3?'いっぱい（3人）':'＋ 一緒にやる（'+(ps.length+1)+'人目）')+'</button><button type="button" class="nx-sub" data-k="'+k+'" onclick="am539TeamAsk(this.dataset.k,\'replace\')"'+(own?'':' disabled')+'>代わりにやる</button><button type="button" class="nx-sub" data-k="'+k+'" onclick="am539TeamAsk(this.dataset.k,\'leave\')"'+(own?'':' disabled')+'>ぬける（自分だけ）</button><button type="button" class="nx-sub" data-k="'+k+'" onclick="amNxFix(this.dataset.k)">名前をまちがえた</button></div>'+(ps.length>=3?'<p>1つの作業は 3人までです</p>':'')+am539TeamState(r).rejected.map(n=>'<p role="alert">'+escapeHtml(n)+'：いっぱい（3人）のため 入れませんでした</p>').join('')+am539LearningHtml(w,ps.map(p=>p.n));
 }
 function am539Side(w){ return amCtrOf(w).v||'unknown'; }
 function am539Counts(now){
@@ -18665,8 +18707,9 @@ function amNxCut(now){
   return Math.max(best, amNext3am(now)-86400000);   // 交代の 時刻が あっても 朝3時で 必ず 切る（テス TQ1）
 }
 /* 名前を 聞かずに 始めてよい 1人（今いる人が 1人で、その人が 入ってから 交代の 時刻・朝3時を 1つも またいでいない時だけ）。それ以外は ''（名前を 聞く＝別の人の 名前で 始まらない） */
-function amNxSolo(now){ now=now||Date.now(); const c=amNxCut(now), f=amNxHere(now).filter(x=>x.at>=c); return f.length===1?f[0].n:''; }   // 5.27：名前は 出したまま（交代を またいでも 外さない）ので、「交代・朝3時の 後に 入った（始めた）人が 1人だけ」の時に 聞かずに 始める
+function amNxSolo(now){ now=now||Date.now(); const c=amNxCut(now), f=amNxHere(now).filter(x=>x.at>=c||amNxOver3(x,now)); return f.length===1?f[0].n:''; }   // 5.27：名前は 出したまま（交代を またいでも 外さない）ので、「交代・朝3時の 後に 入った（始めた）人が 1人だけ」の時に 聞かずに 始める
 /* だれでもに 戻った ▶ の 印の 扱い（新しい画面だけ）：keep＝残す（だれも 取っていない・朝3時の 前・記録も 無い＝本人の「✓ 終わった」を 受ける）／done＝その後 記録が 入った（黙って 外す）／end＝押し忘れに する */
+function amNxOver3(x,now){ const d3=amNext3am(now)-86400000; return x.at<d3&&x.at>=d3-16*3600000&&amPreOn(x.n,now); }   // 5.96：朝3時の前から続けて いる人（帰る時刻まで）
 function amNxDormState(r,now){
   const s=new Date(r.s).getTime(), w=String(r.w); if(now>=(typeof wskRunLimit==='function'?wskRunLimit(s,amNxClose(r).at):amNext3am(s))) return 'end';
   const c=amNxClose(r); if(now<c.at||c.why!=='r') return 'end';
@@ -19441,10 +19484,10 @@ function amNxRowHtml(x,rk,now,ph,isSel,wide=false,first=rk===1,list=false){
   return html;
 }
 /* 5.27.1（テス △1）：今いる人の 並び。きょうの 人（交代・朝3時の 後に 入った 人。入った 順）→ 前からの 人（新しい 順）。 */
-function amNxHereOrd(here,now){ const c=amNxCut(now), t=here.filter(h=>h.at>=c), r=here.filter(h=>h.at<c).sort((a,b)=>(b.at-a.at)||(a.n<b.n?-1:1)); return t.concat(r); }
+function amNxHereOrd(here,now){ const c=amNxCut(now), ok=h=>h.at>=c||amNxOver3(h,now), t=here.filter(ok), r=here.filter(h=>!ok(h)).sort((a,b)=>(b.at-a.at)||(a.n<b.n?-1:1)); return t.concat(r); }
 /* 「だれが やる？」に 大きく 出す 人：きょうの 人（6人まで）。きょうの 人が いない 時は 前からの 人の 新しい 4人 */
 function amNxStaffOrd(here){ const L=staffList(), idx={}; L.forEach((n,i)=>{ idx[n]=i; }); const inL=here.filter(h=>h.n in idx).sort((a,b)=>idx[a.n]-idx[b.n]); return inL.concat(here.filter(h=>!(h.n in idx))); }   // 5.31.3：今いる人を 登録の 並びで
-function amNxHerePri(here,now){ const c=amNxCut(now), t=here.filter(h=>h.at>=c); return t.length?t.slice(0,6):amNxHereOrd(here,now).slice(0,4); }
+function amNxHerePri(here,now){ const c=amNxCut(now), t=here.filter(h=>h.at>=c||amNxOver3(h,now)); return t.length?t.slice(0,6):amNxHereOrd(here,now).slice(0,4); }
 /* 押した 行の 下に 開く：場所・種類・始める 時に やる事・飛ばした 時の 注意・だれが やる？（今いる人。2つの 人は 押せない）・ほかの人・くわしく・とじる */
 function amNxOpenHtml(x,q,here,hold,now){
   const pl=x.cells.length?amNxPlace(x.w):(amIsOff(x.w)?'売場以外':''), st=x.af?null:amStartOf(x.w), dm=amNxDormOfId(x.id,now);
@@ -20166,9 +20209,18 @@ function amPreRecords(pw){
   });
 }
 window.amPreCfg=amPreCfg; window.amPreSet=amPreSet; window.amPreRecords=amPreRecords;
+/* 5.96：3時を またぐ人（れんさん 12/26「深夜勤務の人が、ログインを2回しなきゃいけなくなる」）。始める前のチェックで選んだ「帰る時刻」までは 同じ勤務。
+   3時で日付が変わっても もう一度 聞かない。more＝帰る時刻を すぎて残っている分（ミリ秒）。16時間より前の記録は 使わない（帰る時刻の選びまちがいで 次の日まで続かないように） */
+function amPreOn(name,now,more=0){
+  if(!name) return false; let last=null;
+  for(const day of [amLogDay(now-86400000),amLogDay(now)]) for(const r of Object.values(state[AM_LOG_PRE+day]||{})) if(r?.pre===1&&r.name===name&&(!last||last.t<=r.t)) last=r;
+  const t=last?Date.parse(last.t):NaN;
+  return !!last&&t<=now&&now-t<16*3600000&&Number(last.outAt)>t&&now<=Number(last.outAt)+more;
+}
 function amPreNeed(name,now){
   if(amPreCfg().off) return false;
   if(!name) return true;
+  if(amPreOn(name,now,2*3600000)) return false;
   const day=amLogDay(now), records=state[AM_LOG_PRE+day]||{};
   return !Object.values(records).some(r=>r?.pre===1&&r.name===name)&&!Object.entries(amNxCfg()).some(([k,r])=>k.startsWith('preRecord_')&&r?.name===name&&r.date===day);
 }
