@@ -1659,6 +1659,14 @@ const I18N = {
     'prob.why':'もう1個作った時の売上の見込みと原価を比べて決めます。',
     'prob.group':'{0}時にまとめて作るほうが利益が残ります',
     'prob.slots':'作る時間帯なし',
+    'sale.title':'今週のセール',
+    'sale.rate':'前の実績 {0}回：{1}倍 → 効かせる {2}倍',
+    'sale.none':'前の実績なし：数は足していません',
+    'sale.skip':'この週の実績は、次からの計算に入れません',
+    'sale.use':'使う',
+    'sale.off':'使わない',
+    'sale.badge':'セール {0}個',
+    'sale.actual':'この週は {0} がセールだったので、計算の学習に入れません',
     'prob.sale':'この実績の週はセールだった（計算の学習に入れない）',
     'prob.seed':'1日の数は初めの見込みに使います。作成数には足しません。',
     'prob.input':'1日の見込み',
@@ -2270,6 +2278,14 @@ const I18N = {
     'prob.why':'We compare expected extra sales with the cost of making one more.',
     'prob.group':'Making these together at {0}:00 is more profitable.',
     'prob.slots':'No production slots',
+    'sale.title':'Sales this week',
+    'sale.rate':'{0} past weeks: {1}× → apply {2}×',
+    'sale.none':'No past data. No extra units.',
+    'sale.skip':'This week is excluded from future estimates.',
+    'sale.use':'Use',
+    'sale.off':'Ignore',
+    'sale.badge':'Sale {0} units',
+    'sale.actual':'On sale this week: {0}. Excluded from learning.',
     'prob.sale':'Sale week (exclude from learning)',
     'prob.seed':'Daily quantities set the initial forecast and are not added again.',
     'prob.input':'Daily estimate',
@@ -2847,6 +2863,14 @@ const I18N = {
     'prob.why':'थप एक बनाउँदा हुने अनुमानित बिक्री र लागत तुलना गर्छौं।',
     'prob.group':'{0} बजे एकैपटक बनाउँदा बढी नाफा हुन्छ।',
     'prob.slots':'बनाउने समय छैन',
+    'sale.title':'यो हप्ताको छुट',
+    'sale.rate':'पहिले {0} पटक: {1} गुणा → लागू {2} गुणा',
+    'sale.none':'पहिलेको तथ्याङ्क छैन। संख्या थपिएको छैन।',
+    'sale.skip':'यो हप्ताको बिक्री अर्को गणनामा समावेश हुँदैन।',
+    'sale.use':'प्रयोग गर्ने',
+    'sale.off':'प्रयोग नगर्ने',
+    'sale.badge':'छुट {0} वटा',
+    'sale.actual':'यो हप्ता {0} मा छुट भएकाले गणनामा समावेश हुँदैन।',
     'prob.sale':'छुटको हप्ता (गणनामा नसमेट्ने)',
     'prob.seed':'दैनिक सङ्ख्या सुरुको अनुमानमा मात्र प्रयोग हुन्छ।',
     'prob.input':'दैनिक अनुमान',
@@ -3178,9 +3202,11 @@ function saveS(){
       if(!_looksEmptyState(fresh)){
         const conflicts=[];
         _mergeTomb=_tombOf(out,fresh);
+        if(fresh.gaibu)keepSales(fresh,base);
         try{ out=_merge3(out,fresh,base,3,'',conflicts); }finally{ _mergeTomb=null; }
         // 天気・イベント調整：古い版の端末が保存した直後（gaibu という項目ごと無い）でも、この端末の調整を落とさない
         if(out&&out.gaibu===undefined&&S.gaibu&&typeof S.gaibu==='object')out.gaibu=S.gaibu;
+        keepSales(out,S);
         Object.assign(S,out);
         logOp('MERGE_STALE_SAVE',{conflicts:conflicts.slice(0,20)});
         if(conflicts.length)console.warn('FF管理: 他端末の更新と同じ項目を変更していたため、この端末の値を採用しました',conflicts);
@@ -3558,7 +3584,9 @@ function _scheduleAutoReload(){
       const raw=localStorage.getItem(key);
       if(!raw)return;
       const fresh=JSON.parse(raw);
+      if(fresh.gaibu)keepSales(fresh,S);
       Object.assign(S,fresh);
+      clearAllocCache();
       _ffMarkLoaded(key,raw);
       // タブ全体を再描画（軽量にすべきは個別に。ここはまず全部）
       if(typeof renderJissekiTab==='function')renderJissekiTab();
@@ -4044,6 +4072,7 @@ function loadS(){
     if(d){
       try{
         const parsed=JSON.parse(d);
+        if(_ffLoadedKey===storeKey&&parsed.gaibu)keepSales(parsed,S);
         Object.assign(S,parsed);
         _ffMarkLoaded(storeKey,d);
         // 壊れかけの商品データで画面全体が落ちないよう最低限を補う（保存は次の通常保存時）
@@ -4669,7 +4698,7 @@ function roundCnt(v){
 //   計算の結果は同じ処理の間だけ覚える（saveS と、処理が終わった直後に消す）。
 let _allocCache=new Map(), _allocClearQueued=false;
 let _skuCache=new Map(), _skuClearQueued=false;   // SKU の数の覚え書き（skuActual／skuLineup。同じ処理の間だけ）
-function clearAllocCache(){ _millKeep=null; _allocCache.clear(); _skuCache.clear(); _soMeasMemo=null; if(typeof clearFfEraMemo==='function')clearFfEraMemo(); }
+function clearAllocCache(){ _saleKeep=null; _millKeep=null; _allocCache.clear(); _skuCache.clear(); _soMeasMemo=null; if(typeof clearFfEraMemo==='function')clearFfEraMemo(); }
 function getProdWeekAlloc(pid){
   const hit=_allocCache.get(pid); if(hit)return hit;
   const a={};
@@ -5063,6 +5092,20 @@ function millBase(pid,dayIdx,slotH){
   if(!_millQueued){ _millQueued=true; Promise.resolve().then(()=>{ _millQueued=false; _millKeep=null; }); }
   return v;
 }
+let _saleOff=false;
+let _saleKeep=null, _saleQueued=false;
+function saleBase(pid,dayIdx,slotH){
+  if(_saleOff)return getProdCnt(pid,dayIdx,slotH);
+  if(!_saleKeep||_saleKeep.s!==S||_saleKeep.w!==S.activeWeek)_saleKeep={s:S,w:S.activeWeek,n:new Map(),c:[new Map(),new Map(),new Map(),null,null,null,new Map()],e:new Map()};
+  const k=_saleKeep, key=pid+'|'+dayIdx+'|'+slotH; if(k.n.has(key))return k.n.get(key);
+  const keep=[_allocCache,_skuCache,_riceCache,_custFillCache,_soMeasMemo,_zeroMemo,_wdSoldCache], era=_ffEraMemo; let v;
+  _saleOff=true;
+  try{ [_allocCache,_skuCache,_riceCache,_custFillCache,_soMeasMemo,_zeroMemo,_wdSoldCache]=k.c; _ffEraMemo=k.e; v=getProdCnt(pid,dayIdx,slotH); }
+  finally{ k.c=[_allocCache,_skuCache,_riceCache,_custFillCache,_soMeasMemo,_zeroMemo,_wdSoldCache]; [_allocCache,_skuCache,_riceCache,_custFillCache,_soMeasMemo,_zeroMemo,_wdSoldCache]=keep; _ffEraMemo=era; _saleOff=false; }
+  k.n.set(key,v);
+  if(!_saleQueued){ _saleQueued=true; Promise.resolve().then(()=>{ _saleQueued=false; _saleKeep=null; }); }
+  return v;
+}
 function millInfo(pid,dayIdx,slotH){
   const p=getP(pid), w=_gbCur(), cat=p&&mainCatOf(p.category); if(!w||!cat||_gbOff)return null;
   const day=w.val&&w.val[dayIdx]&&w.val[dayIdx][cat]; if(!day||!Object.keys(day).length)return null;
@@ -5088,6 +5131,12 @@ function millCalc(ps,dayIdx,slotH){
 }
 function millText(m){ if(!m.pct)return tf('mk.millNear',m.base,m.now); return tf(m.hand?'mk.millHandWhy':'mk.millWhy',_gbFmt(m.pct),m.base,m.now); }
 function millBadge(pid,dayIdx,slotH){
+  const mark=millOnlyBadge(pid,dayIdx,slotH), p=getP(pid);
+  if(!p||saleFactor(p,dayIdx)===1)return mark;
+  const diff=getProdCnt(pid,dayIdx,slotH)-saleBase(pid,dayIdx,slotH);
+  return mark+(diff?'<span class="ff-mill" style="display:inline-block;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:8px;padding:0 5px;font-size:11px;font-weight:700;white-space:nowrap">'+tf('sale.badge',(diff>0?'+':'−')+Math.abs(diff))+'</span>':'');
+}
+function millOnlyBadge(pid,dayIdx,slotH){
   const m=millInfo(pid,dayIdx,slotH); if(!m||!m.diff)return '';
   const why=gaibuWhy(getP(pid).category,dayIdx,slotH), up=m.diff>0;
   return `<span class="ff-mill" title="${millText(m)}${why&&!m.hand?'：'+escapeHtmlP(why):''}" style="display:inline-block;background:${up?'#dcfce7':'#dbeafe'};color:${up?'#166534':'#1e40af'};border:1px solid ${up?'#86efac':'#93c5fd'};border-radius:8px;padding:0 5px;font-size:11px;font-weight:700;line-height:1.5;white-space:nowrap">${tf(m.hand?'mk.millHand':'mk.mill',(up?'+':'−')+Math.abs(m.diff))}</span>`;
@@ -5464,7 +5513,98 @@ function probPastListed(categoryEntered,hasActual,j,first,last,enabled){
   // 実績の間と、有効な商品の直近の空きは入力漏れとみる。
   return j<last||enabled;
 }
-function probHistory(main){
+// 実績は計画の前の月〜日。曜日の並びは火〜月。
+const SALE_RULE={prior:1,max:3};
+function saleDates(ws){ return DAYS.map((_,d)=>_addDaysYmd(ws,d===6?-8:d-7)); }
+function saleRows(j,st){
+  const valid=d=>typeof d==='string'&&d.slice(0,4)!=='0000'&&/^\d{4}-\d\d-\d\d$/.test(d)&&_addDaysYmd(d,0)===d;
+  return (Array.isArray(j.sales)?j.sales:[]).filter(a=>a&&GB_CATS.includes(a.cat)&&valid(a.from)&&valid(a.to)&&a.from<=a.to&&(!a.store||a.store==='共通'||a.store===st))
+    .map(a=>({...a,id:String(a.id??[a.cat,a.kind,a.from,a.to,a.label].join('|')),names:Array.isArray(a.names)?a.names.filter(n=>typeof n==='string'&&n):[]}));
+}
+function saleList(){
+  return _skuMemo('sales|'+S.activeWeek,()=>Object.values(S.gaibu||{}).flatMap(w=>Array.isArray(w?.sales)?w.sales.filter(a=>w.saleOff?.[a.id]!==true):[]));
+}
+function saleMatch(a,p){
+  p=packParentOf(p)||p;
+  return a.cat===mainCatOf(p.category)&&(!a.names?.length||a.names.some(n=>(p.name||'').includes(n)));
+}
+function saleDay(a,date){ return a.from<=date&&date<=a.to; }
+function saleOfWeek(p,dates){ return saleList().some(a=>saleMatch(a,p)&&dates.some(d=>saleDay(a,d))); }
+// 旧計算は、対象商品の行だけ前の通常週で補う。元の実績は変えない。
+function saleNormalJi(k,p,j){
+  if(!j||!saleList().length||!saleOfWeek(p,saleDates(_weekStartOfKey(k))))return j;
+  for(const key of sortWeekKeys(Object.keys(S.weeks||{})).reverse()){
+    if(weekKeyNum(key)>=weekKeyNum(k)||S.budget?.saleWeeks?.[key])continue;
+    const row=_jiOfWeek(key)[p.id];
+    if(probHasActual(row)&&!saleOfWeek(p,saleDates(_weekStartOfKey(key))))return row;
+  }
+  return j;
+}
+// 同じ種類の過去の各週で、当時の対象商品をまとめて比較する。
+function saleStats(a){
+  return _skuMemo('倍率|'+S.activeWeek+'|'+a.cat+'|'+a.kind,()=>{
+    const past=saleList().filter(b=>b.cat===a.cat&&b.kind===a.kind&&b.from<_gbWeekStartStr());
+    const ratios=[];
+    if(past.length){
+      const {items,calendar}=_skuMemo('セール実績|'+S.activeWeek+'|'+a.cat,()=>probHistory(a.cat,true));
+      const rows=calendar.slice(0,-1);
+      rows.forEach((week,i)=>{
+        const events=past.filter(b=>week.dates.some(d=>saleDay(b,d)));
+        if(!events.length)return;
+        const group=items.filter(it=>it.weeks[i].n!=null&&it.weeks[i].c>0&&events.some(b=>saleMatch(b,getP(it.id))));
+        if(!group.length)return;
+        function rate(j){
+          let n=0,c=0,part=0;
+          for(const it of group){
+            const w=it.weeks[j], p=getP(it.id);
+            if(j!==i&&(rows[j].sale||saleOfWeek(p,rows[j].dates)))return null;
+            if(w.n==null||!w.c)continue;
+            n+=w.n+(w.out?w.u||0:0); c+=w.c;
+            if(j===i)w.days.forEach((x,d)=>{ if(events.some(b=>saleMatch(b,p)&&saleDay(b,week.dates[d])))part+=x; });
+          }
+          return c?{r:n/c,w:part/c}:null;
+        }
+        const cur=rate(i), near=rows.map((_,j)=>j).filter(j=>j!==i).sort((x,y)=>Math.abs(x-i)-Math.abs(y-i));
+        const normal=[];
+        for(const j of near){ const v=rate(j); if(v)normal.push(v.r); if(normal.length===4)break; }
+        const base=normal.reduce((x,y)=>x+y,0)/normal.length;
+        if(cur?.w&&base>0)ratios.push(Math.max(1,1+(cur.r/base-1)/cur.w));
+      });
+    }
+    const n=ratios.length, avg=n?ratios.reduce((x,y)=>x+y,0)/n:1;
+    return {n,avg,factor:Math.min(SALE_RULE.max,1+(avg-1)*n/(n+SALE_RULE.prior))};
+  });
+}
+function saleFactor(p,d){
+  if(_saleOff||!saleList().length)return 1;
+  const date=_skuMemo('セール日|'+S.activeWeek+'|'+d,()=>_addDaysYmd(_gbWeekStartStr(),d));
+  let f=1;
+  for(const a of saleList())if(saleDay(a,date)&&saleMatch(a,p))f=Math.max(f,saleStats(a).factor);
+  return f;
+}
+function saleToggle(i){
+  const w=_gbEnsure(), id=w.sales[i].id;
+  w.saleOff={...w.saleOff,[id]:w.saleOff?.[id]!==true};
+  saveS(); renderGaibuTab();
+}
+function salePanel(w,dates){
+  let html='';
+  (w?.sales||[]).forEach((a,i)=>{
+    if(!dates.some(d=>saleDay(a,_gbYmd(d))))return;
+    const off=w.saleOff?.[a.id]===true, s=saleStats(a);
+    const info=s.n?tf('sale.rate',s.n,s.avg.toFixed(1),s.factor.toFixed(1)):t('sale.none');
+    html+='<div style="margin-top:8px"><b>'+escapeHtmlP(String(a.label||a.cat))+'</b> '+_gbMd(a.from)+'〜'+_gbMd(a.to)+' '+(off?'':info+' '+t('sale.skip'))+' <button type="button" onclick="saleToggle('+i+')">'+t(off?'sale.use':'sale.off')+'</button></div>';
+  });
+  return html?'<div class="card"><b>'+t('sale.title')+'</b>'+html+'</div>':'';
+}
+function keepSales(dst,src){
+  for(const [k,w] of Object.entries(src?.gaibu||{})){
+    if(!w||(!w.sales&&!w.saleOff))continue;
+    const g=dst.gaibu||(dst.gaibu={}), row=g[k]||(g[k]={...w});
+    for(const f of ['sales','saleOff'])if(row[f]==null&&w[f]!=null)row[f]=w[f];
+  }
+}
+function probHistory(main,forSale=false){
   if(!S.activeWeek)return new Map();
   const byDate=new Map(), plan=_weekStartOfKey(S.activeWeek);
   for(const k of [...Object.keys(S.weeks||{}),S.activeWeek]){
@@ -5482,7 +5622,7 @@ function probHistory(main){
     const rows=probFillCust(date,byDate,actual?.cust);
     return {k,ji:actual?.ji||{},rows,menu:selling?.menu,monday:earlier?.menu||selling?.menu,
       sale:!!S.budget?.saleWeeks?.[k],out:selling?.soldOuts||{},
-      dates:Array.from({length:7},(_,d)=>_addDaysYmd(date,d===6?-8:d-7))};
+      dates:saleDates(date)};
   });
   calendar.push({dates:Array.from({length:7},(_,d)=>_addDaysYmd(plan,d)),rows:probFillCust(plan,byDate,S.cust),ji:{},out:{},menu:weekMenuOf(S.activeWeek)});
   const products=S.PM.filter(p=>S.catCfg[p.category]?.slots&&mainCatOf(p.category)===main&&!p.packOf);
@@ -5528,13 +5668,14 @@ function probHistory(main){
       // sold は「枠が売り切れたか」の読みに使う。値引も一度売れ残った印なので、売れ残りは 廃棄と値引の多い方で数える。
       const made=full+discounted+wasted, sold=made-Math.max(discounted,wasted);
       return {mask,days,slots,sold,made,c:days.reduce((a,b)=>a+b,0),fresh:!!launch&&w.dates.some(date=>date>=launch&&date<until),
-        n,left:r?.nebiki>0||r?.haiki>0,out,u:out?_unmetOfSalesWeek(p.id,w.k):0,sale:w.sale};
+        n,left:r?.nebiki>0||r?.haiki>0,out,u:out?_unmetOfSalesWeek(p.id,w.k):0,sale:w.sale||(!planning&&saleOfWeek(p,w.dates))};
     });
     if(!weeks.some(w=>w.mask&&!w.sale&&w.c>0&&w.n!=null))weeks.forEach(w=>{ w.sale=false; });
     const last=weeks[weeks.length-1], daily=investLegacyKind(p)==='new'?S.budget.newProductCounts[p.id]:0;
     const seed=last.c?daily*last.days.filter((_,d)=>last.mask>>d&1).length/last.c:0;
     return {id:p.id,weeks,seed,prior,start:Math.max(0,weeks.findIndex(w=>w.mask))};
   });
+  if(forSale)return {items,calendar};
   // 保存のたびに作成表の覚えは消える。学習内容が同じなら店・本体カテゴリごとに再利用。
   if(!_probFits.has(S))_probFits.set(S,new Map());
   const memo=_probFits.get(S), key=JSON.stringify(items);
@@ -5561,7 +5702,7 @@ function probCell(p,d,h){
   if(!raw)return null;
   const price=probPrice(p), model=FFProbability.blend(raw,price,+p.cost);
   const share=par===p?1:packShareNorm(p)/packSizeOf(p);
-  const missing=probNeedsDaily(par,model);
+  const missing=probNeedsDaily(par,model), sale=saleFactor(par,d);
   const batch=getBatchUnit(p), correction=probCorrection(p,d);
   const memo=model.choices||(model.choices=new Map());
   if(memo.size>512)memo.clear();
@@ -5575,7 +5716,7 @@ function probCell(p,d,h){
     if(!getSlotMake(p,hour)||!probSlot(p,d,hour))continue;
     const [start,end]=getProdSlotRange(p,hour);
     const k=getSlotCoef(p.category,hour), adj=getLearnAdj(p.id,d,hour)/probAdjMean(p), ext=gaibuFactor(main,d,hour);
-    const scale=count=>Math.max(0,count/1000*share*k*adj*ext*correction);
+    const scale=count=>Math.max(0,count/1000*share*k*adj*ext*correction*sale);
     const v=scale(getSlotCust(d,start,end));
     slots.push({start,end,scale,a:v*model.A.days[d],b:v*model.B.days[d]});
   }
@@ -6007,7 +6148,7 @@ function catDemandModel(cat){
     for(const k of keys){
       if(weeks.length>=MNL_WEEKS)break;
       const ji=_jiOfWeek(k), set=[], n={}, e={}, rest=[], rm=salesRestMenu(k); let N=0;
-      inCat.forEach(p=>{ const j=ji[p.id];
+      inCat.forEach(p=>{ const j=saleNormalJi(k,p,ji[p.id]);
         // 今週のメニューで休んだ週（2026-10-09）：その週の売場 S_w に入れない（定価販売が1以上ある時だけは実績を信じて入れる）。下の M_w にも入れない
         if(rm&&rm[p.id]===false&&!(j&&(Number(j.teika)||0)>0)){ rest.push(p.id); return; }
         if(!j)return; const t=Number(j.teika)||0; if(t+(Number(j.nebiki)||0)+(Number(j.haiki)||0)>0){ set.push(p.id); n[p.id]=t; N+=t;
@@ -6119,10 +6260,10 @@ function _unmetAvg(pid,ownWeeks){
 // 自分の定価販売の平均（今までの式。逃げ道と、比べる用の raw）：開いている週＋前の週を新しい順に、0 の週は飛ばして最大 N 週
 function _ownAvgTeika(pid,windowSize){
   windowSize=windowSize||4; const list=[];
-  const cur=(S.ji||{})[pid]; if(cur&&(cur.teika||0)>0)list.push({key:S.activeWeek,teika:cur.teika});
+  const prod=getP(pid), cur=prod?saleNormalJi(S.activeWeek,prod,S.ji?.[pid]):S.ji?.[pid]; if(cur&&(cur.teika||0)>0)list.push({key:S.activeWeek,teika:cur.teika});
   const curNum=S.activeWeek?weekKeyNum(S.activeWeek):Infinity;
   const keys=sortWeekKeys(Object.keys(S.weeks||{}).filter(k=>k!==S.activeWeek&&weekKeyNum(k)<curNum)).reverse();
-  for(const k of keys){ if(list.length>=windowSize)break; const j=((S.weeks[k]||{}).ji||{})[pid]; if(j&&(j.teika||0)>0)list.push({key:k,teika:j.teika}); }
+  for(const k of keys){ if(list.length>=windowSize)break; const row=S.weeks[k]?.ji?.[pid], j=prod?saleNormalJi(k,prod,row):row; if(j&&(j.teika||0)>0)list.push({key:k,teika:j.teika}); }
   return {avg:list.length?list.reduce((s,e)=>s+e.teika,0)/list.length:0,weeks:list};
 }
 // 商品の週の目標の元（teika）。返り値：avg＝D×取り分（逃げ道の時は自分の平均）／raw＝自分の平均（今までの式）／share・D・C・r・src（'mnl'｜'own'）
@@ -6821,6 +6962,10 @@ function renderJissekiTitle(){
   const tpl=t('jisseki.inputHintTpl').replace('{0}',planLabel).replace('{1}',range);
   el.innerHTML=`${t('jisseki.input')} <span style="font-size:12px;font-weight:400;color:#666">${tpl}</span>`;
   el.innerHTML+=' <label style="display:inline-flex;align-items:center;min-height:44px;font-size:13px"><input style="width:44px;height:44px;min-width:44px;min-height:44px;flex:none" type="checkbox" onchange="probSale(this.checked)" '+(S.budget?.saleWeeks?.[S.activeWeek]?'checked':'')+'> '+t('prob.sale')+'</label>';
+  if(saleList().length){
+    const dates=saleDates(ws), names=S.PM.filter(p=>!p.packOf&&saleOfWeek(p,dates)).map(p=>p.name);
+    if(names.length)el.innerHTML+='<div style="font-size:13px">'+tf('sale.actual',escapeHtmlP(names.join('、')))+'</div>';
+  }
 }
 
 // 週合計サマリーの表示対象：'all'＝全体／主カテゴリ名＝そのカテゴリ（新商品は本体に合算）
@@ -8665,12 +8810,14 @@ function gaibuImport(j,via){
     });
   });
   w.src={week:j.week.start,createdAt:String(j.updatedAt||j.createdAt||''),loadedAt:Date.now(),via:via==='auto'?'auto':'file'};
+  w.sales=saleRows(j,st);
   w.wx=wx; w.ev=ev; w.sug=sug; w.val=val; w.why=why;
   saveS();
   return {ok:true,n,kept};
 }
 function _gbAfterImport(res,quiet){
   _gbSel=[];
+  if(currentTab===0)renderJissekiTitle();
   if(currentTab===2)renderGaibuTab();
   if(currentTab===3)renderProdDayContent(currentProdDay);
   if(!quiet||res.n)showToast(`ミルのデータを読み込みました（提案 ${res.n}マス${res.kept?`・手で直した ${res.kept}マスはそのまま`:''}）`,'success');
@@ -8728,6 +8875,7 @@ function gaibuAutoLoad(){
   }catch(_){}
 }
 function gaibuWeekChanged(){
+  clearAllocCache();
   _gbSel=[];
   if(currentTab===2){ renderGaibuTab(); renderGaibuOld(); }
   if(currentTab===3){ renderProdDayTabs(); renderProdDayContent(currentProdDay); }
@@ -8744,7 +8892,7 @@ function renderGaibuTab(){
   const stHtml=(w&&w.src)
     ?`<b style="color:#166534">ミルの ${wkLabel}週データを反映済み</b>（${w.src.via==='auto'?'自動':'ファイル'}）${w.src.createdAt?`<span style="color:var(--gray);font-size:11px;margin-left:6px">作成 ${escapeHtmlP(_gbMd(w.src.createdAt))}</span>`:''}`
     :`<b style="color:#92400e">${wkLabel}週：まだデータがありません</b><span style="color:var(--gray);font-size:11px;margin-left:6px">（手で調整はできます）</span>`;
-  let html=`<div class="card" style="border-left:4px solid var(--accent)">
+  let html=salePanel(w,dates)+`<div class="card" style="border-left:4px solid var(--accent)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div style="font-size:13px;line-height:1.6">${stHtml}</div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap" data-gb-load="1">
