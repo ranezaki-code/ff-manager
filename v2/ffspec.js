@@ -36,20 +36,6 @@
     split: function (st0, prev, coll) {
       var st = this.normalize(st0), out = {}, order = { top: Object.keys(st), weeks: [], gaibu: [], hourRate: {} };
       var pmList = Array.isArray(st.PM), wObj = isObj(st.weeks), gObj = isObj(st.gaibu), hObj = isObj(st.hourRate);
-      // 古い端末が g: を作り直しても残す。空配列・使うに戻した値も保存する。
-      Object.keys(prev || {}).forEach(function (key) {
-        if (key.indexOf('sale:') === 0) out[key] = prev[key];
-        if (key.indexOf('g:') !== 0) return;
-        if (prev['sale:' + key.slice(2)] !== undefined) return;
-        var old = JSON.parse(prev[key]), w = old.v || {};
-        if (w.sales || w.saleOff) out['sale:' + key.slice(2)] = S({ k: old.k, sales: w.sales, saleOff: w.saleOff });
-      });
-      if (gObj) Object.keys(st.gaibu).forEach(function (k) {
-        var w = st.gaibu[k] || {}, key = 'sale:' + weekIso(k);
-        if (!w.sales && !w.saleOff) return;
-        var old = out[key] ? JSON.parse(out[key]) : {};
-        out[key] = S({ k: k, sales: w.sales || old.sales, saleOff: w.saleOff || old.saleOff });
-      });
       if (pmList) V2.splitList(st.PM, 'p:', function (p, i) { return (p && p.id != null) ? p.id : 'noid' + i; }, prev, out);
       if (wObj) Object.keys(st.weeks).forEach(function (k) { order.weeks.push(k); out['w:' + weekIso(k)] = S({ k: k, v: st.weeks[k] }); });
       if (gObj) Object.keys(st.gaibu).forEach(function (k) { order.gaibu.push(k); out['g:' + weekIso(k)] = S({ k: k, v: st.gaibu[k] }); });
@@ -83,12 +69,6 @@
       });
       var topKeys = (order.top || []).slice(), inTop = function (k) { return topKeys.indexOf(k) >= 0; };
       var W = {}; ordered(Object.keys(weeks), order.weeks, cmpW).forEach(function (k) { W[k] = weeks[k]; });
-      Object.keys(recs).forEach(function (key) {
-        if (key.indexOf('sale:') !== 0) return;
-        var v = JSON.parse(recs[key]), w = gaibu[v.k] || (gaibu[v.k] = {});
-        if (v.sales) w.sales = v.sales;
-        if (v.saleOff) w.saleOff = v.saleOff;
-      });
       var G = {}; ordered(Object.keys(gaibu), order.gaibu, cmpW).forEach(function (k) { G[k] = gaibu[k]; });
       var oh = order.hourRate || {}, H = {};
       ordered(Object.keys(hr).concat(Object.keys(hrRaw)).concat(Object.keys(oh).filter(function (c) { return isObj(oh[c]) || Array.isArray(oh[c]); })).filter(function (c, i, a) { return a.indexOf(c) === i; }), Object.keys(oh)).forEach(function (c) {
@@ -109,7 +89,7 @@
         if (MIR.indexOf(k) >= 0 && !(k in top)) { var w = act !== undefined ? W[act] : null; return (w && w[k] !== undefined) ? clone(w[k]) : undefined; }
         return top[k];
       };
-      var st = {}, all = topKeys.concat(Object.keys(top), ['PM', 'weeks', 'activeWeek', 'gaibu'], MIR);
+      var st = {}, all = topKeys.concat(Object.keys(top), ['PM', 'weeks', 'activeWeek'], MIR);
       all.forEach(function (k) { if (k in st) return; var v = val(k); if (v !== undefined) st[k] = v; });
       return st;
     },

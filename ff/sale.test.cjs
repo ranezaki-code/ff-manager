@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const read=file=>fs.readFileSync(file,'utf8');
-const head=file=>cp.execFileSync('git',['show','HEAD:'+file],{encoding:'utf8',maxBuffer:8e6});
+const head=file=>cp.execFileSync('git',['show','ff84234:'+file],{encoding:'utf8',maxBuffer:8e6});
 function app(html){
   const noop=()=>{}, ctx=vm.createContext({V2FF:{MEM:true},document:{addEventListener:noop,getElementById:()=>null,querySelectorAll:()=>[],documentElement:{style:{},classList:{add:noop}}},
     window:{addEventListener:noop},location:{search:'',protocol:'file:'},navigator:{},localStorage:{getItem:()=>null,setItem:noop},URLSearchParams,console,setTimeout:noop,setInterval:noop,clearTimeout:noop});
@@ -89,12 +89,9 @@ function spec(src){
   vm.runInNewContext(src,{window:{V2:{defineSpec:(_,s)=>result=s,joinList:()=>[]}}});
   return result;
 }
-const v=spec(read('v2/ffspec.js')),old=spec(head('v2/ffspec.js')),k='2027.4.6';
-const row={sales:[{id:'x'}],saleOff:{x:true}},recs=v.split({gaibu:{[k]:row}});
-const stale=old.split({gaibu:{[k]:{wx:[1]}}},recs);
-const joined=v.join({...recs,...stale});
-eq(joined.gaibu[k].sales[0].id,'x');
-eq(joined.gaibu[k].saleOff.x,true);
-eq(joined.gaibu[k].wx[0],1);
-eq(v.join(v.split({gaibu:{}},recs)).gaibu[k].saleOff.x,true);
+// 部屋分け（ffspec）は変えない：sales は g:（週ごとの③）の中に入ったまま往復する
+eq(read('v2/ffspec.js').replace(/\r/g,''),head('v2/ffspec.js').replace(/\r/g,''));
+const v=spec(read('v2/ffspec.js')),k='2027.4.6',row={wx:[1],sales:[{id:'x'}],saleOff:{x:true}};
+const back=v.join(v.split({gaibu:{[k]:row}},{}));
+eq(JSON.stringify(back.gaibu[k]),JSON.stringify(row));
 console.log('合格',passed);
