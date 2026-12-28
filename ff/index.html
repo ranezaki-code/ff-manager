@@ -1656,6 +1656,7 @@ const I18N = {
     'prob.why':'もう1個作った時の売上の見込みと原価を比べて決めます。',
     'prob.group':'{0}時にまとめて作るほうが利益が残ります',
     'prob.slots':'作る時間帯なし',
+    'sale.past':'前の実績','sale.now':'今週の数','sale.pastRow':'{0}回・売れ方 {1}倍','sale.nowRow':'{0}倍で計算','sale.pastNone':'なし','sale.nowNone':'足していません','sale.offRow':'使っていません',
     'sale.title':'今週のセール',
     'sale.rate':'前の実績 {0}回：{1}倍 → 効かせる {2}倍',
     'sale.none':'前の実績なし：数は足していません',
@@ -2276,6 +2277,7 @@ const I18N = {
     'prob.why':'We compare expected extra sales with the cost of making one more.',
     'prob.group':'Making these together at {0}:00 is more profitable.',
     'prob.slots':'No production slots',
+    'sale.past':'Past record','sale.now':'This week','sale.pastRow':'{0}×, sold {1}×','sale.nowRow':'Calculated at {0}×','sale.pastNone':'None','sale.nowNone':'No extra units','sale.offRow':'Not used',
     'sale.title':'Sales this week',
     'sale.rate':'{0} past weeks: {1}× → apply {2}×',
     'sale.none':'No past data. No extra units.',
@@ -2862,6 +2864,7 @@ const I18N = {
     'prob.why':'थप एक बनाउँदा हुने अनुमानित बिक्री र लागत तुलना गर्छौं।',
     'prob.group':'{0} बजे एकैपटक बनाउँदा बढी नाफा हुन्छ।',
     'prob.slots':'बनाउने समय छैन',
+    'sale.past':'पहिलेको तथ्याङ्क','sale.now':'यो हप्ता','sale.pastRow':'{0} पटक, {1} गुणा','sale.nowRow':'{0} गुणाले हिसाब','sale.pastNone':'छैन','sale.nowNone':'थपिएको छैन','sale.offRow':'प्रयोग नगरिएको',
     'sale.title':'यो हप्ताको छुट',
     'sale.rate':'पहिले {0} पटक: {1} गुणा → लागू {2} गुणा',
     'sale.none':'पहिलेको तथ्याङ्क छैन। संख्या थपिएको छैन।',
@@ -5546,28 +5549,26 @@ function saleStats(a){
     if(past.length){
       const {items,calendar}=_skuMemo('セール実績|'+S.activeWeek+'|'+a.cat,()=>probHistory(a.cat,true));
       const rows=calendar.slice(0,-1);
-      rows.forEach((week,i)=>{
-        const events=past.filter(b=>week.dates.some(d=>saleDay(b,d)));
-        if(!events.length)return;
-        const group=items.filter(it=>it.weeks[i].n!=null&&it.weeks[i].c>0&&events.some(b=>saleMatch(b,getP(it.id))));
-        if(!group.length)return;
-        function rate(j){
-          let n=0,c=0,part=0;
-          for(const it of group){
-            const w=it.weeks[j], p=getP(it.id);
-            if(j!==i&&(rows[j].sale||saleOfWeek(p,rows[j].dates)))return null;
-            if(w.n==null||!w.c)continue;
-            n+=w.n+(w.out?w.u||0:0); c+=w.c;
-            if(j===i)w.days.forEach((x,d)=>{ if(events.some(b=>saleMatch(b,p)&&saleDay(b,week.dates[d])))part+=x; });
-          }
-          return c?{r:n/c,w:part/c}:null;
+      // 1回のセール＝実績1回。セールは火〜月、実績の週は月〜日なので、またがった週の分は足し合わせて1つの倍率にする
+      for(const b of past){
+        const at=rows.map((w,i)=>i).filter(i=>rows[i].dates.some(d=>saleDay(b,d)));
+        const group=items.filter(it=>saleMatch(b,getP(it.id))&&at.some(i=>it.weeks[i].n!=null&&it.weeks[i].c>0));
+        if(!at.length||!group.length)continue;
+        let sold=0, all=0, part=0;   // 売れた数・その週の客数・そのうちセールの日の客数
+        for(const i of at)for(const it of group){
+          const w=it.weeks[i]; if(w.n==null||!w.c)continue;
+          sold+=w.n+(w.out?w.u||0:0); all+=w.c;
+          w.days.forEach((x,d)=>{ if(saleDay(b,rows[i].dates[d]))part+=x; });
         }
-        const cur=rate(i), near=rows.map((_,j)=>j).filter(j=>j!==i).sort((x,y)=>Math.abs(x-i)-Math.abs(y-i));
         const normal=[];
-        for(const j of near){ const v=rate(j); if(v)normal.push(v.r); if(normal.length===4)break; }
+        for(const j of rows.map((_,j)=>j).filter(j=>!at.includes(j)).sort((x,y)=>Math.abs(x-at[0])-Math.abs(y-at[0]))){
+          if(rows[j].sale||group.some(it=>saleOfWeek(getP(it.id),rows[j].dates)))continue;
+          let n=0,c=0; for(const it of group){ const w=it.weeks[j]; if(w.n!=null&&w.c){ n+=w.n+(w.out?w.u||0:0); c+=w.c; } }
+          if(c)normal.push(n/c); if(normal.length===4)break;
+        }
         const base=normal.reduce((x,y)=>x+y,0)/normal.length;
-        if(cur?.w&&base>0)ratios.push(Math.max(1,1+(cur.r/base-1)/cur.w));
-      });
+        if(base>0&&part>0)ratios.push(Math.max(1,1+(sold-base*all)/(base*part)));
+      }
     }
     const n=ratios.length, avg=n?ratios.reduce((x,y)=>x+y,0)/n:1;
     return {n,avg,factor:Math.min(SALE_RULE.max,1+(avg-1)*n/(n+SALE_RULE.prior))};
@@ -5590,10 +5591,13 @@ function salePanel(w,dates){
   (w?.sales||[]).forEach((a,i)=>{
     if(!dates.some(d=>saleDay(a,_gbYmd(d))))return;
     const off=w.saleOff?.[a.id]===true, s=saleStats(a);
-    const info=s.n?tf('sale.rate',s.n,s.avg.toFixed(1),s.factor.toFixed(1)):t('sale.none');
-    html+='<div style="margin-top:8px"><b>'+escapeHtmlP(String(a.label||a.cat))+'</b> '+_gbMd(a.from)+'〜'+_gbMd(a.to)+' '+(off?'':info+' '+t('sale.skip'))+' <button type="button" onclick="saleToggle('+i+')">'+t(off?'sale.use':'sale.off')+'</button></div>';
+    const cell=(h,v,c)=>'<div style="min-width:120px"><div style="font-size:12px;color:#64748b">'+h+'</div><div style="font-size:15px;font-weight:800;color:'+c+'">'+v+'</div></div>', up=!off&&s.factor>1.005;
+    html+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 0;border-top:1px solid #e5e7eb"><div style="flex:1 1 220px;min-width:0"><div style="font-size:16px;font-weight:800;color:#0f172a">'+escapeHtmlP(String(a.label||a.cat))+'</div><div style="font-size:13px;color:#475569">'+_gbMd(a.from)+'〜'+_gbMd(a.to)+'</div></div>'
+      +cell(t('sale.past'),s.n?tf('sale.pastRow',s.n,s.avg.toFixed(1)):t('sale.pastNone'),'#334155')
+      +cell(t('sale.now'),off?t('sale.offRow'):s.n?tf('sale.nowRow',s.factor.toFixed(1)):t('sale.nowNone'),up?'#166534':'#475569')
+      +'<button type="button" onclick="saleToggle('+i+')" style="min-height:44px;min-width:88px;padding:8px 14px;border:1px solid #94a3b8;border-radius:8px;background:#fff;color:#334155;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">'+t(off?'sale.use':'sale.off')+'</button></div>';
   });
-  return html?'<div class="card"><b>'+t('sale.title')+'</b>'+html+'</div>':'';
+  return html?'<div class="card"><div style="font-size:16px;font-weight:800;color:#0f172a">'+t('sale.title')+'</div><div style="font-size:13px;color:#475569;margin:2px 0 8px">'+t('sale.skip')+'</div>'+html+'</div>':'';
 }
 function keepSales(dst,src){
   for(const [k,w] of Object.entries(src?.gaibu||{})){
