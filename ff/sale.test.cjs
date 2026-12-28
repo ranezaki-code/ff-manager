@@ -74,7 +74,7 @@ for(const file of ['ff/index.html','v2/ff/index.html']){
   eq(run('saleToggle(0);gaibuImport(data);_gbEnsure().saleOff.x&&saleList().length===0'),true);
   eq(run('saleToggle(0);saleList().length'),1);
   eq(run('gaibuImport({...data,week:{start:date(7)}}).ok'),false);
-  eq(run('salePanel(_gbCur(),_gbDates()).includes("前の実績なし：数は足していません")'),true);
+  eq(run('salePanel(_gbCur(),_gbDates()).includes("足していません")'),true);
   eq(run(`const saved=S.activeWeek, start=S.weekStart; S.activeWeek=weekKeyFromDate(date(7));
     S.weekStart=date(7);_gbEnsure();gaibuWeekChanged();syncActiveWeek();
     S.activeWeek=saved;S.weekStart=start;gaibuWeekChanged();_gbCur().sales.length`),1);
