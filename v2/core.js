@@ -110,7 +110,8 @@
   // op＝{base:{rev,d,del}|null, next:文字列|null(＝消す), t:入力した時刻}、remote＝ネット上の今の記録（無ければ null）
   //   base.rev が -1 ＝続きの送りの基準が「画面が見ていた中身」（flush の後の付けかえで作る）。保存先のどの版とも同じにならないので、必ず合わせる
   // 戻り値 {write:文字列|null} ＝書く／{noop:true} ＝書かない。lost＝負けた側の入力（履歴に残す）
-  function resolve(op, remote) {
+  // fixBase＝入れ物ごとの決まり（spec.mergeBase。無ければ今までどおり）。合わせる前に「元の数」を補う
+  function resolve(op, remote, fixBase) {
     var baseRev = op.base ? op.base.rev : 0, rRev = remote ? remote.rev : 0;
     var rDel = !remote || !!remote.del;
     if (op.force) { if (op.next === null) return rDel ? { noop: true } : { write: null }; return (!rDel && remote.d === op.next) ? { noop: true } : { write: op.next }; }
@@ -132,6 +133,7 @@
     var b, m, t;
     try { b = (op.base && !op.base.del) ? JSON.parse(op.base.d) : undefined; m = JSON.parse(op.next); t = JSON.parse(remote.d); }
     catch (e) { return { noop: true, lost: { kind: 'unreadable', mine: op.next } }; }
+    if (fixBase) b = fixBase(op.rec, b, m, t);
     var lost = [], mineWins = (op.t || 0) > (remote.ct || 0);
     var out = S(merge3(b, m, t, mineWins, 9, '', lost, !!(op.base && op.base.rev === -1)));
     var L = lost.length ? { kind: 'field', items: lost } : null;
@@ -451,7 +453,7 @@
       var idx = docs[idxId] || { recs: {}, dels: {}, seq: 0 }, log = docs[logId] || { e: [] }, w = {}, touched = false;
       idx.recs = idx.recs || {}; idx.dels = idx.dels || {}; log.e = log.e || [];
       ops.forEach(function (op) {
-        var rId = self.id('r', cname, op.rec), remote = docs[rId], r = resolve(op, remote);
+        var rId = self.id('r', cname, op.rec), remote = docs[rId], r = resolve(op, remote, c.spec && c.spec.mergeBase);
         if (r.write !== undefined) {
           var rev = (remote ? remote.rev : 0) + 1, del = r.write === null, d = del ? (remote ? remote.d : '') : r.write;
           w[rId] = { rev: rev, d: d, del: del, ct: op.t, by: self.device };

@@ -434,12 +434,17 @@ hr{border:none;border-top:1px solid var(--border);margin:12px 0}
 /* 入力途中の値を守る共通ガード（全システム共通・同期対象外）
    - 文字を打つたびに sessionStorage へ退避し、画面の作り直し・再描画の後に同じ欄へ戻す（フォーカスも戻す）
    - 欄が確定（change）されたら退避を消す。30分で失効
+   - 2026-12-28：下書きの名前に 店・週・入れ方 を入れる（ちがう店・週の同じ欄には戻さない）。
+     打ち始めの時に保存されていた数（b）も持ち、戻す時に保存の数が変わっていたら、戻さずに保存の数を知らせる
    → 統合アプリの同期や他タブの保存で画面が描き直されても、入力途中の文字が構造的に消えない */
 (function(){
   var KEY='__draft::'+location.pathname, TTL=30*60*1000, drafts={}, lastFocusKey=null, timer=null;
   try{ drafts=JSON.parse(sessionStorage.getItem(KEY)||'{}')||{}; lastFocusKey=sessionStorage.getItem(KEY+'#focus')||null; }catch(e){ drafts={}; }
   function isText(el){ if(!el||!el.tagName)return false; var t=el.tagName; if(t==='TEXTAREA')return true; if(t!=='INPUT')return false; var ty=(el.type||'text').toLowerCase(); return ['text','number','search','tel','url','email','date','time','month'].indexOf(ty)>=0; }
-  function keyOf(el){
+  function scope(){ try{ return _ffDraftScope(); }catch(e){ return ''; } }   // 本体を読み込む前は ''（どの店の下書きとも合わない）
+  function keyOf(el){ return scope()+'|'+boxOf(el); }
+  function saves(el){ return el.hasAttribute('onchange')||el.hasAttribute('oninput'); }
+  function boxOf(el){
     if(el.id)return '#'+el.id;
     var a=el.getAttribute('onchange')||el.getAttribute('oninput')||el.getAttribute('onblur'); if(a)return 'h:'+a;
     var ds=(el.dataset&&Object.keys(el.dataset).length)?JSON.stringify(el.dataset):''; if(ds)return 'd:'+ds;
@@ -448,19 +453,32 @@ hr{border:none;border-top:1px solid var(--border);margin:12px 0}
   }
   function persist(){ try{ sessionStorage.setItem(KEY,JSON.stringify(drafts)); sessionStorage.setItem(KEY+'#focus',lastFocusKey||''); }catch(e){} }
   function prune(){ var now=Date.now(); Object.keys(drafts).forEach(function(k){ if(now-(drafts[k].t||0)>TTL)delete drafts[k]; }); }
-  document.addEventListener('input',function(e){ var el=e.target; if(!isText(el)||el.__draftRestoring)return; var k=keyOf(el); lastFocusKey=k; drafts[k]={v:el.value,t:Date.now()}; persist(); },true);
-  document.addEventListener('change',function(e){ var el=e.target; if(!isText(el))return; var k=keyOf(el); if(drafts[k]){ delete drafts[k]; persist(); } },true);
-  document.addEventListener('focusin',function(e){ if(isText(e.target))lastFocusKey=keyOf(e.target); },true);
+  document.addEventListener('input',function(e){ var el=e.target; if(!isText(el)||el.__draftRestoring)return; var k=keyOf(el); lastFocusKey=k; drafts[k]={v:el.value,b:el.__draftBase===undefined?el.defaultValue:el.__draftBase,t:Date.now()}; persist(); },true);
+  var leaving=false;   // 画面が消える時の保存は、下書きも残す（端末への書き込みが間に合わなかった時の控え。戻った時に欄と同じなら捨てる）
+  function drop(el){ var k=keyOf(el); if(drafts[k]&&!leaving){ delete drafts[k]; persist(); } }
+  window.__draftDrop=drop; window.__draftLeaving=function(on){ leaving=on; };
+  window.__draftSaved=function(el){ var d=drafts[keyOf(el)]; if(d){ d.s=1; persist(); } };   // 消える時に保存ずみ：次に開いて数がちがえば、字は戻さず知らせるだけ（ほかの端末が直した数を消さない）
+  document.addEventListener('change',function(e){ var el=e.target; if(!isText(el))return; el.__draftBase=el.value; drop(el); },true);
+  document.addEventListener('focusin',function(e){ var el=e.target; if(!isText(el))return; lastFocusKey=keyOf(el); if(!el._ffTyped)el.__draftBase=el.value; },true);
   function restore(){
     timer=null; prune(); var keys=Object.keys(drafts); if(!keys.length)return;
     var els=document.querySelectorAll('input,textarea'), map={}, i;
     for(i=0;i<els.length;i++){ if(isText(els[i]))map[keyOf(els[i])]=els[i]; }
-    var refocus=null;
-    keys.forEach(function(k){ var el=map[k]; if(!el)return; var d=drafts[k];
-      if(el.value!==d.v){ el.__draftRestoring=true; el.value=d.v; try{ el.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} el.__draftRestoring=false; }
-      if(k===lastFocusKey)refocus=el; });
+    var refocus=null, last=lastFocusKey, back=false;
+    keys.forEach(function(k){ var el=map[k], d=drafts[k]; if(!el||!d)return;
+      if(el.value===d.v&&saves(el)&&document.activeElement!==el){ drop(el); return; }   // もう保存されている
+      if(el.value!==d.v&&saves(el)){
+        if(!el.getClientRects().length)return;   // 見えていない欄には戻さない（戻しても気づけない）
+        var a=document.activeElement;
+        // 保存の数が打ち始めの時と変わった／もう別の欄を打っている：戻さずに知らせる（欄は保存の数のまま）
+        if(d.s||!_ffSame(el.value,d.b)||(a!==el&&isText(a))){ var now=el.value; drop(el); if(!_ffSame(now,d.v))_ffTellSaved(d.v,now,el); return; }
+        el.__draftBase=d.b; back=true;
+      }
+      if(el.value!==d.v){ el.__draftRestoring=true; el.value=d.v; try{ el.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} el.__draftRestoring=false;
+        if(saves(el)&&k!==last)el.focus({preventScroll:true}); }   // 選ばれていない欄に、保存していない字を残さない（次の欄へ移る時に保存される）
+      if(k===last)refocus=el; });
     // 描き直しでフォーカスが外れていたら、同じ欄の末尾へ戻す
-    if(refocus&&(!document.activeElement||document.activeElement===document.body)){ try{ refocus.focus(); var n=refocus.value.length; if(refocus.setSelectionRange)refocus.setSelectionRange(n,n); }catch(e){} }
+    if(refocus&&(back||!document.activeElement||document.activeElement===document.body)){ try{ refocus.focus(); var n=refocus.value.length; if(refocus.setSelectionRange)refocus.setSelectionRange(n,n); }catch(e){} }
   }
   function schedule(){ if(!timer)timer=setTimeout(restore,60); }
   function start(){ try{ new MutationObserver(function(ms){ for(var i=0;i<ms.length;i++){ if(ms[i].addedNodes&&ms[i].addedNodes.length){ schedule(); return; } } }).observe(document.body,{childList:true,subtree:true}); }catch(e){} schedule(); }
@@ -814,6 +832,7 @@ html.embedded-in-hub .card:has(button[onclick="resetSetup()"]){display:none!impo
         💡 <b>セルの見方</b>：大きい数字＝その時間帯に作る個数／☑＝作り終わったらチェック<br>
         <b>数字をタップ</b>すると「🔔 完売した」「📦 余った」「⊘ 在庫がなくて作れなかった」を記録できます（取り消しも同じ場所）<br>
         完売・余りの記録は、<b>同じ商品・同じ曜日・同じ時間帯で、直近4週のうち2週以上続いた時だけ</b>翌週以降の数に効きます（2週で±10%、3週で±20%、4週で±30%）。1回だけなら数は変わりません。「学習±%」の表示がその印です<br>
+        <b>「品切れ防止」の印</b>＝計算では0個でも、棚を空けないために最低の数だけ作るマス<br>
         <b>作る時間帯を変えた商品は、最初の4週は少し多めに出ます</b>（週の目標は直近4週に売れた数から。残した時間帯に全部配るため。4週で目標が新しい作り方に追いつきます）
       </div>
       <div id="prod-day-content"></div>
@@ -1173,6 +1192,9 @@ const I18N = {
     'jisseki.teikaSales':'定価販売',
     'jisseki.enterTeika':'定価販売で入れる','jisseki.enterMake':'作成数で入れる','jisseki.madeCount':'作成数',
     'jisseki.savedMadeCount':'保存されているのは 作成数 {0}',
+    'common.boxUpdated':'保存されているのは {1} です。{0} なら もう一度 入れてください',
+    'common.savedIs':'保存されているのは {0} です',
+    'jisseki.notNumber':'数字で入れてください（前の数のままです）',
     'jisseki.wasteOnly':'定価販売が 0 で廃棄だけです。合っていますか',
     'jisseki.makeTooLow':'作成数は 値引と廃棄の合計 以上にしてください',
     'jisseki.entryMode':'実績の入れ方',
@@ -1570,7 +1592,7 @@ const I18N = {
     'mk.tabPrint':'🖨 印刷 / PDF',
     'mk.tabPrintPrep':'🍱 事前準備だけ印刷',
     'mk.tabPrintThaw':'❄️ 前日解凍だけ印刷',
-    'mk.guideHtml':'💡 <b>セルの見方</b>：大きい数字＝その時間帯に作る個数／☑＝作り終わったらチェック<br><b>数字をタップ</b>すると「🔔 完売した」「📦 余った」「⊘ 在庫がなくて作れなかった」を記録できます（取り消しも同じ場所）<br>完売・余りの記録は、<b>同じ商品・同じ曜日・同じ時間帯で、直近4週のうち2週以上続いた時だけ</b>翌週以降の数に効きます（2週で±10%、3週で±20%、4週で±30%）。1回だけなら数は変わりません。「学習±%」の表示がその印です<br><b>作る時間帯を変えた商品は、最初の4週は少し多めに出ます</b>（週の目標は直近4週に売れた数から。残した時間帯に全部配るため。4週で目標が新しい作り方に追いつきます）',
+    'mk.guideHtml':'💡 <b>セルの見方</b>：大きい数字＝その時間帯に作る個数／☑＝作り終わったらチェック<br><b>数字をタップ</b>すると「🔔 完売した」「📦 余った」「⊘ 在庫がなくて作れなかった」を記録できます（取り消しも同じ場所）<br>完売・余りの記録は、<b>同じ商品・同じ曜日・同じ時間帯で、直近4週のうち2週以上続いた時だけ</b>翌週以降の数に効きます（2週で±10%、3週で±20%、4週で±30%）。1回だけなら数は変わりません。「学習±%」の表示がその印です<br><b>「品切れ防止」の印</b>＝計算では0個でも、棚を空けないために最低の数だけ作るマス<br><b>作る時間帯を変えた商品は、最初の4週は少し多めに出ます</b>（週の目標は直近4週に売れた数から。残した時間帯に全部配るため。4週で目標が新しい作り方に追いつきます）',
     'mk.sortCat':'カテゴリ別',
     'mk.sortSlot':'🕐 時間帯別',
     'mk.overdue':'忘れてます：',
@@ -1597,6 +1619,7 @@ const I18N = {
     'mk.colMake':'作成',
     'mk.colDone':'完成 {0}',
     'mk.colDisc':'値引 {0}〜',
+    'mk.guard':'品切れ防止','mk.guardWhy':'計算では 0個。品切れ防止で {0}個にしています',
     'mk.invest':'投資+{0}',
     'mk.skipBadge':'在庫欠品',
     'mk.leftBadge':'余り',
@@ -1802,6 +1825,9 @@ const I18N = {
     'jisseki.teikaSales':'Full price sold',
     'jisseki.enterTeika':'Enter full-price sales','jisseki.enterMake':'Enter quantity made','jisseki.madeCount':'Made',
     'jisseki.savedMadeCount':'Saved quantity made: {0}',
+    'common.boxUpdated':'Saved: {1}. If it should be {0}, please enter it again.',
+    'common.savedIs':'Saved: {0}',
+    'jisseki.notNumber':'Please enter a number (the previous number was kept).',
     'jisseki.wasteOnly':'Full-price sales are 0 and only waste is entered. Is that correct?',
     'jisseki.makeTooLow':'Quantity made must be at least the total of discount sales and waste.',
     'jisseki.entryMode':'Actuals entry method',
@@ -2174,7 +2200,7 @@ const I18N = {
     'mk.tabPrint':'🖨 Print / PDF',
     'mk.tabPrintPrep':'🍱 Print prep only',
     'mk.tabPrintThaw':'❄️ Print thaw-ahead only',
-    'mk.guideHtml':'💡 <b>How to read a cell</b>: big number = how many to make in that slot / ☑ = check when done<br><b>Tap the number</b> to record "🔔 Sold out", "📦 Left over" or "⊘ Out of stock, couldn\'t make" (undo is in the same place)<br>Sold-out and left-over records change the numbers from next week <b>only when the same item, day and time slot repeat in 2 or more of the last 4 weeks</b> (2 weeks ±10%, 3 weeks ±20%, 4 weeks ±30%). Once alone changes nothing. The "Learn ±%" mark shows this<br><b>Items whose make times were changed show a little more for the first 4 weeks</b> (the weekly target comes from the last 4 weeks of sales and is spread over the remaining slots; it catches up in 4 weeks)',
+    'mk.guideHtml':'💡 <b>How to read a cell</b>: big number = how many to make in that slot / ☑ = check when done<br><b>Tap the number</b> to record "🔔 Sold out", "📦 Left over" or "⊘ Out of stock, couldn\'t make" (undo is in the same place)<br>Sold-out and left-over records change the numbers from next week <b>only when the same item, day and time slot repeat in 2 or more of the last 4 weeks</b> (2 weeks ±10%, 3 weeks ±20%, 4 weeks ±30%). Once alone changes nothing. The "Learn ±%" mark shows this<br><b>"Min. stock"</b> = calculated 0, but a minimum is made so the shelf is not empty<br><b>Items whose make times were changed show a little more for the first 4 weeks</b> (the weekly target comes from the last 4 weeks of sales and is spread over the remaining slots; it catches up in 4 weeks)',
     'mk.sortCat':'By category',
     'mk.sortSlot':'🕐 By time',
     'mk.overdue':'Forgotten: ',
@@ -2201,6 +2227,7 @@ const I18N = {
     'mk.colMake':'Make',
     'mk.colDone':'Ready {0}',
     'mk.colDisc':'Discount {0}~',
+    'mk.guard':'Min. stock','mk.guardWhy':'Calculated 0. Stockout prevention sets it to {0}.',
     'mk.invest':'Invest +{0}',
     'mk.skipBadge':'Out of stock',
     'mk.leftBadge':'Left over',
@@ -2396,6 +2423,9 @@ const I18N = {
     'jisseki.productName':'उत्पादन','jisseki.teikaSales':'पूर्ण मूल्यमा बिक्री',
     'jisseki.enterTeika':'पूर्ण मूल्यको बिक्री लेख्नुहोस्','jisseki.enterMake':'बनाएको संख्या लेख्नुहोस्','jisseki.madeCount':'बनाएको संख्या',
     'jisseki.savedMadeCount':'सुरक्षित गरिएको बनाएको संख्या: {0}',
+    'common.boxUpdated':'सुरक्षित संख्या {1} हो। {0} हो भने फेरि लेख्नुहोस्।',
+    'common.savedIs':'सुरक्षित संख्या {0} हो',
+    'jisseki.notNumber':'संख्या लेख्नुहोस् (पहिलेको संख्या नै राखिएको छ)।',
     'jisseki.wasteOnly':'पूर्ण मूल्यको बिक्री ० छ र फालिएको संख्या मात्र लेखिएको छ। ठीक छ?',
     'jisseki.makeTooLow':'बनाएको संख्या छुटमा बेचेको र फालेको कुल संख्या भन्दा कम हुनु हुँदैन।',
     'jisseki.entryMode':'वास्तविक संख्या लेख्ने तरिका',
@@ -2744,7 +2774,7 @@ const I18N = {
     'mk.tabPrint':'🖨 प्रिन्ट / PDF',
     'mk.tabPrintPrep':'🍱 तयारी मात्र प्रिन्ट',
     'mk.tabPrintThaw':'❄️ अघिल्लो दिन पगाल्ने मात्र प्रिन्ट',
-    'mk.guideHtml':'💡 <b>कोठा कसरी हेर्ने</b>: ठूलो संख्या = त्यो समयमा बनाउने संख्या / ☑ = बनाइसकेपछि चिनो<br><b>संख्या थिच्नुहोस्</b> — "🔔 बिक्री समाप्त भयो", "📦 बाँकी रह्यो", "⊘ स्टक नभएर बनाउन सकिएन" रेकर्ड गर्न सकिन्छ (रद्द पनि त्यहीँ)<br>बिक्री समाप्त र बाँकीको रेकर्डले <b>उही सामान, उही बार, उही समयमा पछिल्लो ४ हप्तामध्ये २ हप्ता वा बढी दोहोरिएमा मात्र</b> अर्को हप्ताको संख्या बदल्छ (२ हप्ता ±10%, ३ हप्ता ±20%, ४ हप्ता ±30%)। एक पटक मात्र भए संख्या बदलिँदैन। "सिकाइ ±%" चिनोले यो देखाउँछ<br><b>बनाउने समय बदलेको सामान पहिलो ४ हप्ता अलि बढी देखिन्छ</b> (हप्ताको लक्ष्य पछिल्लो ४ हप्ताको बिक्रीबाट आउँछ र बाँकी समयमा बाँडिन्छ; ४ हप्तामा मिल्छ)',
+    'mk.guideHtml':'💡 <b>कोठा कसरी हेर्ने</b>: ठूलो संख्या = त्यो समयमा बनाउने संख्या / ☑ = बनाइसकेपछि चिनो<br><b>संख्या थिच्नुहोस्</b> — "🔔 बिक्री समाप्त भयो", "📦 बाँकी रह्यो", "⊘ स्टक नभएर बनाउन सकिएन" रेकर्ड गर्न सकिन्छ (रद्द पनि त्यहीँ)<br>बिक्री समाप्त र बाँकीको रेकर्डले <b>उही सामान, उही बार, उही समयमा पछिल्लो ४ हप्तामध्ये २ हप्ता वा बढी दोहोरिएमा मात्र</b> अर्को हप्ताको संख्या बदल्छ (२ हप्ता ±10%, ३ हप्ता ±20%, ४ हप्ता ±30%)। एक पटक मात्र भए संख्या बदलिँदैन। "सिकाइ ±%" चिनोले यो देखाउँछ<br><b>"न्यूनतम"</b> = गणना ० भए पनि सामान नसकियोस् भनेर कम्तीमा बनाउने कोठा<br><b>बनाउने समय बदलेको सामान पहिलो ४ हप्ता अलि बढी देखिन्छ</b> (हप्ताको लक्ष्य पछिल्लो ४ हप्ताको बिक्रीबाट आउँछ र बाँकी समयमा बाँडिन्छ; ४ हप्तामा मिल्छ)',
     'mk.sortCat':'वर्ग अनुसार',
     'mk.sortSlot':'🕐 समय अनुसार',
     'mk.overdue':'बिर्सनुभयो: ',
@@ -2771,6 +2801,7 @@ const I18N = {
     'mk.colMake':'बनाउने',
     'mk.colDone':'तयार {0}',
     'mk.colDisc':'छुट {0}~',
+    'mk.guard':'न्यूनतम','mk.guardWhy':'गणना ० हो। सामान नसकियोस् भनेर {0} बनाइएको छ।',
     'mk.invest':'लगानी +{0}',
     'mk.skipBadge':'स्टक छैन',
     'mk.leftBadge':'बाँकी',
@@ -3083,7 +3114,7 @@ function _mergeKeyed(lo,ro,bo,depth,path,conflicts,tomb){
   new Set([...Object.keys(lo),...Object.keys(ro)]).forEach(k=>{
     if(tomb&&tomb.has(k))return;
     if(!(k in lo)){out[k]=ro[k];return;} if(!(k in ro)){out[k]=lo[k];return;}
-    const v=_merge3(lo[k],ro[k],(bo||{})[k],depth-1,path+'.'+k,conflicts); if(v!==undefined)out[k]=v;
+    const v=_merge3(lo[k],ro[k],(bo||{})[k],6,path+'.'+k,conflicts); if(v!==undefined)out[k]=v;   // 週の中（投資・ごはん・メニュー）もマスごとに合わせる（前は depth-1 で、まとめて片方だけ残った）
   });
   return out;
 }
@@ -3105,7 +3136,8 @@ function _merge3(local,remote,base,depth,path,conflicts){
   if(ls===bs)return remote;
   if(rs===bs)return local;
   if(depth>0&&_isPlainObj(local)&&_isPlainObj(remote)){
-    const b=_isPlainObj(base)?base:{}; const out={};
+    // 実績の行がまだ無かった商品：はじめの 0 は「入れた数」ではない。0 を元の数として合わせ、相手が入れた数を 0 で消さない（2026-12-28）
+    const b=_isPlainObj(base)?base:(/\.ji\.[^.]+$/.test(path)?{teika:0,nebiki:0,haiki:0}:{}); const out={};
     new Set([...Object.keys(local),...Object.keys(remote)]).forEach(k=>{
       const v=_merge3(local[k],remote[k],b[k],depth-1,path+'.'+k,conflicts);
       if(v!==undefined)out[k]=v;
@@ -3405,8 +3437,56 @@ function _initMultiTabGuard(){
 // ============================================================
 function morphInto(el,html){
   const tpl=document.createElement('template'); tpl.innerHTML=html;
+  const a=document.activeElement, keep=a&&el.contains(a)&&_ffTextBox(a)&&a._ffTyped?a.value:null, restored=!!(a&&a._ffRestored);
   _morphChildren(el,tpl.content);
+  // 上に行が増えた等で欄が動くと、選ばれた状態が外れる。打っている途中の字を戻して、続けられるようにする
+  if(keep!==null&&document.activeElement!==a&&a.isConnected){
+    a._ffLatest=a.value; a._ffTyped=true; a._ffRestored=restored;
+    a.focus({preventScroll:true}); if(a.value!==keep)a.value=keep;
+  }
 }
+// ============================================================
+// 欄の字と保存の中身を、必ず同じにする（2026-12-28：欄の字と保存の数がちがったまま、気づけなかった）
+//   _ffTyped＝打ったが、まだ保存していない　／　_ffLatest＝選ばれている間に届いた最新の中身
+//   _ffRestored＝画面を作り直した後に、下書きから戻した字（その後に人が打ったら false）
+//   欄を離れた時：打った字があれば保存する。打っていなければ、最新の中身に直して知らせる
+//   戻した字は、戻した後に保存の数が変わっていたら保存しない（相手の数を、前の字で消さない）
+// ============================================================
+function _ffTextBox(e){ return !!e&&(e.tagName==='TEXTAREA'||(e.tagName==='INPUT'&&/^(text|number)$/.test(e.type))); }
+function _ffDraftScope(){ return JSON.stringify([currentStoreId,S.activeWeek,_jiEntryMode]); }
+function _ffSame(a,b){ return a===b||(a!==''&&b!==''&&Number(toHalf(a))===Number(toHalf(b))); }   // 0160 と 160 は同じ
+function _ffBoxName(e){ const m=/^ji-input-(.+)-(teika|nebiki|haiki)$/.exec(e&&e.id||''),p=m&&S.PM.find(x=>String(x.id)===m[1]); return p&&p.name?p.name+'：':''; }   // 店や週を切りかえて戻った時に、どの商品の事か分かるように
+function _ffTellSaved(was,now,e){ showToast(_ffBoxName(e)+(was===''?tf('common.savedIs',now):tf('common.boxUpdated',was,now===''?'—':now)),'warn',6000); }
+function _ffFireChange(e){ e._ffTyped=false; window.__draftDrop(e); e.dispatchEvent(new Event('change',{bubbles:true})); }
+function _ffStale(e){ return !!e._ffRestored&&e._ffLatest!==undefined&&!_ffSame(e._ffLatest,e.__draftBase); }
+function _ffCommit(e){
+  if(!_ffStale(e)){ _ffFireChange(e); return; }
+  const was=e.value,now=e._ffLatest; e._ffTyped=e._ffRestored=false; e._ffLatest=undefined; e.value=now; window.__draftDrop(e);
+  if(!_ffSame(was,now))_ffTellSaved(was,now,e);
+}
+// 週・店・入れ方を切りかえる前に、打っている途中の字を「いまの週」に保存して、欄を離れる（iPad はボタンを押しても欄が選ばれたまま）
+function _ffLeaveBox(){
+  const a=document.activeElement; if(!_ffTextBox(a))return;
+  if(a._ffTyped)_ffCommit(a); else window.__draftDrop(a);
+  a.blur();
+}
+// 親の画面で店を切りかえた時（この枠ごと消える）・閉じた時・読み込み直しの時：打っている途中の字を、いまの店・いまの週に保存する。
+// 保存できない時（戻した字で、保存の数が変わっていた）は下書きのまま残し、次に開いた時に知らせる
+window.addEventListener('pagehide',()=>{
+  const a=document.activeElement; if(!_ffTextBox(a)||_ffStale(a))return;
+  if(!a._ffTyped){ window.__draftDrop(a); return; }
+  window.__draftLeaving(true); try{ _ffFireChange(a); window.__draftSaved(a); }finally{ window.__draftLeaving(false); }
+});
+document.addEventListener('input',e=>{ const o=e.target; if(_ffTextBox(o)){ o._ffTyped=true; o._ffRestored=!!o.__draftRestoring; } },true);
+document.addEventListener('change',e=>{ const o=e.target; if(_ffTextBox(o)){ o._ffTyped=o._ffRestored=false; if(o.hasAttribute('onchange'))o._ffLatest=undefined; } },true);
+document.addEventListener('focusout',e=>{
+  const o=e.target; if(!_ffTextBox(o))return;
+  if(o._ffTyped){ _ffCommit(o); return; }
+  const v=o._ffLatest; o._ffLatest=undefined;
+  if(v===undefined||v===o.value||!o.isConnected)return;
+  const was=o.value; o.value=v;
+  if(!_ffSame(was,v))_ffTellSaved(was,v,o);   // 書き方だけのちがい（0160 と 160）は知らせない
+},true);
 function _morphKey(n){
   if(n.nodeType!==1)return null;
   const id=n.getAttribute('id'); if(id)return '#'+id;
@@ -3419,7 +3499,9 @@ function _morphNode(o,n){
   for(const a of Array.from(n.attributes)){ if(o.getAttribute(a.name)!==a.value)o.setAttribute(a.name,a.value); }
   const tag=o.tagName;
   if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'){
-    const editing=(document.activeElement===o);          // 入力中の欄は値を上書きしない
+    // 入力中の欄は値を上書きしない。ただし、打っていないのに画面の外へ移った欄（枠の外のタブを押した等）は最新にする
+    const editing=(document.activeElement===o)&&(document.hasFocus()||!!o._ffTyped);
+    if(_ffTextBox(o)){ if(editing)o._ffLatest=n.value; else { o._ffLatest=undefined; o._ffTyped=o._ffRestored=false; } }
     if(tag==='INPUT'&&(o.type==='checkbox'||o.type==='radio')){ if(o.checked!==n.checked)o.checked=n.checked; return; }
     if(tag==='SELECT'){ _morphChildren(o,n); if(!editing&&o.value!==n.value)o.value=n.value; return; }
     if(!editing&&o.value!==n.value)o.value=n.value;
@@ -4948,6 +5030,9 @@ function setRice(dayIdx,slotH,level){
 }
 function riceButtons(dayIdx,slotH){ const rec=riceRec(dayIdx,slotH); const cur=rec?rec.level:'';
   return `<span style="display:inline-flex;gap:2px;margin-top:2px" title="ごはんの残り（作る直前に、作る人が押す）。多い＝この時間帯の弁当・丼に＋1、少ない＝−1。もう一度押すと取り消し">${Object.keys(RICE_LEVELS).map(k=>`<button type="button" onclick="event.stopPropagation();setRice(${dayIdx},${slotH},'${k}')" style="font-size:10px;font-weight:700;padding:2px 6px;min-height:22px;border-radius:8px;border:1px solid ${cur===k?'#b45309':'#e2e8f0'};background:${cur===k?'#fde68a':'#fff'};color:${cur===k?'#78350f':'#64748b'};cursor:pointer;font-family:inherit;white-space:nowrap">${k==='more'?'🍚':''}${t('rice.'+k)}</button>`).join('')}</span>`; }
+// 作成表の印「品切れ防止」（2026-12-28 店長）：需要の計算が0で、品切れ防止の最低だけで数が付いたマス。戻り値＝その最低の数（無ければ0）。作成数は変えない
+function guardCnt(pid,dayIdx,slotH){ const b=_prodCntBase(pid,dayIdx,slotH); return b.natural===0&&b.total>0&&getProdCnt(pid,dayIdx,slotH)>0?b.total:0; }
+function guardBadge(pid,dayIdx,slotH){ const n=guardCnt(pid,dayIdx,slotH); return n?`<span class="ff-guard" title="${tf('mk.guardWhy',n)}" style="display:inline-block;background:#ccfbf1;color:#115e59;border:1px solid #5eead4;border-radius:8px;padding:0 5px;font-size:11px;font-weight:700;line-height:1.5;white-space:nowrap">${t('mk.guard')}</span>`:''; }
 function riceBadge(pid,dayIdx,slotH){ const r=riceAdj(pid,dayIdx,slotH); if(!r)return ''; return `<span title="ごはんの残りが${r>0?'多い':'少ない'}ため ${r>0?'+':''}${r}" style="background:#fef3c7;color:#92400e;border-radius:8px;padding:0 5px;font-size:10px;font-weight:700">🍚${r>0?'+':''}${r}</span>`; }
 
 // 確率計算の始まり。入力は商品ごとの週列。最後の行は計画週。
@@ -6174,7 +6259,7 @@ function openCellMenu(pid,dayIdx,slotH){
   const adjTxt=li.adj!==1?tf('cell.adj',(li.adj>1?'+':'')+Math.round((li.adj-1)*100)):t('cell.adjNone');
   m.innerHTML=`<div style="background:#fff;border-radius:16px;padding:18px;width:100%;max-width:420px;font-size:14px;box-shadow:0 10px 40px rgba(0,0,0,.35);box-sizing:border-box;margin:auto">
     <div style="font-weight:800;font-size:17px;color:#0f172a">${escapeHtmlP(p.name)}</div>
-    <div style="font-size:13px;color:#64748b;margin:2px 0 14px">${tf('cell.head',tDayLbl(dayIdx),fmtHour(slotH),fmtProdRange(p,slotH,dayIdx))}　${t('cell.plan')} <b style="color:#1d4ed8;font-size:15px">${isSkip?'—':plan}</b>${isSkip?'':t('cell.pcs')}${soSum?`　${tf('cell.extra',soSum)}`:''}</div>
+    <div style="font-size:13px;color:#64748b;margin:2px 0 14px">${tf('cell.head',tDayLbl(dayIdx),fmtHour(slotH),fmtProdRange(p,slotH,dayIdx))}　${t('cell.plan')} <b style="color:#1d4ed8;font-size:15px">${isSkip?'—':plan}</b>${isSkip?'':t('cell.pcs')}${soSum?`　${tf('cell.extra',soSum)}`:''}${guardCnt(pid,dayIdx,slotH)?`<br><b style="color:#115e59">${tf('mk.guardWhy',guardCnt(pid,dayIdx,slotH))}</b>`:''}</div>
     ${rows}
     <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:9px 12px;font-size:12px;color:#475569;line-height:1.7;margin-top:4px">
       ${group!=null?tf('prob.group',group%24):probUse(p,dayIdx,slotH)?probExplanation(p):`
@@ -6763,6 +6848,7 @@ function _jiNote(ji,invalid){
   return !ji.teika&&!ji.nebiki&&ji.haiki>=1?t('jisseki.wasteOnly'):'';
 }
 function setJiEntryMode(mode){
+  _ffLeaveBox();
   _jiEntryMode=mode==='make'?'make':'teika';
   _jiDrafts.clear();
   _uiSave();
@@ -6802,7 +6888,7 @@ function renderJissekiTable(){
       const draft=byMake&&!par?_jiDraft(p.id,ji):null;
       const note=_jiNote(ji,!!draft);
       const mk=(key,ci,label,value)=>par?`<div class="ji-in" data-key="jin-${p.id}-${key}" title="${escapeHtmlP(tf('pk.titleKid',packCountWord(par),par.name))}"><span class="ji-lbl">${label}</span><input type="text" value="—" disabled style="color:#9ca3af;background:#f8fafc"></div>`
-        :`<div class="ji-in" data-key="jin-${p.id}-${key}"><span class="ji-lbl">${label}</span><input type="number" min="0" inputmode="numeric" value="${value||0}" id="ji-input-${p.id}-${key}" aria-describedby="ji-note-${p.id}"${_jiInputInvalid(draft,key)?' aria-invalid="true"':''} data-ji-r="${r}" data-ji-c="${ci}" onfocus="this.select()" onkeydown="jiKeyNav(event,${r},${ci})" onchange="setJiInput('${p.id}','${key}',parseInt(toHalf(this.value))||0)"></div>`;
+        :`<div class="ji-in" data-key="jin-${p.id}-${key}"><span class="ji-lbl">${label}</span><input type="number" min="0" inputmode="numeric" value="${value||0}" id="ji-input-${p.id}-${key}" aria-describedby="ji-note-${p.id}"${_jiInputInvalid(draft,key)?' aria-invalid="true"':''} data-ji-r="${r}" data-ji-c="${ci}" onfocus="this.select()" onkeydown="jiKeyNav(event,${r},${ci})" onchange="jiBoxChange(this,'${p.id}','${key}')"></div>`;
       const packNote=par?`<span class="mob-met" style="color:#6b21a8">${escapeHtmlP(tf('pk.noteKid',packIcon(par),packSizeOf(p),packUnitWord(par),par.name,packCountWord(par)))}${packOwnJiWeeks(p)>0?` <b style="color:#b45309">${escapeHtmlP(t('pk.warnShort'))}</b>`:''}</span>`:isPackParent(p)?`<span class="mob-met" style="color:#6b21a8">${escapeHtmlP(tf('pk.noteParent',packIcon(p),packCountWord(p),packChildren(p.id).map(c=>c.name).join('・')))}</span>`:'';
       html+=`<div class="ji-name" data-key="jn-${p.id}" onclick="toggleJiDetail('${p.id}')" title="タップで詳細指標を表示"><span class="n">${p.name}</span>${packNote}<span class="mob-met" id="ji-mm-${p.id}">${par?'':`販売率 ${met.sell}　利益率 ${met.profit}`}</span></div>
         ${mk('teika',0,firstLabel,byMake?(draft?.made??made):ji.teika)}${mk('nebiki',1,t('jisseki.discountSales'),draft?.nebiki??ji.nebiki)}${mk('haiki',2,t('jisseki.wasteCount'),draft?.haiki??ji.haiki)}
@@ -6834,11 +6920,25 @@ function jiKeyNav(e,r,c){
   else if(e.key==='ArrowUp'){ nr=r-1; }
   else return;
   const next=document.querySelector(`#jisseki-table input[data-ji-r="${nr}"][data-ji-c="${nc}"]`);
-  if(!next)return;
+  if(!next){ if(e.key==='ArrowDown'||e.key==='ArrowUp')e.preventDefault(); return; }   // いちばん下の↓・いちばん上の↑で、入れた数を 1 動かさない
   e.preventDefault();
   next.focus(); next.select();
 }
 
+// 欄に出す数（作成数から入れる形と、保存できない途中の数も見る）
+function _jiShown(ji,draft,key){
+  const v=k=>(draft?draft[k]:ji[k])||0;
+  if(key!=='teika'||_jiEntryMode!=='make')return v(key);
+  return draft?(draft.made||0):v('teika')+v('nebiki')+v('haiki');
+}
+function jiBoxChange(el,pid,key){
+  // 数字でない字だけ（中身は空と届く）の時は 0 を入れない。空にした時は、今までどおり 0
+  if(el.value===''&&el.validity&&el.validity.badInput){
+    const ji=S.ji[pid]||{}; el.value=''; el.value=_jiShown(ji,_jiDraft(pid,ji),key);
+    showToast(t('jisseki.notNumber'),'warn',6000); return;
+  }
+  setJiInput(pid,key,parseInt(toHalf(el.value))||0);
+}
 function setJiInput(pid,key,val){
   if(_jiEntryMode!=='make'){ setJi(pid,key,val); return; }
   const ji=S.ji[pid]||{teika:0,nebiki:0,haiki:0};
@@ -6861,6 +6961,10 @@ function _updateJiEntry(pid,ji,draft){
   for(const key of ['teika','nebiki','haiki']){
     const input=document.getElementById('ji-input-'+pid+'-'+key);
     if(!input)continue;
+    // 保存した中身と欄の字を同じにする（打っている途中の欄は守る）
+    const shown=String(_jiShown(ji,draft,key));
+    if(!input._ffTyped&&input.value!==shown)input.value=shown;
+    input._ffLatest=input._ffTyped?shown:undefined;
     if(_jiInputInvalid(draft,key))input.setAttribute('aria-invalid','true');
     else input.removeAttribute('aria-invalid');
   }
@@ -6972,6 +7076,7 @@ function renderWeekSelector(){
 }
 function switchWeek(key){
   if(key===S.activeWeek)return;
+  _ffLeaveBox();
   syncActiveWeek();
   S.activeWeek=key;
   const w=S.weeks[key];
@@ -6992,6 +7097,7 @@ function switchWeek(key){
   renderWeekMenuBand();   // 今週のメニュー（週ごと）
 }
 function addWeek(dateStr){
+  _ffLeaveBox();
   syncActiveWeek();
   const key=weekKeyFromDate(dateStr);
   if(!S.weeks[key]){
@@ -7078,9 +7184,11 @@ function confirmAddWeek(){
 
 function resetJisseki(){
   if(!confirm('実績データをリセットしますか？'))return;
+  _ffLeaveBox();
   S.ji={};saveS();renderJissekiTab();
 }
 function loadPrevJisseki(){
+  _ffLeaveBox();
   // S.weeks から「現在の週より前で最も近い週」の ji を引継ぐ
   syncActiveWeek();
   const curStart=S.weekStart?parseLocalDate(S.weekStart):null;
@@ -7183,6 +7291,7 @@ function custInputHandler(el,di,h){
   const half=toHalfInt(el.value);
   if(el.value!==half)el.value=half;
   setCust(di,h,parseInt(half)||0);
+  el._ffTyped=false; el._ffLatest=undefined;   // 客数は打つたびに保存している（保存していない字は無い）
 }
 function initGlobalInputHandlers(){
   // フォーカス時に自動全選択（数値入力のみ）
@@ -7205,7 +7314,7 @@ function initGlobalInputHandlers(){
       const half=toHalf(raw);
       const num=parseFloat(half);
       if(!isNaN(num)){
-        if(el.value!==half){
+        if(el.value!==half||document.activeElement!==el){   // 欄を離れた後に決まった字は、もう change が出ないので、ここで保存する
           el.value=half;
           el.dispatchEvent(new Event('change',{bubbles:true}));
         }
@@ -10154,7 +10263,7 @@ function renderSlotGroupedView(dayIdx){
         if(_hasGrp&&!_isNewC(p.category)){const _g=prodGroup(p); if(_g&&_g.key!==_lastGrp){_lastGrp=_g.key; _grpHdr=`<div style="background:#fde8c8;color:#7c2d12;font-weight:700;font-size:12px;padding:4px 9px;margin:8px 0 3px;border-radius:5px;border-left:3px solid #f59e0b">${_g.label}</div>`;}}
         return _grpHdr+`<div style="display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #f1f5f9;${checked?'opacity:.5;background:#ecfdf5':''}">
           <input type="checkbox" ${checked?'checked':''} ${skipped?'disabled':''}${_lockRow?' class="ff-locked" aria-disabled="true"':''} onchange="confirmCreate('${chkKey}','${p.id}',this)" style="width:19px;height:19px;flex-shrink:0;cursor:pointer">
-          <span style="flex:1;font-size:14px;font-weight:600;${checked?'text-decoration:line-through':''}">${escapeHtmlP(p.name)}${extra>0?`<span style="font-size:10px;color:#d97706;margin-left:5px">${tf('mk.invest',extra)}</span>`:''} ${gaibuCellBadge(cat,di,slotH)}${thermalBadge(p,true)}${skipped?'<span style="font-size:10px;background:#475569;color:#fff;border-radius:6px;padding:0 6px;margin-left:6px">'+t('mk.skipBadge')+'</span>':''}${(S.leftovers&&S.leftovers[chkKey])?'<span style="font-size:10px;background:#ffedd5;color:#9a3412;border-radius:6px;padding:0 6px;margin-left:6px;font-weight:700">'+t('mk.leftBadge')+'</span>':''}${(()=>{ let plan=0, pb=''; getSoldOutEvents(p.id,di,slotH).forEach((e,ei,arr)=>{ if(soPlanned(e,arr[ei+1],soNowOn)){ plan+=(e.added||0); pb+=' '+soPlanBadge(e,true); } }); const got=getSoldOutTotal(p.id,di,slotH)-plan;   /* 緑「追加+N」＝予定の時刻を過ぎた分だけ。予定の前の分は橙「+N 作る予定」だけ（同じ数を2回出さない。2026-10-10 検算） */
+          <span style="flex:1;font-size:14px;font-weight:600;${checked?'text-decoration:line-through':''}">${escapeHtmlP(p.name)}${extra>0?`<span style="font-size:10px;color:#d97706;margin-left:5px">${tf('mk.invest',extra)}</span>`:''} ${guardBadge(p.id,di,slotH)}${gaibuCellBadge(cat,di,slotH)}${thermalBadge(p,true)}${skipped?'<span style="font-size:10px;background:#475569;color:#fff;border-radius:6px;padding:0 6px;margin-left:6px">'+t('mk.skipBadge')+'</span>':''}${(S.leftovers&&S.leftovers[chkKey])?'<span style="font-size:10px;background:#ffedd5;color:#9a3412;border-radius:6px;padding:0 6px;margin-left:6px;font-weight:700">'+t('mk.leftBadge')+'</span>':''}${(()=>{ let plan=0, pb=''; getSoldOutEvents(p.id,di,slotH).forEach((e,ei,arr)=>{ if(soPlanned(e,arr[ei+1],soNowOn)){ plan+=(e.added||0); pb+=' '+soPlanBadge(e,true); } }); const got=getSoldOutTotal(p.id,di,slotH)-plan;   /* 緑「追加+N」＝予定の時刻を過ぎた分だけ。予定の前の分は橙「+N 作る予定」だけ（同じ数を2回出さない。2026-10-10 検算） */
             return (got>0?`<span style="font-size:10px;background:#dcfce7;color:#166534;border-radius:6px;padding:0 6px;margin-left:6px;font-weight:700">${tf('mk.addBadge',got)}</span>`:'')+pb; })()}${_pdisp}${_nt}</span>
           ${skipped?'':soRoHint(p.id,di,slotH)}<button type="button" class="pc-num" onclick="openCellMenu('${p.id}',${di},${slotH})" aria-label="${escapeHtmlP(p.name)} の記録メニュー" style="flex-shrink:0"><span style="font-size:21px;font-weight:800;color:#1d4ed8;line-height:1">${grandTotal}</span></button>
         </div>`;
@@ -10661,6 +10770,7 @@ function renderProdDayContent(dayIdx){
               <span class="prod-count" style="font-size:22px;font-weight:800;line-height:1;${numStyle}">${isSkip?'—':grandTotal}</span>
             </button>
             ${extra>0?`<span style="background:#fef3c7;color:#d97706;border-radius:8px;padding:0 5px;font-size:10px;font-weight:700">${tf('mk.invest',extra)}</span>`:''}
+            ${guardBadge(p.id,dayIdx,slotH)}
             ${riceBadge(p.id,dayIdx,slotH)}
             ${skipped?'':soRoHint(p.id,dayIdx,slotH)}
             ${skipped?`<span style="background:#475569;color:#fff;border-radius:8px;padding:0 6px;font-size:10px;font-weight:700">${t('mk.skipBadge')}</span>`:''}
@@ -13610,6 +13720,7 @@ function renderStoreList(){
 }
 function switchStore(id){
   if(id===currentStoreId)return;
+  _ffLeaveBox();
   saveS(); // 現在のデータを保存
   currentStoreId=id;
   localStorage.setItem('ffv6_current',id);
@@ -14659,7 +14770,7 @@ window.__autoupdateHold=function(){
 };
 
 // --- トースト通知 ---
-function showToast(msg,type='info'){
+function showToast(msg,type='info',ms=3000){
   let el=document.getElementById('ff-toast');
   if(!el){
     el=document.createElement('div');
@@ -14676,7 +14787,7 @@ function showToast(msg,type='info'){
   el.style.opacity='1';
   el.textContent=msg;
   clearTimeout(el._timer);
-  el._timer=setTimeout(()=>{el.style.opacity='0';},3000);
+  el._timer=setTimeout(()=>{el.style.opacity='0';},ms);
 }
 
 // ============================================================

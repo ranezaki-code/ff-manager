@@ -93,6 +93,14 @@
       all.forEach(function (k) { if (k in st) return; var v = val(k); if (v !== undefined) st[k] = v; });
       return st;
     },
+    // 実績の行を2台が初めて作った時：はじめの 0 は「入れた数」ではない。0 を元の数として合わせる（相手が入れた数を 0 で消さない）
+    mergeBase: function (rec, b, m, t) {
+      if (rec.indexOf('w:') !== 0) return b;
+      var mj = m && m.v && m.v.ji, tj = t && t.v && t.v.ji; if (!isObj(mj) || !isObj(tj)) return b;
+      b = isObj(b) ? b : {}; if (!isObj(b.v)) b.v = {}; if (!isObj(b.v.ji)) b.v.ji = {};
+      Object.keys(mj).forEach(function (p) { if (isObj(mj[p]) && isObj(tj[p]) && !isObj(b.v.ji[p])) b.v.ji[p] = { teika: 0, nebiki: 0, haiki: 0 }; });
+      return b;
+    },
     label: function (key, d) {
       try {
         var v = JSON.parse(d);
