@@ -81,6 +81,12 @@ for(const file of ['ff/index.html','v2/ff/index.html']){
   eq(run('gaibuImport({...data,sales:[]});_gbCur().sales.length'),0);
   eq(run(`setup();spike(0);const title={};document.getElementById=id=>id==='jisseki-title'?title:null;
     renderJissekiTitle();title.innerHTML.includes('試験a')&&!title.innerHTML.includes('試験b')&&title.innerHTML.includes('probSale')`),true);
+  // 1日だけ重なった週は外さない／同じ種類のセールの週は、登録しない時より減らない（2026-12-29：479個が435個に減っていた）
+  eq(run(`setup();spike(1,1.5);probHistory(cat).items?.length;const it=[...probHistory(cat).values()];
+    const sums=()=>JSON.parse(counts())[0].reduce((x,y)=>x+y,0);const plain=(()=>{setup();spike(1,1.5,false);return sums()})();
+    setup();spike(1,1.5);S.gaibu[S.activeWeek]={sales:[event(0,6)]};clearAllocCache();sums()>=plain`),true,'セールの週は減らない');
+  eq(run('saleMain(S.PM[0],saleDates(date(0)))'),false,'1日だけ重なった週');
+  eq(run('saleMain(S.PM[0],saleDates(date(-7)))'),true,'セールの週');
   console.log(file,passed);
 }
 function spec(src){

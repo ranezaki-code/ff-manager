@@ -5578,14 +5578,26 @@ function saleMatch(a,p){
   return a.cat===mainCatOf(p.category)&&(!a.names?.length||a.names.some(n=>(p.name||'').includes(n)));
 }
 function saleDay(a,date){ return a.from<=date&&date<=a.to; }
+// 実績の週は月〜日、セールは火〜月なので、1週のセールは2つの実績の週にまたがる。半分以上（4日〜）かかった週だけを「セールの週」とする（2026-12-29：1日だけ重なった週まで外して、ふだんの見込みが下がっていた）
+function saleMain(p,dates){ return saleDates7(p,dates)>=4; }
+// 前に増えた記録のある（か、まだ分からない）セールが半分以上かかった週。増えなかったセールの週は、ふだんの週と同じに使う
+function saleUp(p,dates){ return saleMain(p,dates)&&dates.filter(d=>saleList().some(a=>{ if(!saleMatch(a,p)||!saleDay(a,d))return false; const x=saleStats(a); return !(x.n>0&&x.avg<=1); })).length>=4; }
+function saleDates7(p,dates,kind){ return dates.filter(d=>saleList().some(a=>(kind==null||a.kind===kind)&&saleMatch(a,p)&&saleDay(a,d))).length; }
+// その日に、前より売れた記録のある同じ種類のセールがあれば返す（いちばん倍率の高い物）
+function saleToday(p,d){
+  if(_saleOff||!saleList().length)return null;
+  const date=_addDaysYmd(_gbWeekStartStr(),d); let best=null,f=1;
+  for(const a of saleList())if(saleDay(a,date)&&saleMatch(a,p)){ const x=saleStats(a).factor; if(x>f){ f=x; best=a; } }
+  return best;
+}
 function saleOfWeek(p,dates){ return saleList().some(a=>saleMatch(a,p)&&dates.some(d=>saleDay(a,d))); }
 // 旧計算は、対象商品の行だけ前の通常週で補う。元の実績は変えない。
 function saleNormalJi(k,p,j){
-  if(!j||!saleList().length||!saleOfWeek(p,saleDates(_weekStartOfKey(k))))return j;
+  if(!j||!saleList().length||!saleMain(p,saleDates(_weekStartOfKey(k))))return j;
   for(const key of sortWeekKeys(Object.keys(S.weeks||{})).reverse()){
     if(weekKeyNum(key)>=weekKeyNum(k)||S.budget?.saleWeeks?.[key])continue;
     const row=_jiOfWeek(key)[p.id];
-    if(probHasActual(row)&&!saleOfWeek(p,saleDates(_weekStartOfKey(key))))return row;
+    if(probHasActual(row)&&!saleMain(p,saleDates(_weekStartOfKey(key))))return row;
   }
   return j;
 }
@@ -5656,7 +5668,9 @@ function salePanel(w,dates){
   });
   return html?'<div class="card"><div style="font-size:16px;font-weight:800;color:#0f172a">'+t('sale.title')+'</div><div style="font-size:13px;color:#475569;margin:2px 0 8px">'+t('sale.skip')+'</div>'+html+'</div>':'';
 }
-function probHistory(main,forSale=false){
+// plan＝計画の日にある同じ種類のセール。その時は、前の同じ種類のセールの週も外さず、増えた分（factor）を客数の方に掛けて使う。
+//   こうすると、セールの日の見込み（× factor）が、セールを登録しない時より少なくならない
+function probHistory(main,forSale=false,plan0=null){
   if(!S.activeWeek)return new Map();
   const byDate=new Map(), plan=_weekStartOfKey(S.activeWeek);
   for(const k of [...Object.keys(S.weeks||{}),S.activeWeek]){
@@ -5701,7 +5715,7 @@ function probHistory(main,forSale=false){
       const planning=j===calendar.length-1;
       const listed=planning?p.enabled:probPastListed(entered[j],actual[j],j,first,lastActual,p.enabled);
       let mask=0;
-      const slots=[];
+      const slots=[], up=Array(7).fill(1);
       const days=w.dates.map((date,d)=>{
         const menu=d===6&&j<calendar.length-1?w.monday:w.menu;
         if(!listed||(p.startDate&&date<p.startDate)||(p.endDate&&date>p.endDate)||(menu?.[p.id]===false&&!n))return 0;
@@ -5713,14 +5727,16 @@ function probHistory(main,forSale=false){
           if(customers)slots.push(customers/1000);
           c+=customers;
         }
+        if(!forSale&&!planning&&c&&saleList().length)for(const a of saleList())if(saleDay(a,date)&&saleMatch(a,p)){ const x=plan0&&a.kind===plan0.kind?saleStats(a).factor:saleStats(a).avg; if(x>up[d])up[d]=x; }
         return c/1000;
       });
+      if(up.some(x=>x>1)){ const c0=days.reduce((a,b)=>a+b,0); days.forEach((x,d)=>{ days[d]=x*up[d]; }); const c1=days.reduce((a,b)=>a+b,0); if(c0)slots.forEach((x,i)=>{ slots[i]=x*c1/c0; }); }   // セールの日は、増えた分だけ客数を多く見て、ふだんの買われる割合に直す
       const out=Object.keys(w.out).some(key=>ids.includes(key.replace(/^\d+_\d+_/,''))&&w.out[key]?.some(e=>e&&!(e.remain>0)));
       const full=Math.round(Math.max(0,+r?.teika||0)), discounted=Math.round(Math.max(0,+r?.nebiki||0)), wasted=Math.round(Math.max(0,+r?.haiki||0));
       // sold は「枠が売り切れたか」の読みに使う。値引も一度売れ残った印なので、売れ残りは 廃棄と値引の多い方で数える。
       const made=full+discounted+wasted, sold=made-Math.max(discounted,wasted);
       return {mask,days,slots,sold,made,c:days.reduce((a,b)=>a+b,0),fresh:!!launch&&w.dates.some(date=>date>=launch&&date<until),
-        n,left:r?.nebiki>0||r?.haiki>0,out,u:out?_unmetOfSalesWeek(p.id,w.k):0,sale:w.sale||(!planning&&saleOfWeek(p,w.dates))};
+        n,left:r?.nebiki>0||r?.haiki>0,out,u:out?_unmetOfSalesWeek(p.id,w.k):0,sale:w.sale||(!planning&&(forSale?saleOfWeek(p,w.dates):saleUp(p,w.dates)&&!(plan0&&saleDates7(p,w.dates,plan0.kind)>=4)))};
     });
     const real=weeks.filter(w=>w.mask&&w.c>0&&w.n!=null), onlySale=real.length>0&&real.every(w=>w.sale);
     if(!real.some(w=>!w.sale))weeks.forEach(w=>{ w.sale=false; });
@@ -5749,8 +5765,8 @@ function probCell(p,d,h){
   }
   const key='確率|'+p.id+'|'+d+'|'+h;
   if(_allocCache.has(key))return _allocCache.get(key);
-  const par=packParentOf(p)||p, main=mainCatOf(par.category), mk='見込み|'+main;
-  if(!_allocCache.has(mk))_allocCache.set(mk,probHistory(main));
+  const par=packParentOf(p)||p, main=mainCatOf(par.category), sa=saleToday(par,d), mk='見込み|'+main+(sa?'|'+sa.kind:'');
+  if(!_allocCache.has(mk))_allocCache.set(mk,probHistory(main,false,sa));
   const raw=_allocCache.get(mk).get(par.id);
   if(!raw)return null;
   const price=probPrice(p), model=FFProbability.blend(raw,price,+p.cost);
@@ -7017,7 +7033,7 @@ function renderJissekiTitle(){
   el.innerHTML=`${t('jisseki.input')} <span style="font-size:12px;font-weight:400;color:#666">${tpl}</span>`;
   el.innerHTML+=' <label style="display:inline-flex;align-items:center;min-height:44px;font-size:13px"><input style="width:44px;height:44px;min-width:44px;min-height:44px;flex:none" type="checkbox" onchange="probSale(this.checked)" '+(S.budget?.saleWeeks?.[S.activeWeek]?'checked':'')+'> '+t('prob.sale')+'</label>';
   if(saleList().length){
-    const dates=saleDates(ws), on=S.PM.filter(p=>!p.packOf&&p.enabled&&S.catOn[p.category]), names=GB_CATS.flatMap(c=>{ const all=on.filter(p=>mainCatOf(p.category)===c), hit=all.filter(p=>saleOfWeek(p,dates)); return hit.length>3&&hit.length===all.length?[tCat(c)]:hit.length>8?[...hit.slice(0,8).map(p=>p.name),'+'+(hit.length-8)]:hit.map(p=>p.name); });
+    const dates=saleDates(ws), on=S.PM.filter(p=>!p.packOf&&p.enabled&&S.catOn[p.category]), names=GB_CATS.flatMap(c=>{ const all=on.filter(p=>mainCatOf(p.category)===c), hit=all.filter(p=>saleMain(p,dates)); return hit.length>3&&hit.length===all.length?[tCat(c)]:hit.length>8?[...hit.slice(0,8).map(p=>p.name),'+'+(hit.length-8)]:hit.map(p=>p.name); });
     if(names.length)el.innerHTML+='<div style="font-size:13px">'+tf('sale.actual',escapeHtmlP(names.join('、')))+'</div>';
   }
 }
@@ -11747,7 +11763,7 @@ function soDispersion(cat){
   (S.PM||[]).forEach(p=>{
     if(!p.enabled||mainCatOf(p.category)!==main)return;
     const xs=[],ws=[];
-    wk.forEach(w=>{ if(w.k&&saleList().length&&saleOfWeek(p,saleDates(_weekStartOfKey(w.k))))return;   // セールの週は、ふだんのばらつきに数えない
+    wk.forEach(w=>{ if(w.k&&saleList().length&&saleMain(p,saleDates(_weekStartOfKey(w.k))))return;   // セールの週は、ふだんのばらつきに数えない
       const x=((w.ji||{})[p.id]||{}).teika||0; const W=custOf(w.cust,p.category); if(x>0&&W>0){xs.push(x);ws.push(W);} });
     if(xs.length<2)return;
     const r=xs.reduce((s,v)=>s+v,0)/ws.reduce((s,v)=>s+v,0);
