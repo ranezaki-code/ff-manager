@@ -8771,8 +8771,8 @@ function _gbSkyIcon(sky){
 }
 
 // ---- 取り込み ----
-// j＝ミルの外部要因データ（JSON）。via＝'file'|'auto'。戻り値 {ok:true,n,kept} / {ok:false,msg}
-function gaibuImport(j,via){
+// j＝ミルの外部要因データ（JSON）。via＝'file'|'auto'|'box'。ver＝どの版か {n:_vN の番号, t:ファイルの時刻, sha}（わかる分だけ）。戻り値 {ok:true,n,kept} / {ok:false,msg}
+function gaibuImport(j,via,ver){
   if(!j||typeof j!=='object'||!j.week||typeof j.week.start!=='string'||!Array.isArray(j.days))return {ok:false,msg:'このファイルは、ミルの外部要因データではないようです。'};
   const ws=_gbWeekStartStr();
   if(!ws||!S.activeWeek)return {ok:false,msg:'週が選ばれていません。'};
@@ -8829,7 +8829,7 @@ function gaibuImport(j,via){
       _gbPut(val,d,cat,h,ov); if(ov!==ns)kept++;
     });
   });
-  w.src={week:j.week.start,createdAt:String(j.updatedAt||j.createdAt||''),loadedAt:Date.now(),via:via==='auto'?'auto':'file'};
+  w.src={week:j.week.start,createdAt:String(j.updatedAt||j.createdAt||''),loadedAt:Date.now(),via:via==='auto'||via==='box'?via:'file',...(ver||{})};
   w.sales=saleRows(j,st);
   w.wx=wx; w.ev=ev; w.sug=sug; w.val=val; w.why=why;
   saveS();
@@ -8840,7 +8840,7 @@ function _gbAfterImport(res,quiet){
   if(currentTab===0)renderJissekiTitle();
   if(currentTab===2)renderGaibuTab();
   if(currentTab===3)renderProdDayContent(currentProdDay);
-  if(!quiet||res.n)showToast(`ミルのデータを読み込みました（提案 ${res.n}マス${res.kept?`・手で直した ${res.kept}マスはそのまま`:''}）`,'success');
+  if(quiet!=='box'&&(!quiet||res.n))showToast(`ミルのデータを読み込みました（提案 ${res.n}マス${res.kept?`・手で直した ${res.kept}マスはそのまま`:''}）`,'success');
 }
 // ===== ③ ミルのデータを読み込む：ファイルを選ぶ窓を前回の場所で開く（2026-10-18 店長「ボタン一発でファイル場所出るようにして」）=====
 //   ブラウザは決まったフォルダを勝手には開けない。showOpenFilePicker に id を付けると、前回選んだ場所を覚えて、その場所で開く（最初の1回だけ手で選ぶ）。
@@ -8872,7 +8872,8 @@ function gaibuReadFile(f){
   r.onload=()=>{
     let j=null;
     try{ j=JSON.parse(String(r.result).replace(/^﻿/,'')); }catch(e){ alert('ファイルを読めませんでした（中身が壊れているか、別の種類のファイルです）。'); return; }
-    const res=gaibuImport(j,'file');
+    const v=/^外部要因_[\d-]+週(?:_v(\d+))?/.exec(String(f.name||''));
+    const res=gaibuImport(j,'file',v?{n:Number(v[1]||1)}:null);
     if(!res.ok){ alert(res.msg); return; }
     _gbAfterImport(res,false);
   };
@@ -8894,6 +8895,102 @@ function gaibuAutoLoad(){
     }).catch(()=>{}).then(()=>{ if(_gbFetching===ws)_gbFetching=''; });
   }catch(_){}
 }
+// ===== ミルの受け箱（2026-12-29 れんさん「ボタンを押したら一発で出るように。わざわざ保存したりしなくていいように」）=====
+//   PC の道具（tools/mill-send.cjs）が、いちばん新しい版を暗号にして受け箱（同じ Firestore の1文書）へ置く。ここはそれを受け取って開くだけ。
+//   ・開ける鍵は FF が作り、店のデータと同じ場所（合言葉から作る場所）に置く。だからどの iPad でも開ける。PC は合言葉も、開ける鍵も持たない。
+//   ・PC に渡すのは「つなぐ番号」だけ。閉める鍵の指紋なので、番号を知っても中身は読めない。
+//   文書： <店の場所>~x~millbox＝鍵の組　／　<箱>~pub＝閉める鍵　<箱>~w~<週の開始日>＝その週の版（暗号）　<箱>~pc＝PC が最後に見た時刻
+//   読み込んだ後（手で直したマスを残す・セールの一覧など）は gaibuImport のまま。
+let _mbBusy=false,_mbMsg=null;
+function _mbStore(){ const s=window.__v2&&window.__v2.store; return (s&&s.be&&s.space&&window.crypto&&crypto.subtle)?s:null; }   // 前のアプリ・単体で開いた時は無い＝ファイルを選ぶ形
+function _mbTime(ts){ const d=new Date(Number(ts)); return isFinite(d)?`${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`:''; }
+function _mbHere(){ return [currentStoreId,S.storeName,S.activeWeek,_gbWeekStartStr()].join('|'); }   // 待っている間に店や週が変わっていないか
+function _mbBytes(s){ return Uint8Array.from(atob(s),c=>c.charCodeAt(0)); }
+function _mbB64(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))); }
+async function _mbSha(s){ return new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))); }
+async function _mbCode(pub){ const h=await _mbSha(pub); return [...h.slice(0,16)].map(b=>'0123456789ABCDEFGHJKMNPQRSTVWXYZ'[b&31]).join(''); }
+async function _mbBox(code){ return [...await _mbSha('ff-millbox::'+code)].map(b=>b.toString(16).padStart(2,'0')).join(''); }
+// 鍵の組（無ければ作る）。2台が同時に押しても、先に書けた1組だけを使う
+async function _mbKeys(st){
+  const id=st.space+'~x~millbox'; let d=await st.be.get(id);
+  if(!d){
+    const k=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);
+    const pair=JSON.stringify({priv:_mbB64(await crypto.subtle.exportKey('pkcs8',k.privateKey)),pub:_mbB64(await crypto.subtle.exportKey('spki',k.publicKey))});
+    await st.be.txn([id],docs=>docs[id]?{}:{writes:{[id]:{n:1,d:pair}}});
+    d=await st.be.get(id);
+  }
+  return JSON.parse(d.d);
+}
+async function _mbOpen(doc,priv,code,ws){
+  const e=JSON.parse(doc.d), key=await crypto.subtle.importKey('pkcs8',_mbBytes(priv),{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
+  const raw=await crypto.subtle.decrypt({name:'RSA-OAEP'},key,_mbBytes(e.k));
+  const aes=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  const p=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:_mbBytes(e.iv),additionalData:new TextEncoder().encode(code+'|'+ws)},aes,_mbBytes(e.c))));
+  if(!p||p.week!==ws||!p.j||!(p.n>0)||!(p.t>0)||!p.sha)throw new Error('中身がちがう');
+  return p;
+}
+// もう入っている物と同じか、それより古いか（_vN の番号 → 同じ番号なら時刻）
+function _mbOld(p,src){
+  if(!src)return false;
+  if(src.sha)return src.sha===p.sha||p.n<src.n||(p.n===src.n&&p.t<=src.t);
+  return src.n>0&&p.n<src.n;   // ファイルから入れた物（時刻は分からない）
+}
+async function _mbReceive(st){
+  const ws=_gbWeekStartStr(), md=_gbMd(ws), here=_mbHere();
+  if(!ws||!S.activeWeek)return {kind:'bad',text:'週が選ばれていません。'};
+  const keys=await _mbKeys(st), code=await _mbCode(keys.pub), box=await _mbBox(code);
+  const [doc,pc]=await Promise.all([st.be.get(box+'~w~'+ws),st.be.get(box+'~pc')]);
+  if(!pc&&!doc){   // PC とまだつながっていない（閉める鍵が途中で置けていなければ、ここで置き直す）
+    const id=box+'~pub'; await st.be.txn([id],docs=>docs[id]?{}:{writes:{[id]:{n:1,d:keys.pub}}});
+    return {kind:'setup',code:code.match(/.{4}/g).join('-')};
+  }
+  let seen=null; try{ seen=JSON.parse(pc.d); }catch(_){}
+  const late=seen&&Date.now()-seen.t>2*3600e3;
+  const foot=(seen?`PC が最後に確かめた時刻：${_mbTime(seen.t)}`:'')+(late?'（PC が止まっているかもしれません。その後の直しは、まだ届いていません）':'');
+  if(!doc)return {kind:'wait',text:`${md}週は、まだ届いていません。`,foot};
+  let p; try{ p=await _mbOpen(doc,keys.priv,code,ws); }catch(e){ console.warn('ミルの受け箱',e); return {kind:'bad',text:'届いたデータが壊れていて、読めませんでした。今の調整は変えていません。',foot:'チロルに「ミルのデータを送り直して」と伝えてください。'}; }
+  if(_mbHere()!==here)return null;
+  const badV=seen&&seen.bad&&seen.bad[ws], warn=badV?`いちばん新しい v${Number(badV)} は PC で読めなかったため、届いていません。`:'';
+  const src=(_gbCur()||{}).src, tail=[warn,foot].filter(Boolean).join('　');
+  if(_mbOld(p,src))return {kind:'same',text:`もう新しい物が入っています（${md}週${src.t?`・${_mbTime(src.t)} の版`:`・v${src.n}`}）。`,foot:tail};
+  const res=gaibuImport(p.j,'box',{n:p.n,t:p.t,sha:p.sha});
+  if(!res.ok)return {kind:'bad',text:res.msg,foot:tail};
+  _gbAfterImport(res,'box');   // 知らせはボタンの下に出すので、下から出る小さい知らせは出さない
+  return {kind:'ok',text:`${md}週・${_mbTime(p.t)} の版を入れました。`,foot:`提案 ${res.n}マス${res.kept?`・手で直した ${res.kept}マスはそのまま`:''}　${tail}`};
+}
+async function gaibuMill(){
+  const st=_mbStore(); if(!st){ gaibuPickFile(); return; }
+  if(_mbBusy)return;
+  const here=_mbHere(); _mbBusy=true; _mbMsg=null; if(currentTab===2)renderGaibuTab();
+  let m, dead=false, timer;
+  try{
+    const limit=new Promise((_,ng)=>{ timer=setTimeout(()=>{ dead=true; ng(Object.assign(new Error('timeout'),{offline:true})); },25000); });
+    m=await Promise.race([_mbReceive({space:st.space,be:{   // 時間切れの後に遅れて届いても、もう入れない
+      get:id=>st.be.get(id).then(d=>{ if(dead)throw new Error('timeout'); return d; }), txn:(ids,fn)=>st.be.txn(ids,fn)}}),limit]);
+  }catch(e){
+    console.warn('ミルの受け箱',e);
+    m={kind:'bad',text:e&&e.offline?'ネットにつながらず、受け取れませんでした。今の調整は変えていません。':'受け取れませんでした。今の調整は変えていません。',foot:e&&e.offline?'つながる所で、もう一度押してください。':String(e&&(e.code||e.message)||e)};
+  }finally{ clearTimeout(timer); _mbBusy=false; }
+  _mbMsg=m&&_mbHere()===here?{...m,here}:null;
+  if(currentTab===2)renderGaibuTab();
+}
+function _mbCopy(){
+  const c=_mbMsg&&_mbMsg.code; if(!c)return;
+  const ng=()=>showToast('番号を長押しして、コピーしてください','error');
+  try{ navigator.clipboard.writeText('ミルのつなぐ番号 '+c).then(()=>showToast('コピーしました。チロルに貼って送ってください','success'),ng); }catch(_){ ng(); }
+}
+function _mbMsgHtml(){
+  const m=_mbMsg; if(!m||m.here!==_mbHere())return '';
+  if(m.kind==='setup')return `<div data-mb-msg="setup" style="margin-top:10px;padding:12px;background:#eff6ff;border:2px solid #1d4ed8;border-radius:10px;color:#0f172a;line-height:1.7">
+      <div style="font-size:15px;font-weight:800">最初の1回だけ：PC とつなぐ準備</div>
+      <div style="font-size:14px">下の番号をコピーして、チロルに送ってください。つながったら、次からは上のボタンを押すだけです。</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px"><b data-mb-code="1" style="font-size:22px;letter-spacing:1px;user-select:all;-webkit-user-select:all;color:#1d4ed8">${m.code}</b>
+      <button type="button" onclick="_mbCopy()" style="padding:8px 18px;min-height:44px;background:#1d4ed8;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">コピー</button></div>
+      <div style="font-size:12px;color:#475569;margin-top:6px">この番号だけでは、店の数字は見えません。</div>
+    </div>`;
+  const c={ok:['#f0fdf4','#86efac','#166534'],same:['#f0fdf4','#86efac','#166534'],wait:['#fffbeb','#fcd34d','#92400e'],bad:['#fef2f2','#fca5a5','#991b1b']}[m.kind];
+  return `<div data-mb-msg="${m.kind}" style="margin-top:10px;padding:10px 12px;background:${c[0]};border:1px solid ${c[1]};border-radius:10px;line-height:1.6"><div style="font-size:16px;font-weight:800;color:${c[2]}">${escapeHtmlP(m.text)}</div>${m.foot?`<div style="font-size:12px;color:#475569">${escapeHtmlP(m.foot)}</div>`:''}</div>`;
+}
 function gaibuWeekChanged(){
   clearAllocCache();
   _gbSel=[];
@@ -8910,17 +9007,18 @@ function renderGaibuTab(){
   const cat=_gbCat, w=_gbCur(), dates=_gbDates();
   const wkLabel=dates.length?`${dates[0].getMonth()+1}/${dates[0].getDate()}`:'';
   const stHtml=(w&&w.src)
-    ?`<b style="color:#166534">ミルの ${wkLabel}週データを反映済み</b>（${w.src.via==='auto'?'自動':'ファイル'}）${w.src.createdAt?`<span style="color:var(--gray);font-size:11px;margin-left:6px">作成 ${escapeHtmlP(_gbMd(w.src.createdAt))}</span>`:''}`
+    ?`<b style="color:#166534">ミルの ${wkLabel}週データを反映済み</b>（${{auto:'自動',box:'ボタン'}[w.src.via]||'ファイル'}）${w.src.t?`<span style="color:var(--gray);font-size:12px;margin-left:6px">${_mbTime(w.src.t)} の版</span>`:w.src.createdAt?`<span style="color:var(--gray);font-size:11px;margin-left:6px">作成 ${escapeHtmlP(_gbMd(w.src.createdAt))}</span>`:''}`
     :`<b style="color:#92400e">${wkLabel}週：まだデータがありません</b><span style="color:var(--gray);font-size:11px;margin-left:6px">（手で調整はできます）</span>`;
   let html=salePanel(w,dates)+`<div class="card" style="border-left:4px solid var(--accent)">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div style="font-size:13px;line-height:1.6">${stHtml}</div>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap" data-gb-load="1">
-        <div data-gb-file="1" style="line-height:1.3"><div style="font-size:11px;color:#475569;font-weight:700">${t('gb.fileLbl')}</div><b style="font-size:19px;color:#0f172a;word-break:break-all">${escapeHtmlP(_gbFileName())}</b></div>
-        <button type="button" onclick="gaibuPickFile()" style="padding:9px 14px;min-height:40px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer">ミルのデータを読み込む</button>
-      </div>
+    <div style="font-size:14px;line-height:1.6">${stHtml}</div>
+    <button type="button" data-mb-go="1" onclick="gaibuMill()" ${_mbBusy?'disabled':''} style="display:block;width:100%;margin-top:10px;padding:12px 14px;min-height:56px;background:${_mbBusy?'#94a3b8':'var(--accent)'};color:#fff;border:none;border-radius:10px;font-size:18px;font-weight:800;cursor:pointer;font-family:inherit">${_mbBusy?'受け取っています…':'ミルのデータを読み込む'}</button>
+    ${_mbMsgHtml()}
+    <div data-gb-load="1" style="display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid #e5e7eb;font-size:12px;color:#475569">
+      <span>うまくいかない時：</span>
+      <button type="button" onclick="gaibuPickFile()" style="padding:6px 12px;min-height:44px;background:#fff;color:#475569;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">ファイルから入れる</button>
+      <span data-gb-file="1">${t('gb.fileLbl')} <b style="font-size:13px;color:#334155;word-break:break-all">${escapeHtmlP(_gbFileName())}</b></span>
     </div>
-    ${_gbPicked()?'':`<div data-gb-guide="1" style="margin-top:8px;padding:8px 10px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12px;line-height:1.8;color:#1e3a8a">${t(typeof window.showOpenFilePicker==='function'?'gb.guideFirst':'gb.guideFound')}</div>`}
+    ${_gbPicked()||(_mbMsg&&_mbMsg.kind==='setup')?'':`<div data-gb-guide="1" style="margin-top:4px;font-size:12px;line-height:1.6;color:#475569">${t(typeof window.showOpenFilePicker==='function'?'gb.guideFirst':'gb.guideFound')}</div>`}
     <div style="font-size:12px;color:var(--gray);margin-top:6px;line-height:1.6">天気やイベントに合わせて、作る数を「日・時間帯ごと」に増やしたり減らしたりできます。0% のマスは今までどおりです。</div>
   </div>`;
   // 以前の方式の補正が残っている間は、いちばん上に出す（折りたたみの中だけだと気づけないため）
