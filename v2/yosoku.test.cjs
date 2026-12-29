@@ -1,0 +1,186 @@
+// ホームの「予測」（時間のつまみで動く地図）の試験（2026-12-29）。データは全部作り物。ネットにはつながない。
+// 本物の Chrome で 入口（v2/index.html）を開き、PC の道具（tools/mill-send.cjs → yosoku-send.cjs）は作り物の Firestore REST で動かす。
+//   node v2/yosoku.test.cjs             SHOTS=<フォルダ> を付けると画面も撮る
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),cp=require('node:child_process'),{webcrypto}=require('node:crypto');
+const mill=require('../tools/mill-send.cjs'),yo=require('../tools/yosoku-send.cjs');
+const root=path.resolve(__dirname,'..'),tmp=path.join(os.tmpdir(),'ff-yosoku-test'),profile=path.join(tmp,'chrome'),run0=path.join(tmp,'run-'+Date.now()),data=path.join(run0,'data'),home=path.join(run0,'home'),kiban=path.join(run0,'keiei','計画基盤');
+for(const d of [profile,data,home,path.join(run0,'keiei','data'),...['予測','外部','時間','地図'].map(x=>path.join(kiban,x))])fs.mkdirSync(d,{recursive:true});
+
+// ---------- 作り物：今日は 2030-01-03（木）14:20。今週は 1/1 から ----------
+const NOW=Date.parse('2030-01-03T14:20:00+09:00'),W0='2029-12-25',W1='2030-01-01',W2='2030-01-08',W3='2030-01-15';
+const add=(s,n)=>new Date(Date.parse(s)+n*864e5).toISOString().slice(0,10),md=s=>Number(s.slice(5,7))+'/'+Number(s.slice(8,10));
+const EVIL='<img src=x onerror="window.top.__evil=1">の催し';
+const put=(rel,j)=>fs.writeFileSync(path.join(kiban,rel),typeof j==='string'?j:JSON.stringify(j));
+// 計画基盤の kiban.js の、要る行と同じ頭を持つ小さい物（計算の中身は試験用）
+put('kiban.js',`(function () {
+  const YO = () => ((window.KIBAN_YOSOKU || {})[week] || {}).stores, GA = () => ((window.KIBAN_GAIBU || {})[week] || {}).stores;
+  const NZ = () => ({}), nz = () => null;
+  const hiD = t => t;
+  const yoso = () => YO()[sid], gai = d => { const g = GA()[sid].days.find(q => q.date === d); return { ...g, factors: g.factors.map(q => ({ ...q, time: hiD(q.time) })) }; };
+  const dow = s => '日月火水木金土'[new Date(s + 'T00:00:00Z').getUTCDay()];
+  const AR = {}, ADJ = n => n;
+  const jikan = () => { const w = A.week[sid], k = Object.keys(w).sort().reverse().find(x => w[x].hourly); return w[k].hourly; };
+  const waru = (v, sum) => { const a = v.map(Math.floor), n = Math.round(sum) - a.reduce((p, q) => p + q, 0); v.map((x, i) => [x - a[i], i]).sort((p, q) => q[0] - p[0] || p[1] - q[1]).slice(0, n).forEach(q => a[q[1]]++); return a; };
+  const urusai = 'この行は取り出さない'; document.title = urusai;
+  function hours(d) { const r = jikan().rows.filter(x => x.dow === dow(d.date)), t = r.reduce((p, q) => p + q.kyaku, 0);
+    const sh = d.jk ? d.jk.sh : r.map(x => x.kyaku / t), ki = waru(sh.map(q => q * d.kyaku), d.kyaku), bi = waru(r.map(x => x.kyaku / t * d.base.kyaku), d.base.kyaku);
+    return r.map((x, i) => ({ h: x.h, ki: ki[i], bi: bi[i], si: 987654, bs: 987654 })); }
+  const JT = (h, m) => Number(h);
+  const jikoku1 = x => { const m = /(\\d+)時〜(\\d+)時/.exec(x.time); return m ? [[JT(m[1]), JT(m[2])]] : [[0, 24]]; };
+  const tjM = t => { const a = t.split(':'); return Number(a[0]) + Number(a[1]) / 60; };
+  const aki = hr => { if (!hr) return null; if (/休み/.test(hr)) return []; const m = /(\\d+)〜(\\d+)時/.exec(hr); return [Number(m[1]), Number(m[2])]; };
+})();`);
+const rows='日月火水木金土'.split('').flatMap(dow=>Array.from({length:24},(_,h)=>({dow,h,kyaku:h<6?2:h===12?40:20,salesK:987654})));
+const keiei=x=>fs.writeFileSync(path.join(run0,'keiei','data','keiei_data.js'),'// 作り物\nwindow.KEIEI_DATA = '+JSON.stringify({made:x,mokuhyo:987654,week:Object.fromEntries(['niimura','omachi'].map(s=>[s,{'2029-12-18':{hourly:{rows}}}]))})+';');
+keiei('1回目');
+const yosoku=(week,k,x)=>({week,stores:Object.fromEntries(['niimura','omachi'].map((s,n)=>[s,{days:Array.from({length:7},(_,i)=>({date:add(week,i),sales:987654,tanka:987654,kyaku:k+n*100+i,base:{sales:987654,kyaku:400},adj:[],pop:80,mm:null}))}])),...x});
+const gaibu=week=>({week,updated:'x',nin:{x:987654},
+  hoursTable:{niimura:[{shop:'見本マート',...Object.fromEntries(Array.from({length:7},(_,i)=>[md(add(week,i)),i===2?'休み':'9〜21時']))}],omachi:[]},
+  trafficTable:{rows:[{store:'niimura',road:'見本街道',day24:9000,byHour:{12:500,14:600,17:900}}]},dia:{niimura:[['14:20','見本列車 着',null],['18:00','見本列車 発',[add(week,2)]]],omachi:[]},
+  stores:Object.fromEntries(['niimura','omachi'].map(s=>[s,{days:Array.from({length:7},(_,i)=>({date:add(week,i),one:'見本の1日。昼から雪',
+    weather:{sky:'くもり',pop:80,sun:['7:00','16:44'],byTime:[{sky:'くもり',pop:20,rainMm:0,snowCm:0},{sky:'晴れ',pop:10,rainMm:0,snowCm:0},{sky:'雪',pop:80,rainMm:2,snowCm:5},{sky:'雨',pop:60,rainMm:3,snowCm:0}]},
+    factors:[{name:'見本神社の催し',dir:'up',kind:'行事',conf:3,time:'10時〜16時',why:'SECRET-WHY',people:987654},{name:'見本マートの大売り出し',dir:'down',kind:'競合',conf:2,time:'9時〜21時'},{name:EVIL,dir:'mix',kind:'行事',conf:1,time:'終日'},{name:'売上の目標まで あと少し',dir:'up',kind:'行事',conf:3,time:'終日'},{name:'夜の見本中継',dir:'mix',kind:'テレビ',conf:1,time:'19時〜23時'}]}))}]))});
+for(const s of ['niimura','omachi'])put('地図/'+s+'.json',{w:1200,h:720,credit:'地図：作り物',lines:{river:'M0 600L500 500L1200 650',main:'M0 300L600 360L1200 200',rail:'M700 0L620 720',hw:'',sub:'M300 0L350 720'},labels:[['見本川',150,560,'river'],['見本街道',250,320,'main']],
+  places:[{id:'self',name:'うちの店',km:0,x:600,y:360,match:null},{id:'jinja',name:'見本神社',km:1.8,far:true,x:700,y:60,match:'神社'},{id:'mart',name:'見本マート',shop:'見本マート',km:.4,x:250,y:480,px:380,py:430,match:'マート'},{id:'eki',name:'見本駅',km:.3,x:950,y:430,px:640,py:400,match:'駅'},{id:'gakko',name:'見本高校',km:.9,x:200,y:130,match:'高校'}]});
+put('予測/'+W0+'.json',yosoku(W0,300));put('外部/'+W0+'.json',gaibu(W0));put('予測/'+W1+'.json',yosoku(W1,440));put('外部/'+W1+'.json',gaibu(W1));put('予測/'+W2+'.json',yosoku(W2,420));put('外部/'+W2+'.json',gaibu(W2));put('予測/'+W3+'.json',yosoku(W3,410));
+put('時間/'+W1+'.json',{week:W1,stores:{niimura:{'2030-01-03':{sh:Array.from({length:24},(_,h)=>h===14?.08:.04),moto:'去年'}}}});
+fs.writeFileSync(path.join(data,'外部要因_2030-01-01週.json'),JSON.stringify({week:{start:W1},days:[],ff:[]}));
+
+// ---------- 入口の画面：Firebase の代わりに、メモリの中の保存先 ----------
+const CLOCK=`<script>{const D=Date,off=${NOW}-D.now();window.Date=class extends D{constructor(...a){a.length?super(...a):super(D.now()+off)}static now(){return D.now()+off}};}</script>`;
+const MEM=`<script>window.__cloud=new V2.MemoryCloud();localStorage.setItem('v2_pass','試験');localStorage.setItem('global_stores',JSON.stringify([{id:'t1',name:'試験の新村店'},{id:'t2',name:'試験の大町駅前店'},{id:'t3',name:'試験の木崎湖店'}]));
+V2.connect=async()=>{window.__be=__cloud.device();return new V2.Store({backend:__be,space:'T',device:'x',kv:new V2.MemKV(),snapshot:false})};</script>`;
+const server=http.createServer((q,r)=>{const u=decodeURIComponent(q.url.split('?')[0]).slice(1);r.setHeader('Content-Security-Policy',"default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self'");r.setHeader('Cache-Control','no-store');r.setHeader('Content-Type',u.endsWith('.js')?'text/javascript':u.endsWith('.css')?'text/css':'text/html; charset=utf-8');
+  try{const f=path.resolve(root,u);if(!f.startsWith(root+path.sep))throw 0;let b=fs.readFileSync(f);
+    if(u==='v2/index.html')b=b.toString('utf8').replace(/<script src="https:\/\/www\.gstatic[^>]*><\/script>/g,'').replace('<head>','<head>'+CLOCK).replace(/(<script id="core-script"[^>]*><\/script>)/,(m)=>m+MEM);
+    if(u==='v2/yosoku/index.html')b=b.toString('utf8').replace('<head>','<head>'+CLOCK);
+    r.end(b);}catch(_){r.statusCode=404;r.end();}});
+let browser,ws,sid,seq=0,ng=0,count=0;const pend=new Map(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const cmd=(method,params={},s=sid)=>new Promise((res,rej)=>{const id=++seq;pend.set(id,{res,rej});ws.send(JSON.stringify(s?{id,method,params,sessionId:s}:{id,method,params}))});
+const ev=async x=>{const r=await cmd('Runtime.evaluate',{expression:x,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw Error(x.slice(0,90)+' → '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text));return r.result.value};
+const check=(name,ok,d)=>{count++;if(!ok)ng++;console.log((ok?'○ ':'× ')+name+(ok?'':'　'+JSON.stringify(d)))};
+const until=async(x,ms=6000)=>{for(let t=0;t<ms;t+=60){if(await ev(x).catch(()=>false))return true;await sleep(60);}return false;};
+const size=async(w,h)=>{await cmd('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});await sleep(250);};
+const shot=async(name,w,h)=>{if(!process.env.SHOTS)return;await size(w,h);fs.writeFileSync(path.join(process.env.SHOTS,`${name}_${w}x${h}.png`),Buffer.from((await cmd('Page.captureScreenshot',{format:'png'})).data,'base64'));};
+const Y=`frames.yosoku.contentWindow.document`,q=s=>`${Y}.querySelector(${JSON.stringify(s)})`,text=s=>ev(`(${q(s)}||{}).textContent||''`),tap=s=>ev(`${q(s)}.click();1`);
+const slide=v=>ev(`(()=>{const r=${q('#y-r')};r.value=${v};r.dispatchEvent(new frames.yosoku.contentWindow.Event('input',{bubbles:true}));return ${q('.n1 strong')}.textContent})()`);
+
+// ---------- 作り物の Firestore REST ----------
+let sent=[],logs=[];const res=(status,body)=>({ok:status<300,status,json:async()=>body});
+async function fakeFetch(url,o={}){
+  if(url.includes(':signUp'))return res(200,{idToken:'tok',refreshToken:'ref'});if(url.includes('securetoken'))return res(200,{id_token:'tok'});
+  if(url.endsWith(':commit')){const w=JSON.parse(o.body).writes[0],id=w.update.name.split('/').pop(),d=w.update.fields.d.stringValue;sent.push({id,d});await ev(`__cloud.docs[${JSON.stringify(id)}]={n:1,d:${JSON.stringify(d)}};1`);return res(200,{});}
+  const d=await ev(`(__cloud.docs[${JSON.stringify(decodeURIComponent(url.split('/').pop()))}]||{}).d||null`);return d===null?res(404,{}):res(200,{fields:{d:{stringValue:d}}});
+}
+const run=async(now=NOW,...a)=>{sent=[];logs=[];try{return await mill.main(a,{fetch:fakeFetch,home,now,log:s=>logs.push(s)});}catch(e){logs.push(e.message);return 'err';}};
+const kinds=()=>sent.map(s=>s.id.slice(64)).join();
+
+(async()=>{try{
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const t0=Date.now(),pf=path.join(profile,'DevToolsActivePort');
+  browser=cp.spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,'--no-first-run','--disable-background-networking','--disable-component-update','--disable-sync','--disable-renderer-backgrounding','--disable-background-timer-throttling','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','about:blank'],{stdio:'ignore',windowsHide:true});
+  for(let i=0;i<150&&!(fs.existsSync(pf)&&fs.statSync(pf).mtimeMs>=t0-1000);i++)await sleep(100);await sleep(300);
+  const [port,ep]=fs.readFileSync(pf,'utf8').trim().split(/\r?\n/);ws=new WebSocket('ws://127.0.0.1:'+port+ep);await new Promise((a,b)=>{ws.onopen=a;ws.onerror=b});
+  const errs=[];ws.onmessage=e=>{const m=JSON.parse(e.data),p=pend.get(m.id);if(m.method==='Runtime.exceptionThrown')errs.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);if(p){pend.delete(m.id);m.error?p.rej(Error(m.error.message)):p.res(m.result);}};
+  const {targetId}=await cmd('Target.createTarget',{url:'about:blank'},null);sid=(await cmd('Target.attachToTarget',{targetId,flatten:true},null)).sessionId;await cmd('Page.enable');await cmd('Runtime.enable');await size(1143,787);
+  await cmd('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/v2/index.html`});
+  check('ホームが出る',await until(`document.querySelectorAll('.hm-ic').length>0`),await ev('document.body.innerText.slice(0,200)').catch(e=>e.message));
+
+  // --- ホーム ---
+  const row=()=>ev(`JSON.stringify([...document.querySelectorAll('.hm-ic')].map(e=>{const r=e.getBoundingClientRect();return [e.dataset.hm,Math.round(r.top),r.left>=0&&r.right<=innerWidth]}))`).then(JSON.parse);
+  const r1=await row();
+  check('今までの5つの並びはそのまま・いちばん後ろに「予測」',r1.map(x=>x[0]).join()==='ws,ff,cal,crew,kit,yosoku'&&await ev(`document.querySelector('[data-hm=yosoku]').textContent.trim()`)==='予測',r1);
+  const fits=[];for(const [w,h] of [[1001,800],[1143,787],[1407,898]]){await size(w,h);const r=await row();fits.push(r.every(x=>x[1]===r[0][1]&&x[2]));}
+  check('横の画面では、6つが横1列に収まる',fits.every(Boolean),fits);
+  await shot('0_ホーム',1143,787);await shot('0_ホーム',985,1290);await shot('0_ホーム',1407,898);await shot('0_ホーム',390,844);await size(1143,787);
+
+  // --- まだ届いていない ---
+  await ev(`document.querySelector('[data-hm=yosoku]').click();1`);
+  check('FF の受け箱の鍵が無くても、壊れずに「まだ届いていません」と、いつ届くかが出る',await until(`/まだ届いていません/.test(${Y}.body.textContent)&&/10分ごと/.test(${Y}.body.textContent)`),await text('body'));
+  check('この画面は、保存先に何も書かない（鍵も作らない）',await ev(`!Object.keys(__cloud.docs).some(k=>/millbox|~y|pub$/.test(k))`));
+  await shot('1_まだ',1143,787);
+
+  // --- PC から送る（つなぐ番号と鍵は、FF で作った今までの物のまま） ---
+  const kp=await webcrypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']),b64=b=>Buffer.from(b).toString('base64');
+  const pub=b64(await webcrypto.subtle.exportKey('spki',kp.publicKey)),priv=b64(await webcrypto.subtle.exportKey('pkcs8',kp.privateKey)),code=mill.codeOf(pub),box=mill.boxOf(code);
+  await ev(`__cloud.docs['T~x~millbox']={n:1,d:${JSON.stringify(JSON.stringify({priv,pub}))}};__cloud.docs[${JSON.stringify(box+'~pub')}]={n:1,d:${JSON.stringify(pub)}};1`);
+  check('予測を使う前の PC は、今までどおり FF の分だけ送る',await run(NOW,'connect',code,data)===0&&kinds()==='~w~2030-01-01,~pc',[logs,kinds()]);
+  check('予測のフォルダを覚える（番号を入れ直さない）',yo.main(['connect',kiban],{home,now:NOW,log:()=>{}})===0);
+  check('FF の後に、予測の2週ぶんを送る（終わった週・外部要因の無い週は送らない）',await run()===0&&kinds()===`~pc,~y~${W1},~y~${W2},~ypc`,[logs,kinds()]);
+  const y1=sent.find(s=>s.id.endsWith('~y~'+W1)).d;
+  check('送る中身は暗号だけ・記録に数が出ない',!sent.some(s=>/見本|人|客/.test(s.d))&&!/987654|4\d\d/.test(logs.join()),logs);
+  // --- 束の中身 ---
+  const B=yo.taba(kiban,W1,yo.yomu(kiban)),S=JSON.stringify(B),names=new Set();JSON.stringify(B,(k,v)=>{if(k&&isNaN(k))names.add(k);return v;});
+  check('売上・客単価・目標などの数（987654）と、わけ・人数が入っていない',!/987654|SECRET/.test(S)&&!yo.NG.test(S)&&!/sales|tanka|adj|people|why|src/.test([...names].join()),[...names]);
+  check('入れてよい項目のほかが混ざると止まる',[['sales',b=>{b.stores.omachi.days[0].sales=1}],['MH',b=>{b.mh=1}]].every(([,f])=>{const b=JSON.parse(S);f(b);try{yo.tashikame(b,yo.KATA);return false;}catch(e){return /入れてはいけない項目/.test(e.message);}}));
+  check('出さない言葉のある要因だけ抜く',B.stores.niimura.days[0].f.length===4&&logs.some(l=>/抜きました/.test(l)),[B.stores.niimura.days[0].f,logs]);
+  const D=B.stores.niimura.days[2];check('時間別の客数は足すと1日の客数・祝日の形も入る',D.k===442&&D.H.reduce((a,x)=>a+x[0],0)===442&&D.H.reduce((a,x)=>a+x[1],0)===400&&D.H[14][0]>30,D.H);
+  // --- くり返し ---
+  await run();check('変わっていなければ、見た時刻だけ書く',kinds()==='~pc,~ypc',kinds());
+  keiei('2回目');await run();check('元のファイルが作り直されても、中身が同じなら送らない',kinds()==='~pc,~ypc'&&/中身は前と同じ/.test(logs.join()),[kinds(),logs]);
+
+  // --- 画面 ---
+  const writes=await ev('__cloud.writes');
+  await tap('[data-go]');
+  check('「今すぐ更新」で地図が出る',await until(`!!${q('.map')}`),await text('body'));
+  check('今日（1/3）・今の時刻（14:15）から始まる',/1\/3/.test(await text('.dsel [aria-pressed=true]'))&&await text('#y-t')==='14:15'&&/今週/.test(await text('.wk [aria-pressed=true]')),[await text('#y-t'),await text('.dsel')]);
+  const bi14=D.H[14][1];
+  check('右に、その時間の客数・ふだんとの差・天気・起きている事',await ev(`${q('.n1 strong')}.textContent`)===D.H[14][0]+'人'&&(await text('.n1')).includes('ふだんの木曜より +'+(D.H[14][0]-bi14)+'人')&&/雪 5cm（12〜18時）/.test(await text('.n2'))&&/見本神社の催し/.test(await text('.side ul'))&&/見本街道 600台/.test(await text('.side')),await text('.side'));
+  check('地図に、休みの店・列車・うちの店の客数',/見本マート休み/.test(await text('#y-pin'))&&/14:20 見本列車 着/.test(await text('.dia.now'))&&new RegExp('うちの店'+D.H[14][0]+'人').test(await text('#y-pin')),await text('#y-pin'));
+  check('届いた字は、そのまま字として出る（HTML にしない）',(await text('.side ul')).includes(EVIL)&&await ev(`!window.__evil&&!${q('.side img,.pin img')}`));
+  check('更新した時刻と、PC が確かめた時刻が出る',/更新した時刻 今日 14:20/.test(await text('.st')),await text('.st'));
+  check('売上・計画・目標・人件費の字が画面に無い',!/円|売上|計画|目標|人件費|MH|AICO|987,?654/.test(await text('#app')),await text('#app'));
+  await shot('2_今',1143,787);await shot('2_今',985,1290);await shot('2_今',1407,898);await shot('2_今',390,844);await size(1143,787);
+  await tap('[data-d="2030-01-05"]');const D5=B.stores.niimura.days[4];
+  check('別の日を押すと、時刻はそのまま その日になる',await text('#y-t')==='14:15'&&(await text('.n1')).includes(D5.H[14][0]+'人')&&/開いている（21:00まで）/.test(await text('#y-pin')),await text('.n1'));
+  const n20=await slide(20.5);
+  check('つまみで時刻・客数・天気・起きている事が変わる',n20===D5.H[20][0]+'人'&&await text('#y-t')==='20:30'&&/夜の見本中継/.test(await text('.side ul'))&&!/見本神社の催し/.test(await text('.side ul'))&&await ev(`${q('#y-fr')}.className`)==='fr ame',[n20,await text('.side')]);
+  check('24時間ぶん全部、PC が送った数と同じ',await ev(`(()=>{const r=${q('#y-r')},H=${JSON.stringify(D5.H)};return H.every((x,h)=>{r.value=h;r.dispatchEvent(new frames.yosoku.contentWindow.Event('input',{bubbles:true}));return ${q('.n1 strong')}.textContent===x[0]+'人'&&${q('.pin.me strong')}.textContent===x[0]+'人'&&${Y}.querySelectorAll('.kd.on').length===x[0]})})()`));
+  await slide(22.5);await tap('[data-pl]');const go=await until(`${q('#y-t')}.textContent==='23:45'&&${q('[data-pl]')}.getAttribute('aria-pressed')==='false'`,5000);
+  check('再生すると進み、終わりで止まる',go,await text('#y-t'));
+  await slide(3);await tap('[data-pl]');await sleep(600);await tap('[data-pl]');const s1=await text('#y-t');await sleep(600);check('もう一度押すと止まる',s1!=='3:00'&&s1===await text('#y-t'),s1);
+  await tap(`[data-w="${W2}"]`);check('週を切りかえると、その週の分が届く',await until(`/1\\/8/.test(${q('h1')}.textContent)&&/420人/.test(${q('.dsel')}.textContent)`)&&/来週/.test(await text('.wk')),await text('#app'));
+  check('届いている週だけ、ボタンが出る',await ev(`${Y}.querySelectorAll('.wk button').length`)===2);
+  check('ホームのアイコンから開き直すと、今日の今に戻る',await ev(`showSystem('home');document.querySelector('[data-hm=yosoku]').click();1`)&&await until(`/1\\/3/.test(${q('h1')}.textContent)&&${q('#y-t')}.textContent==='14:15'`));
+
+  // --- 直しが届く ---
+  put('予測/'+W1+'.json',yosoku(W1,450));await run(NOW+600e3);check('直した週だけ送る',kinds()===`~pc,~y~${W1},~ypc`,kinds());
+  await ev(`${q('#y-r')}.id&&(window.__r=${q('#y-r')});1`);
+  await tap('[data-go]');check('「今すぐ更新」で新しい予測に替わる',await until(`/新しい予測に替えました/.test(${q('.st')}.textContent)&&/452人/.test(${q('.n1')}.textContent)`),await text('.st'));
+  await ev(`window.__r=${q('#y-r')};1`);await tap('[data-go]');check('同じ時は「もう新しい物です」。つまみは作り直さない（動かしている途中で切れない）',await until(`/もう新しい物です/.test(${q('.st')}.textContent)`)&&await ev(`window.__r===${q('#y-r')}`),await text('.st'));
+  await ev('__be.setOnline(false);1');await tap('[data-go]');check('ネットが無い時は、前の予測を出したまま知らせる',await until(`/ネットにつながらず/.test(${q('.st')}.textContent)`)&&await ev(`!!${q('.map')}`),await text('.st'));await ev('__be.setOnline(true);1');
+
+  // --- 届かない時 ---
+  put('予測/'+W1+'.json','{"week":');check('書きかけのファイルは送らない・FF の分は送る・× で終わる',await run(NOW+1200e3)===1&&kinds()==='~pc,~ypc',[kinds(),logs]);
+  await tap('[data-go]');check('その時は「この後の直しは、まだ届いていません」',await until(`/まだ届いていません/.test(${q('.st')}.textContent)`)&&await ev(`!!${q('.map')}`),await text('.st'));
+  const bad=yosoku(W1,460);bad.stores.omachi.days[1].pop=10;put('予測/'+W1+'.json',bad);check('計算と天気がずれている週は送らない',await run(NOW+1800e3)===1&&!kinds().includes('~y~')&&/流し直し待ち/.test(logs.join()),logs);
+  put('予測/'+W1+'.json',yosoku(W1,450));
+  const kjs=fs.readFileSync(path.join(kiban,'kiban.js'),'utf8');put('kiban.js',kjs.replace('function hours(','function hours2('));check('計画基盤の計算が見つからない時は送らない・FF の分は送る',await run(NOW+2400e3)===1&&kinds()==='~pc,~ypc'&&/見つからない/.test(logs.join()),[kinds(),logs]);put('kiban.js',kjs);
+  const yj=path.join(home,'yosoku.json'),keep=fs.readFileSync(yj,'utf8');fs.writeFileSync(yj,'{こわれた');check('予測の控えが壊れても、FF の分は送る',await run(NOW+2400e3)===1&&kinds()==='~pc',[kinds(),logs]);fs.writeFileSync(yj,keep);
+  check('直ると、また送れる',await run(NOW+3000e3)===0,logs);
+  await run(NOW+6*864e5);check('終わった週は計算し直さず、選べるまま残す',Object.keys(JSON.parse(sent.find(s=>/~ypc$/.test(s.id)).d).w).join()===[W1,W2].join()&&!kinds().includes('~y~'),kinds());
+  await run(NOW+3000e3);
+  const did=box+'~y~'+W1,dj=await ev(`__cloud.docs[${JSON.stringify(did)}].d`);
+  await ev(`__cloud.docs[${JSON.stringify(did)}].d=__cloud.docs[${JSON.stringify(box+'~y~'+W2)}].d;frames.yosoku.remove();delete frames.yosoku;showSystem('yosoku');1`);
+  check('別の週の中身にすり替わった時は出さない',await until(`/受け取れませんでした/.test(${Y}.body.textContent)`)&&await ev(`!${q('.map')}`),await text('body'));
+  await ev(`__cloud.docs[${JSON.stringify(did)}].d=${JSON.stringify(dj)};1`);await tap('[data-go]');check('直れば出る',await until(`!!${q('.map')}`));
+
+  // --- 店の切りかえ ---
+  await ev(`setCurrent('t2');1`);check('大町に切りかえると、大町の分',await until(`frames.yosoku&&${q('.dsel')}&&/550人/.test(${q('.dsel')}.textContent)`),await text('body'));
+  await ev(`setCurrent('t3');1`);check('予測の無い店では、ほかの店の分を出さない',await until(`/この店の予測は、ありません/.test(${Y}.body.textContent)`)&&await ev(`!${q('.map')}`));
+  await ev(`setCurrent('t1');1`);await until(`!!${q('.map')}`);
+  check('この画面からは、受け箱に何も書いていない',await ev(`Object.keys(__cloud.docs).filter(k=>/^[0-9a-f]{64}~/.test(k)).length`)===6&&await ev(`__cloud.docs[${JSON.stringify(did)}].d`)===dj,[writes,await ev(`Object.keys(__cloud.docs).map(k=>k.slice(-14))`)]);
+  check('控えの書き出し・履歴は、今までの画面だけが対象',await ev(`Object.keys(SYSTEMS).join()==='ff,ws,cal,uriba'&&dataSys()==='ws'`));
+
+  // --- 大きさ・動きを減らす設定 ---
+  const fit=[];for(const [w,h] of [[1143,787],[985,1290],[1407,898],[1024,768],[820,1180],[390,844]]){await size(w,h);fit.push(await ev(`(()=>{const d=${Y},W=frames.yosoku.contentWindow.innerWidth;return [W,d.documentElement.scrollWidth<=W,[...d.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return r.height>=44&&r.width>=44&&r.right<=W+1}),${q('#y-r')}.getBoundingClientRect().height>=44].join()})()`));}
+  check('6つの大きさで、横にはみ出さない・押す所は44px 以上',fit.every(f=>/^\d+,true,true,true$/.test(f)),fit);
+  await size(1143,787);await cmd('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await ev(`frames.yosoku.remove();delete frames.yosoku;showSystem('yosoku');1`);await until(`!!${q('.map')}`);await slide(8);await tap('[data-pl]');await sleep(700);
+  check('動きを減らす設定では、自動で動かず、押すと1時間すすむ',await text('#y-t')==='9:00'&&await ev(`frames.yosoku.contentWindow.getComputedStyle(${q('.fr')}).animationName`)==='none',await text('#y-t'));
+  check('画面の中のエラーは0',!errs.length,errs);
+}catch(e){ng++;console.error('×',e);}
+finally{
+  if(ws)await Promise.race([cmd('Browser.close',{},null).catch(()=>{}),sleep(3000)]);
+  server.close();
+  console.log(`${count-ng}/${count} ○`);process.exit(ng?1:0);
+}})();
