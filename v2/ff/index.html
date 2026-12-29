@@ -806,6 +806,7 @@ html.embedded-in-hub .card:has(button[onclick="resetSetup()"]){display:none!impo
     <!-- Tab 3: 作成表 -->
     <div class="tab-panel" id="tab3">
       <div id="today-band" style="margin:0 0 8px"></div><!-- 今日の日付（大きく）と、今日ではない日を見ている時の赤い帯（renderTodayBand。2026-10-19） -->
+      <div id="gb-band"></div><!-- ミルのデータが入って、作る数が変わった知らせ（renderGbBand） -->
       <small id="prob-notice"></small>
       <div class="day-tabs" id="prod-day-tabs"></div>
       <div id="week-menu-band" style="margin:8px 0 0"></div><!-- 今週のメニュー（出す⇄休む。renderWeekMenuBand。2026-10-09） -->
@@ -1624,6 +1625,7 @@ const I18N = {
     'mk.colMake':'作成',
     'mk.colDone':'完成 {0}',
     'mk.colDisc':'値引 {0}〜',
+    'ga.band':'ミルの新しいデータが入りました（{0}）','ga.bandUndo':'ミルのデータを、入る前に戻しました（{0}）','ga.n':'作る数が変わった商品 {0}か所','ga.see':'変わった所を見る','ga.hide':'消す','ga.title':'ミルのデータで変わった所','ga.none':'作る数は変わっていません','ga.more':'下に出ていない商品 {0}か所','ga.kept':'手で直した {0}マスは、そのままです','ga.frozen':'もう始まった時間の {0}マスは、変えていません','ga.undo':'元に戻す','ga.undone':'元に戻しました。次の新しい版が来るまで、自動では入れません','ga.in':'{0} に入りました','ga.back':'{0} に元に戻しました','ga.rGone':'前の理由がなくなったため（{0}）','ga.rNear':'同じ日のほかの時間の調整に合わせて','ga.rSale':'セールの予定が変わったため','ga.rUndo':'入る前に戻したため','ga.fix':'もう始まった時間なので、新しいデータでは変えずに、前の数のままにしています',
     'mk.millMove':'前後の時間の分とまとめて作る組み方が変わるマスです。売れる見込み {0}個 → {1}個（この時間帯の客数 {2}人 → {3}人）',
     'mk.millCalc':'この時間帯の客数 {0}人 → {1}人（{2}人）× 買われる割合 {3}（{4}）＝ 売れる見込み {5}個 → {6}個','mk.millPer':'100人に{0}個',
     'mw.title':'ミルの調整の根拠','mw.titleHand':'調整の根拠','mw.same':'この商品の作る数は {0}個のまま変わりません','mw.s1':'この時間の客数','mw.s2':'この商品が買われる割合','mw.s3':'売れる見込み','mw.s4':'作る数','mw.nin':'{0}人','mw.ko':'{0}個','mw.per':'{0}%（{1}）','mw.s2n':'この店の今までの実績から。商品ごとにちがいます','mw.s4n':'あと1個 作って得になる所まで作ります','mw.why':'客数が変わる理由','mw.whyHand':'店長が③のタブで入れた調整です','mw.all':'{0} は「客数」の増減なので、同じ時間のホットFFなど同じ種類の商品は、みんな同じ数字になります。','mw.no':'この時間の見込みは、前後の時間とまとめて計算しています。',
@@ -2246,6 +2248,7 @@ const I18N = {
     'mk.colMake':'Make',
     'mk.colDone':'Ready {0}',
     'mk.colDisc':'Discount {0}~',
+    'ga.band':'New weather/event data came in ({0})','ga.bandUndo':'Went back to the earlier data ({0})','ga.n':'{0} quantities changed','ga.see':'See changes','ga.hide':'Hide','ga.title':'What the new data changed','ga.none':'No quantities changed','ga.more':'{0} more items not shown','ga.kept':'{0} cells set by hand were kept','ga.frozen':'{0} cells that already started were not changed','ga.undo':'Undo','ga.undone':'Undone. It will not come in again until newer data arrives','ga.in':'Came in {0}','ga.back':'Undone {0}','ga.rGone':'The earlier reason no longer applies ({0})','ga.rNear':'Moved with other times that day','ga.rSale':'The sale schedule changed','ga.rUndo':'Went back to the earlier data','ga.fix':'This time already started, so the new data did not change it',
     'mk.millMove':'Batches are regrouped with nearby times. Expected sales {0} → {1} (customers {2} → {3})',
     'mk.millCalc':'Customers {0} → {1} ({2}) × purchase rate {3} ({4}) = expected sales {5} → {6}','mk.millPer':'{0} per 100',
     'mw.title':'Why Mill changed this','mw.titleHand':'Why this was adjusted','mw.same':'This item stays at {0}','mw.s1':'Customers at this time','mw.s2':'Share who buy this item','mw.s3':'Expected sales','mw.s4':'To make','mw.nin':'{0}','mw.ko':'{0}','mw.per':'{0}% ({1})','mw.s2n':'From this store\'s records. Different for each item','mw.s4n':'Make until one more no longer pays','mw.why':'Why customers change','mw.whyHand':'Set by the manager in tab 3','mw.all':'{0} is the change in customers, so all items of the same type at this time show the same %.','mw.no':'This time is calculated together with nearby times.',
@@ -2834,6 +2837,7 @@ const I18N = {
     'mk.colMake':'बनाउने',
     'mk.colDone':'तयार {0}',
     'mk.colDisc':'छुट {0}~',
+    'ga.band':'मौसम/कार्यक्रमको नयाँ डाटा आयो ({0})','ga.bandUndo':'पहिलेको डाटामा फर्काइयो ({0})','ga.n':'बनाउने संख्या बदलिएको {0} ठाउँ','ga.see':'बदलिएको हेर्नुहोस्','ga.hide':'लुकाउनुहोस्','ga.title':'नयाँ डाटाले बदलेको ठाउँ','ga.none':'बनाउने संख्या बदलिएको छैन','ga.more':'नदेखाइएको {0} ठाउँ','ga.kept':'हातले मिलाएका {0} कोठा जस्ताको तस्तै छन्','ga.frozen':'सुरु भइसकेका {0} कोठा बदलिएका छैनन्','ga.undo':'पहिलेको मा फर्काउनुहोस्','ga.undone':'फर्काइयो। अर्को नयाँ डाटा नआएसम्म आफैं आउँदैन','ga.in':'{0} मा आयो','ga.back':'{0} मा फर्काइयो','ga.rGone':'पहिलेको कारण अब छैन ({0})','ga.rNear':'त्यही दिनको अर्को समयसँगै मिलाइएको','ga.rSale':'सेलको योजना बदलिएको','ga.rUndo':'पहिलेको डाटामा फर्काइएको','ga.fix':'यो समय सुरु भइसकेकाले नयाँ डाटाले बदलेको छैन',
     'mk.millMove':'नजिकको समयसँग मिलाएर बनाइन्छ। बिक्री अनुमान {0} → {1} (ग्राहक {2} → {3})',
     'mk.millCalc':'ग्राहक {0} → {1} ({2}) × किन्ने दर {3} ({4}) = बिक्री अनुमान {5} → {6}','mk.millPer':'१०० जनामा {0}',
     'mw.title':'मिलले किन बदल्यो','mw.titleHand':'समायोजनको कारण','mw.same':'यो सामान {0} नै रहन्छ','mw.s1':'यो समयका ग्राहक','mw.s2':'यो सामान किन्ने दर','mw.s3':'बिक्री अनुमान','mw.s4':'बनाउने सङ्ख्या','mw.nin':'{0} जना','mw.ko':'{0}','mw.per':'{0}% ({1})','mw.s2n':'यो पसलको तथ्याङ्कबाट। सामान अनुसार फरक','mw.s4n':'अर्को एउटा बनाउँदा फाइदा भएसम्म','mw.why':'ग्राहक किन बदलिन्छ','mw.whyHand':'म्यानेजरले ट्याब ३ मा राखेको','mw.all':'{0} ग्राहकको परिवर्तन हो, त्यसैले यही समयका एउटै प्रकारका सबै सामानमा एउटै % देखिन्छ।','mw.no':'यो समय नजिकको समयसँगै गणना गरिन्छ।',
@@ -3182,6 +3186,7 @@ function _merge3(local,remote,base,depth,path,conflicts){
   if(/\.PM$/.test(path)&&Array.isArray(local||[])&&Array.isArray(remote||[]))return _mergeArrById(local||[],remote||[],Array.isArray(base)?base:[],depth,path,conflicts,_mergeTomb&&_mergeTomb.PM);
   if(ls===bs)return remote;
   if(rs===bs)return local;
+  if(path==='.gaibu')depth=8;   // ③は週の中のマスごとに合わせる（ほかの端末が手で直した分を落とさない。2026-12-29）
   if(depth>0&&_isPlainObj(local)&&_isPlainObj(remote)){
     // 実績の行がまだ無かった商品：はじめの 0 は「入れた数」ではない。0 を元の数として合わせ、相手が入れた数を 0 で消さない（2026-12-28）
     const b=_isPlainObj(base)?base:(/\.ji\.[^.]+$/.test(path)?{teika:0,nebiki:0,haiki:0}:{}); const out={};
@@ -3593,6 +3598,7 @@ function _scheduleAutoReload(){
       if(!raw)return;
       const fresh=JSON.parse(raw);
       Object.assign(S,fresh);
+      _gbHandFix();
       clearAllocCache();
       _ffMarkLoaded(key,raw);
       // タブ全体を再描画（軽量にすべきは個別に。ここはまず全部）
@@ -4291,10 +4297,12 @@ function showApp(){
   if(ls)ls.value=LANG;
   applyI18nStatic();
   _uiRestoreState();   // 作り直し前に開いていたカード等を復元してから描画
+  _gbHandFix();
   _ffOpenOnToday();    // ④作成表は、今日の曜日で開く（開いている週が今日を含む時だけ。2026-10-19）
   renderAll();
   _uiRestoreView();    // 作り直し前に開いていたタブ・位置へ戻す
   gaibuAutoLoad();     // ミルの外部要因データ（../gaibu/<週の開始日>.json）があれば取り込む。無ければ何もしない
+  gbAutoStart();       // ミルの受け箱を、開いた時と10分ごとに見る
 }
 
 function renderAll(){
@@ -5159,14 +5167,14 @@ function openMillWhy(ev,pid,dayIdx,slotH){
     el.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:9998;padding:16px;box-sizing:border-box;overflow-y:auto;margin:0';
     document.body.appendChild(el); el.addEventListener('click',e=>{ if(e.target===el)closeMillWhy(); });
   }
-  const f1=x=>(Math.round(x*10)/10).toFixed(1), cat=mainCatOf(p.category), c=millCalc([p],dayIdx,slotH), up=m.diff>0, col=m.diff?(up?'#166534':'#1e40af'):'#334155', why=m.hand?t('mw.whyHand'):gaibuWhy(cat,dayIdx,slotH);
+  const f1=x=>(Math.round(x*10)/10).toFixed(1), cat=mainCatOf(p.category), fixed=_gbFix(pid,dayIdx,slotH), c=fixed?null:millCalc([p],dayIdx,slotH), up=m.diff>0, col=m.diff?(up?'#166534':'#1e40af'):'#334155', why=m.hand?t('mw.whyHand'):gaibuWhy(cat,dayIdx,slotH);
   const mv=(a,b)=>`<span style="color:#64748b">${a}</span> <span aria-hidden="true">→</span> <b style="color:#0f172a;font-size:19px">${b}</b>`;
   const row=(n,l,v,s)=>`<div style="display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:10px 0;border-top:1px solid #e5e7eb"><span style="width:24px;height:24px;border-radius:50%;background:#1d4ed8;color:#fff;font-size:13px;font-weight:800;display:grid;place-items:center">${n}</span><span style="font-size:14px;font-weight:700;color:#334155">${l}</span><span style="font-size:16px;font-variant-numeric:tabular-nums;text-align:right">${v}</span>${s?`<span style="grid-column:2/4;font-size:12px;color:#64748b;line-height:1.5">${s}</span>`:''}</div>`;
   const ko=x=>tf('mw.ko',x), rows=c&&m.pct&&!c.near
     ?row(1,t('mw.s1'),mv(tf('mw.nin',c.c0),tf('mw.nin',c.c1)),'')
      +row(2,t('mw.s2'),'<b>'+tf('mw.per',f1(c.rate),tf('mk.millPer',f1(c.rate)))+'</b>',t('mw.s2n'))
      +row(3,t('mw.s3'),mv(ko(f1(c.a)),ko(f1(c.b))),'')+row(4,t('mw.s4'),mv(ko(m.base),ko(m.now)),t('mw.s4n'))
-    :(c?row(1,t('mw.s1'),mv(tf('mw.nin',c.c0),tf('mw.nin',c.c1)),'')+row(2,t('mw.s3'),mv(ko(f1(c.a)),ko(f1(c.b))),t('mw.no')):'')+row(c?3:1,t('mw.s4'),mv(ko(m.base),ko(m.now)),m.pct?'':tf('mk.millNear',m.base,m.now));
+    :(c?row(1,t('mw.s1'),mv(tf('mw.nin',c.c0),tf('mw.nin',c.c1)),'')+row(2,t('mw.s3'),mv(ko(f1(c.a)),ko(f1(c.b))),t('mw.no')):'')+row(c?3:1,t('mw.s4'),mv(ko(m.base),ko(m.now)),fixed?t('ga.fix'):m.pct?'':tf('mk.millNear',m.base,m.now));
   el.innerHTML=`<div style="background:#fff;border-radius:16px;padding:18px;width:100%;max-width:440px;box-shadow:0 10px 40px rgba(0,0,0,.35);box-sizing:border-box;margin:auto;font-size:14px;color:#0f172a">
     <div style="font-size:13px;font-weight:700;color:#64748b">${t(m.hand?'mw.titleHand':'mw.title')}　${tDayLbl(dayIdx)} ${fmtHour(slotH)}</div>
     <div style="font-size:18px;font-weight:800;margin:2px 0 4px">${escapeHtmlP(p.name)}</div>
@@ -5791,7 +5799,7 @@ function probCell(p,d,h){
     const v=scale(getSlotCust(d,start,end));
     slots.push({start,end,scale,a:v*model.A.days[d],b:v*model.B.days[d]});
   }
-  const plan=probDayPlan(slots,FULLPRICE_HOURS[main]||4,+p.cost,choice,p.noStockout||missing,d,model);
+  const plan=probDayPlan(slots,FULLPRICE_HOURS[main]||4,+p.cost,choice,p.noStockout||missing,d,model,_gbLock(p.id,d));
   slots.forEach(({start},i)=>_allocCache.set('確率|'+p.id+'|'+d+'|'+start,{...plan[i],model}));
   return _allocCache.get(key);
 }
@@ -5810,7 +5818,7 @@ function probAdjMean(p){
   _allocCache.set(key,mean);
   return mean;
 }
-function probDayPlan(slots,hours,cost,choice,protect,d,model){
+function probDayPlan(slots,hours,cost,choice,protect,d,model,lock){   // lock＝[ここまでの時刻, 作る枠…]：もう作った分の組み方は変えない（_gbLock。ふだんは無い）
   // 同じ開始・終了の見込みと最適数は一度だけ求める。翌日の先頭は動かさない。
   const all=slots.map((_,i)=>i), cache=slots.map(()=>new Map());
   function span(i,j){
@@ -5842,15 +5850,18 @@ function probDayPlan(slots,hours,cost,choice,protect,d,model){
     return rows.filter(x=>x.profit>0&&max-x.profit<cost*.01)
       .reduce((a,b)=>b.ids.length>a.ids.length||b.ids.length===a.ids.length&&b.profit>a.profit?b:a);
   }
-  let win=score(all);
+  const ok=ids=>!lock||slots.every((s,i)=>s.start>lock[0]||ids.includes(i)===lock.includes(s.start,1));
+  let first=all;
+  if(lock){ first=all.filter(i=>slots[i].start>lock[0]||lock.includes(slots[i].start,1)); if(!first.length){ lock=null; first=all; } }
+  let win=score(first);
   if(all.length<=8){
     const rows=[win];
-    for(let mask=1;mask<(1<<all.length)-1;mask++)rows.push(score(all.filter(i=>mask>>i&1)));
+    for(let mask=1;mask<(1<<all.length)-1;mask++){ const ids=all.filter(i=>mask>>i&1); if(ok(ids))rows.push(score(ids)); }
     win=best(rows);
   }else{
     for(;;){
       const used=new Set(win.ids);
-      const next=best([win,...all.map(i=>score(all.filter(k=>used.has(k)!==(k===i))))]);
+      const next=best([win,...all.map(i=>all.filter(k=>used.has(k)!==(k===i))).filter(ok).map(score)]);
       if(next.profit<=win.profit)break;
       win=next;
     }
@@ -5858,7 +5869,7 @@ function probDayPlan(slots,hours,cost,choice,protect,d,model){
   const plan=all.map(()=>({n:0,c:{a:0,b:0}}));
   win.ids.forEach((i,k)=>{
     const j=win.ids[k+1]??all.length;
-    plan[i]=span(i,j);
+    plan[i]={...span(i,j),used:1};
     if(plan[i].n)for(let l=i+1;l<j;l++)plan[l].group=slots[i].start;
   });
   return plan;
@@ -5999,7 +6010,7 @@ function getProdCntDetail(pid,dayIdx,slotH){
   const b=_prodCntBase(pid,dayIdx,slotH); const r=riceAdj(pid,dayIdx,slotH); if(!r)return b;
   const total=Math.max(0,b.total+r); return {total,natural:b.natural,forced:Math.max(0,total-b.natural),rice:r};
 }
-function _prodCntBase(pid,dayIdx,slotH){ const _e=_ffEraCell(pid,dayIdx,slotH); return _e?{total:_e.b.total,natural:_e.b.natural,forced:_e.b.forced}:_prodCntBase0(pid,dayIdx,slotH); }   // 前の設定の枠は前の設定の数（2026-10-22）
+function _prodCntBase(pid,dayIdx,slotH){ const _e=_ffEraCell(pid,dayIdx,slotH); return _gbFix(pid,dayIdx,slotH)||(_e?{total:_e.b.total,natural:_e.b.natural,forced:_e.b.forced}:_prodCntBase0(pid,dayIdx,slotH)); }   // 前の設定の枠は前の設定の数（2026-10-22）。ミルのデータが入った時にもう始まっていた枠は、入る前の数（_gbFix）
 function _prodCntBase0(pid,dayIdx,slotH){
   const ZERO={total:0,natural:0,forced:0};
   const p=getP(pid);if(!p||!p.enabled)return ZERO;
@@ -8869,6 +8880,7 @@ function gaibuImport(j,via,ver){
     const v=_gbClamp(sug[d][cat][h]); if(v){ sug[d][cat][h]=v; n++; } else _gbDel(sug,d,cat,h);
   })));
   const why={}; Object.keys(whyArr).forEach(k=>{ why[k]=[...new Set(whyArr[k])].join('／'); });
+  if(via==='box'&&gbAutoOn())return _gbGuard({sug,why,sales:saleRows(j,st),wx,ev},{src:{week:j.week.start,createdAt:String(j.updatedAt||j.createdAt||''),loadedAt:Date.now(),via:ver&&ver.auto?'auto':'box',n:ver&&ver.n,t:ver&&ver.t,sha:ver&&ver.sha}});
   // いま効いている値：手で直したマス（前の val ≠ 前の sug）は店長の値を残す。それ以外は新しい提案
   const w=_gbEnsure(); if(!w)return {ok:false,msg:'週が選ばれていません。'};
   const val=JSON.parse(JSON.stringify(sug)); let kept=0;
@@ -8884,14 +8896,16 @@ function gaibuImport(j,via,ver){
   w.src={week:j.week.start,createdAt:String(j.updatedAt||j.createdAt||''),loadedAt:Date.now(),via:via==='auto'||via==='box'?via:'file',...(ver||{})};
   w.sales=saleRows(j,st);
   w.wx=wx; w.ev=ev; w.sug=sug; w.val=val; w.why=why;
+  _gbAfterPlain(w);
   saveS();
   return {ok:true,n,kept};
 }
 function _gbAfterImport(res,quiet){
-  _gbSel=[];
+  if(quiet!=='auto')_gbSel=[];
   if(currentTab===0)renderJissekiTitle();
   if(currentTab===2)renderGaibuTab();
   if(currentTab===3)renderProdDayContent(currentProdDay);
+  if(quiet==='auto'){ if(currentTab===4)renderBudgetTab(); if(currentTab===5)renderOrderTable(); return; }
   if(quiet!=='box'&&(!quiet||res.n))showToast(`ミルのデータを読み込みました（提案 ${res.n}マス${res.kept?`・手で直した ${res.kept}マスはそのまま`:''}）`,'success');
 }
 // ===== ③ ミルのデータを読み込む：ファイルを選ぶ窓を前回の場所で開く（2026-10-18 店長「ボタン一発でファイル場所出るようにして」）=====
@@ -9043,12 +9057,261 @@ function _mbMsgHtml(){
   const c={ok:['#f0fdf4','#86efac','#166534'],same:['#f0fdf4','#86efac','#166534'],wait:['#fffbeb','#fcd34d','#92400e'],bad:['#fef2f2','#fca5a5','#991b1b']}[m.kind];
   return `<div data-mb-msg="${m.kind}" style="margin-top:10px;padding:10px 12px;background:${c[0]};border:1px solid ${c[1]};border-radius:10px;line-height:1.6"><div style="font-size:16px;font-weight:800;color:${c[2]}">${escapeHtmlP(m.text)}</div>${m.foot?`<div style="font-size:12px;color:#475569">${escapeHtmlP(m.foot)}</div>`:''}</div>`;
 }
+// ===== ミルのデータを自動で最新に（2026-12-29 れんさん「FFもこれから導入するカレンダーと同じく常に最新に反映できない？」）=====
+//   FF を開いた時・画面に戻った時・開いている間は10分ごとに受け箱を見て、新しい版があれば開いている週の③に入れる。
+//   守り：
+//   a. もう始まった時間・記録のある時間・過ぎた日は、③の％も作る数も変えない。％を変えなくても、同じ日のまとめ方で数が動く事があるので、
+//      動いた分は w.fix（入る前の数）で止め、残りの時間は「もう作った分の組み方」を守って計算し直す（w.lock）。
+//   b. 手で直したマスは w.hand に値を残し、ミルの％が何回変わっても戻さない（0 にしたマスも）。
+//   c. 変わった所は w.log（文字列。3回分）。　d. 入る前の中身は w.undo（文字列。1回分）。戻した版は w.hold に印を付け、それより新しい版まで入れない。
+//   2台以上：受け箱の版の番号で決める。入れる直前に、店のデータが最新か・ほかの端末が入れている途中でないかを、保存先の1回の読み書きの中で確かめる（_gbClaim）。
+//   どれも S.gaibu[週] の中に持つ。自動を切った店・データの無い店では、計算は今までと同じ道だけを通る。
+let _GB_EVERY=600000,_gbTouchAt=0,_gbRun=null,_gbSeenAt=0,_gbNext=0,_gbStat=null,_gbTimer=null;
+const _gbMe=Math.random().toString(36).slice(2)+Date.now().toString(36);
+function gbAutoOn(){ return !(S.budget&&S.budget.millAuto===false); }
+function gbAutoSet(on){
+  if(!S.budget||on===gbAutoOn())return;
+  S.budget.millAuto=!!on; saveS(); _gbStat=null; renderGaibuTab(); if(on)gbAutoKick();
+}
+function _gbClear(){ clearAllocCache(); clearCustFillCache(); clearRiceCache(); clearZeroMemo(); }
+// --- 手で直したマス ---
+function _gbMarkHand(w,d,cat,h,nv){
+  const k=d+'|'+cat+'|'+h, mine=id=>{ const p=getP(id); return !p||mainCatOf(p.category)===cat; };
+  if(nv===_gbGet(w.sug,d,cat,h)){ if(w.hand)delete w.hand[k]; }
+  else { if(!_isPlainObj(w.hand))w.hand={}; w.hand[k]=nv; }
+  if(_ffSlotLock(d,h))return;   // もう始まった時間を人が直した時は、止めていた数と組み方を外して、人の数にする
+  if(w.fix)Object.keys(w.fix).forEach(x=>{ const a=x.split('|'); if(+a[0]===d&&+a[1]===h&&mine(a[2]))delete w.fix[x]; });
+  if(w.lock)Object.keys(w.lock).forEach(x=>{ const a=x.split('|'); if(+a[0]===d&&mine(a[1]))delete w.lock[x]; });
+}
+// 2台が同時に変えた時、手で直した値がほかの値に負ける事がある。手の印が残っていれば、手の値に直す
+function _gbHandFix(){
+  if(!gbAutoOn())return;
+  Object.values(S.gaibu||{}).forEach(w=>{ if(!w||!_isPlainObj(w.hand)||!_isPlainObj(w.val))return;
+    Object.keys(w.hand).forEach(k=>{ const [d,cat,h]=k.split('|'), n=_gbClamp(w.hand[k]); if(_gbGet(w.val,d,cat,h)!==n)_gbPut(w.val,d,cat,h,n); }); });
+}
+// 今までの入れ方（ファイル・自動を切った店のボタン）の後
+function _gbAfterPlain(w){
+  delete w.undo; delete w.hold; delete w.sig;
+  if(!gbAutoOn()){ delete w.fix; delete w.lock; }
+  if(_isPlainObj(w.hand))Object.keys(w.hand).forEach(k=>{ const [d,cat,h]=k.split('|'), n=_gbClamp(w.hand[k]);
+    if(gbAutoOn()){ if(n||_gbGet(w.sug,d,cat,h))_gbPut(w.val,d,cat,h,n); }
+    else if(_gbGet(w.val,d,cat,h)===_gbGet(w.sug,d,cat,h))delete w.hand[k]; });
+}
+// --- もう始まった時間 ---
+function _gbFrozen(){
+  const rec=new Set(), put=(d,h,pid)=>{ const p=getP(pid); if(p)rec.add(d+'|'+mainCatOf(p.category)+'|'+h); };
+  const key=k=>{ const m=/^(\d+)_(\d+)_(.+?)(?:_b\d+)?$/.exec(k), q=/^mkc_(\d+)_(\d+)_/.exec(k); if(q)rec.add(q[1]+'|まちかど厨房|'+q[2]); else if(m)put(m[1],m[2],m[3]); };
+  [S.checks,S.skipped,S.leftovers].forEach(o=>Object.keys(o||{}).forEach(k=>{ if(o[k])key(k); }));
+  Object.keys(S.soldOuts||{}).forEach(k=>{ if(S.soldOuts[k]&&S.soldOuts[k].length)key(k); });
+  const wk=(S.weeks&&S.weeks[S.activeWeek])||{};
+  Object.entries(wk.investDone||{}).forEach(([pid,a])=>Object.entries(a||{}).forEach(([d,b])=>Object.keys(b||{}).forEach(h=>put(d,h,pid))));
+  Object.entries(wk.rice||{}).forEach(([d,b])=>Object.keys(b||{}).forEach(h=>rec.add(d+'|まちかど厨房|'+h)));   // ごはんの残りは、作る直前に押す
+  return (d,cat,h)=>!_ffSlotLock(d,h)||rec.has(d+'|'+cat+'|'+h);   // _ffSlotLock が null ＝ もう始まった（日付が読めない時も止める）
+}
+function _gbFix(pid,d,h){
+  if(_gbOff||_saleOff||_probPreview!=null)return null;
+  const w=_gbCur(), f=w&&w.fix&&w.fix[d+'|'+h+'|'+pid]; if(!Array.isArray(f))return null;
+  const p=getP(pid); if(!p||!p.enabled||!S.catOn[p.category]||!_ffSlotOn(p.category,d,h)||!prodOnDay(p,d)||!getSlotMake(p,h)||isPackParent(p))return null;
+  const total=Math.max(0,+f[0]||0), natural=Math.max(0,+f[1]||0); return {total,natural,forced:Math.max(0,total-natural)};
+}
+function _gbLock(pid,d){
+  if(_gbOff||_saleOff||_probPreview!=null||_ffSandbox)return null;
+  const w=_gbCur(), k=w&&w.lock&&w.lock[d+'|'+pid]; return typeof k==='string'?k.split(',').map(Number):null;
+}
+function _gbCounts(){
+  const o=new Map();
+  (S.PM||[]).forEach(p=>{ if(!p||!p.enabled||!S.catOn[p.category]||!S.catCfg[p.category])return; const cat=mainCatOf(p.category);
+    for(let d=0;d<7;d++)_slotsD(p.category,d).forEach(h=>{ const b=_prodCntBase(p.id,d,h); o.set(d+'|'+h+'|'+p.id,{d,h,cat,id:p.id,total:b.total,natural:b.natural,n:getProdCnt(p.id,d,h)}); }); });
+  return o;
+}
+// 今日の、もう始まった時間の組み方（どの時間に作り、次に作るのはいつか）
+function _gbLocks(frozen){
+  const out={};
+  (S.PM||[]).forEach(p=>{ if(!p||!p.enabled||!S.catOn[p.category]||!S.catCfg[p.category])return; const cat=mainCatOf(p.category);
+    for(let d=0;d<7;d++){
+      const hs=_slotsD(p.category,d), done=hs.filter(h=>frozen(d,cat,h)); if(!done.length||done.length===hs.length)continue;
+      const used=hs.filter(h=>probUse(p,d,h)&&getSlotMake(p,h)&&prodOnDay(p,d)&&(q=>q&&q.used)(probCell(p,d,h))); if(!used.length)continue;
+      const last=Math.max(...done), next=used.find(h=>h>last);
+      out[d+'|'+p.id]=[next==null?99:next,...used.filter(h=>next==null||h<=next)].join(',');
+    } });
+  return out;
+}
+function _gbCellKeys(...os){ const s=new Set(); os.forEach(q=>Object.keys(q||{}).forEach(d=>Object.keys(q[d]||{}).forEach(c=>Object.keys(q[d][c]||{}).forEach(h=>s.add(d+'|'+c+'|'+h))))); return [...s].map(k=>k.split('|')); }
+function _gbSig(w){ const a=_gbCellKeys(w.sug).map(([d,c,h])=>d+'|'+c+'|'+h+'='+w.sug[d][c][h]).sort(); let x=5381; for(const c of a.join(';'))x=(x*33+c.codePointAt(0))>>>0; return x.toString(36)+'.'+a.length; }   // 2つの版が混ざっていないかを見る印
+// ほかの週を開いたのと同じ形で数える（保存はしない）
+function _gbIn(key,fn){
+  const F=['activeWeek','weekStart','ji','cust','checks','skipped','soldOuts','leftovers'], keep=F.map(f=>S[f]), w=S.weeks[key];
+  try{ [key,w.weekStart||weekKeyToDateStr(key),w.ji||{},Array.isArray(w.cust)&&w.cust.length===7?w.cust:Array.from({length:7},()=>Array(24).fill(0)),w.checks||{},w.skipped||{},w.soldOuts||{},w.leftovers||{}].forEach((v,i)=>{ S[F[i]]=v; }); _gbClear(); return fn(); }
+  finally{ F.forEach((f,i)=>{ S[f]=keep[i]; }); _gbClear(); }
+}
+function _gbPin(w,before,after,frozen){
+  before.forEach((b,k)=>{ const a=after.get(k); if(!a||!frozen(b.d,b.cat,b.h)||(a.total===b.total&&a.natural===b.natural))return; if(!_isPlainObj(w.fix))w.fix={}; w.fix[k]=[b.total,b.natural]; a.total=b.total; a.natural=b.natural; a.n=b.n; });
+}
+// --- 守りを付けて入れる（自動・ボタン・元に戻す）。失敗した時は全部を元のまま ---
+function _gbGuard(x,o){
+  const key=S.activeWeek, had=!!_gbCur(), keepAll=JSON.stringify(S.gaibu||{});
+  try{
+    _gbClear();
+    const frozen=_gbFrozen(), before=_gbCounts(), w=_gbEnsure(), old=JSON.parse(JSON.stringify(w)), today=_todayYmdP();
+    const lock=_gbLocks(frozen), salesNew=JSON.stringify(x.sales||[])!==JSON.stringify(old.sales||[]);
+    // セールの予定は全部の週から集めるので、ほかの週に入れても今週の数が動く事がある。今週の始まった時間も止める
+    const cur=salesNew?Object.keys(S.weeks||{}).find(k=>{ const s=(S.weeks[k]&&S.weeks[k].weekStart)||weekKeyToDateStr(k); return k!==key&&s<=today&&today<=_addDaysYmd(s,6); }):null;
+    const curBefore=cur?_gbIn(cur,()=>({f:_gbFrozen(),c:_gbCounts()})):null;
+    const hand={...(_isPlainObj(old.hand)?old.hand:{})};   // 印の無い前のデータは、効いている値とミルの提案がちがうマスを「手で直した」とみる
+    _gbCellKeys(old.val,old.sug).forEach(([d,c,h])=>{ const v=_gbGet(old.val,d,c,h); if(v!==_gbGet(old.sug,d,c,h)&&hand[d+'|'+c+'|'+h]==null)hand[d+'|'+c+'|'+h]=v; });
+    const sug={}, why={}, val={}; let n=0,kept=0,stop=0;
+    _gbCellKeys(old.sug,x.sug).forEach(([d,c,h])=>{ const f=frozen(+d,c,+h), a=_gbGet(old.sug,d,c,h), b=_gbGet(x.sug,d,c,h), v=f?a:b; if(f&&a!==b)stop++; if(b)n++; if(v)_gbPut(sug,d,c,h,v); });
+    new Set([...Object.keys(old.why||{}),...Object.keys(x.why||{})]).forEach(k=>{ const [d,c,h]=k.split('|'), v=((frozen(+d,c,+h)?old.why:x.why)||{})[k]; if(v)why[k]=v; });
+    _gbCellKeys(old.val,sug).forEach(([d,c,h])=>{ const g=_gbGet(sug,d,c,h), v=frozen(+d,c,+h)?_gbGet(old.val,d,c,h):g; if(v||g)_gbPut(val,d,c,h,v); });
+    Object.keys(hand).forEach(k=>{ const [d,c,h]=k.split('|'), v=_gbClamp(hand[k]), g=_gbGet(sug,d,c,h); if(frozen(+d,c,+h))return; if(v||g)_gbPut(val,d,c,h,v); if(v!==g)kept++; });
+    const past=i=>{ const y=_ffDayYmd(i); return !!y&&y<today; }, days=(a,b)=>DAYS.map((_,i)=>past(i)&&Array.isArray(a)&&a[i]!=null?a[i]:Array.isArray(b)&&b[i]!=null?b[i]:null);
+    w.sug=sug; w.why=why; w.val=val; w.hand=hand; w.sales=x.sales||[]; w.wx=old.src?days(old.wx,x.wx):(x.wx||[]); w.ev=old.src?days(old.ev,x.ev):(x.ev||[]);
+    if(Object.keys(lock).length)w.lock=lock; else delete w.lock;
+    _gbClear();
+    const after=_gbCounts(); _gbPin(w,before,after,frozen);
+    if(cur){ const has=!!S.gaibu[cur], cw=S.gaibu[cur]||{src:null,wx:[],ev:[],sug:{},val:{},why:{}}; _gbIn(cur,()=>_gbPin(cw,curBefore.c,_gbCounts(),curBefore.f)); if(!has&&cw.fix)S.gaibu[cur]=cw; }
+    // 変わった所
+    const rows=new Map(), items=[], rs=[], ix=v=>{ if(!v)return -1; const i=rs.indexOf(v); return i<0?rs.push(v)-1:i; };   // 理由の文は1回だけ持ち、番号で引く（記録を大きくしない）
+    before.forEach((b,k)=>{ const a=after.get(k), rk=b.d+'|'+b.h+'|'+b.cat; if(!a)return; if(!rows.has(rk))rows.set(rk,{d:b.d,h:b.h,c:b.cat,a:0,b:0,mv:false}); const r=rows.get(rk); r.a+=b.n; r.b+=a.n; if(a.n!==b.n){ r.mv=true; items.push([b.d,b.h,b.id,b.n,a.n]); } });
+    const ch=[...rows.values()].map(r=>{ const k=r.d+'|'+r.c+'|'+r.h, p0=_gbGet(old.val,r.d,r.c,r.h), p1=_gbGet(val,r.d,r.c,r.h);
+      if(p0===p1&&!r.mv)return null;
+      return [r.d,r.h,r.c,r.a,r.b,p0,p1,ix(o.undo?'ga.rUndo':p0!==p1?(p1&&why[k]||''):salesNew?'ga.rSale':'ga.rNear'),o.undo||p0===p1||(p1&&why[k])?-1:ix(String((old.why||{})[k]||''))]; }).filter(Boolean).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    if(ch.length||salesNew||o.undo){
+      items.sort((a,b)=>Math.abs(b[4]-b[3])-Math.abs(a[4]-a[3]));
+      const log={...(_isPlainObj(w.log)?w.log:{})}, at=Math.max(Date.now(),...Object.keys(log).map(k=>+k+1)); log[at]=JSON.stringify({at,undo:o.undo?1:0,n:items.length,rs,ch,items:items.slice(0,400),kept,stop});
+      Object.keys(log).sort((a,b)=>b-a).slice(3).forEach(k=>delete log[k]); w.log=log;
+      if(!o.undo){ const u={}; ['src','wx','ev','sug','val','why','sales'].forEach(f=>{ if(had&&old[f]!==undefined)u[f]=old[f]; }); w.undo=JSON.stringify(u); }
+    }
+    if(o.undo){ delete w.undo; w.hold=o.hold; }else delete w.hold;
+    w.src=o.src||null; w.sig=_gbSig(w);
+    saveS();
+    return {ok:true,n,kept,stop,changed:items.length};
+  }catch(e){
+    console.warn('ミルのデータの反映',e); S.gaibu=JSON.parse(keepAll); _gbClear();
+    return {ok:false,msg:'届いたデータを入れられませんでした。今の調整は変えていません。'};
+  }
+}
+function gbAutoUndo(){
+  if(_pendingReload){ setTimeout(gbAutoUndo,120); return; }   // ほかの端末の分が届いた直後は、画面に入れてから戻す
+  const w=_gbCur(); if(!w||typeof w.undo!=='string'||!w.src)return;
+  let u; try{ u=JSON.parse(w.undo); }catch(_){ return; } if(!_isPlainObj(u))return;
+  const r=_gbGuard({sug:u.sug||{},why:u.why||{},sales:u.sales||[],wx:u.wx||[],ev:u.ev||[]},{undo:true,src:u.src||null,hold:{n:w.src.n||0,t:w.src.t||0,sha:w.src.sha||'',at:Date.now()}});
+  gbAutoClose(); _mbMsg=null; if(r.ok)_gbStat={kind:'held',here:_mbHere(),at:Date.now()};
+  _gbAfterImport(r,'auto'); showToast(r.ok?t('ga.undone'):r.msg,r.ok?'success':'error',5000);
+}
+function _gbHeld(p,hold){ return !!hold&&(hold.sha===p.sha||p.n<hold.n||(p.n===hold.n&&p.t<=hold.t)); }
+// --- 受け箱を見る ---
+function _gbBusy(){ const a=document.activeElement; return _mbBusy||_pendingReload||Date.now()-_gbTouchAt<3000||(_ffTextBox(a)&&!!a._ffTyped)||window.__autoupdateHold(); }   // 打っている途中・窓が開いている間・触った直後は待つ
+function _gbShown(){ if(document.visibilityState==='hidden')return false; try{ const f=window.frameElement; return !f||f.getClientRects().length>0; }catch(_){ return true; } }   // 入口でほかの画面を見ている間も止める
+// 入れる前の確かめ：店のデータが最新で、ほかの端末が入れている途中でない時だけ、この端末が入れる
+async function _gbClaim(st,p,repair){
+  const s=window.__v2.store, c=window.__v2.colls[currentStoreId]; if(!c)return 'wait';
+  const rec='g:'+V2.SPECS.ff.weekIso(S.activeWeek), same=()=>c.synced&&!s.outbox.some(o=>o.coll===c.name&&o.rec===rec), rev=()=>c.recs[rec]?c.recs[rec].rev:0; if(!same())return 'wait';
+  const rid=s.id('r',c.name,rec), cid=s.space+'~x~millauto~'+currentStoreId+'~'+_gbWeekStartStr(), r0=rev(), read=d=>{ try{ return JSON.parse(d.d); }catch(_){ return null; } }; let ans='wait';
+  await st.be.txn([rid,cid],docs=>{ ans='wait'; const r=docs[rid], m=read(docs[cid]); if((r?r.rev:0)!==r0)return {};
+    if(m&&m.done&&m.sha===p.sha&&!repair){ ans={from:m.rev||0}; return {}; }   // 一度入れ終わった版が、今は無い
+    if(m&&!m.done&&m.me!==_gbMe&&Math.abs(Date.now()-m.at)<60000)return {};
+    ans='go'; return {writes:{[cid]:{n:1,d:JSON.stringify({me:_gbMe,at:Date.now(),n:p.n,t:p.t,sha:p.sha})}}}; });
+  if(ans.from!=null){   // だれかが ⚙️ の履歴で前に戻したのなら、自動では入れ直さない。端末どうしのすれちがいで消えただけなら、入れ直す
+    const hs=await Promise.all(Array.from({length:Math.min(40,r0-ans.from)},(_,i)=>st.be.get(s.id('h',c.name,rec,r0-i))));
+    return hs.some(h=>h&&/^restore/.test(h.why))?'held':_gbClaim(st,p,true);
+  }
+  if(ans!=='go')return ans; if(!same()||rev()!==r0)return 'wait';
+  return {done:async()=>{   // 店のデータが送り終わったら「入れ終わった」の印
+    for(let i=0;i<60;i++){ await new Promise(r=>setTimeout(r,500)); if(same())break; } if(!same())return;
+    await s.be.txn([cid],docs=>{ const m=read(docs[cid]); return m&&m.me===_gbMe&&m.sha===p.sha?{writes:{[cid]:{n:1,d:JSON.stringify({...m,done:1,rev:rev()})}}}:{}; }); }};
+}
+async function _gbLook(st){
+  const ws=_gbWeekStartStr(), here=_mbHere(); if(!ws||!S.activeWeek)return {kind:'none'};
+  const kd=await st.be.get(st.space+'~x~millbox'); if(!kd)return {kind:'off'};
+  const keys=JSON.parse(kd.d), code=await _mbCode(keys.pub), box=await _mbBox(code), [doc,pc]=await Promise.all([st.be.get(box+'~w~'+ws),st.be.get(box+'~pc')]);
+  let seen=0; try{ seen=Number(JSON.parse(pc.d).t)||0; }catch(_){} const more={seen,late:seen>0&&Date.now()-seen>2*3600e3};
+  if(!doc)return {kind:pc?'wait':'off',...more};
+  let p; try{ p=await _mbOpen(doc,keys.priv,code,ws); }catch(e){ console.warn('ミルの受け箱',e); return {kind:'bad',...more}; }
+  if(_mbHere()!==here||!gbAutoOn())return null;
+  const w=_gbCur()||{}, repair=!!w.sig&&w.sig!==_gbSig(w);
+  if(_gbHeld(p,w.hold))return {kind:'held',...more};
+  if(_mbOld(p,w.src)&&!(repair&&w.src.sha===p.sha))return {kind:'same',...more};
+  if(_addDaysYmd(ws,6)<_todayYmdP())return {kind:'past',...more};
+  if(_gbBusy())return {kind:'retry'};
+  const go=await _gbClaim(st,p,repair); if(go==='held')return {kind:'held',...more};
+  if(go==='wait'||_mbHere()!==here||!gbAutoOn()||_gbBusy())return {kind:'retry'};
+  let res; try{ res=gaibuImport(p.j,'box',{n:p.n,t:p.t,sha:p.sha,auto:true}); }catch(e){ console.warn('ミルの自動',e); res={ok:false}; }
+  if(!res.ok)return {kind:'bad',...more};
+  _gbAfterImport(res,'auto'); go.done().catch(()=>{});
+  return {kind:'same',...more};
+}
+function gbAutoCheck(){
+  if(_gbRun)return _gbRun; const real=_mbStore(); if(!real||!gbAutoOn())return Promise.resolve();
+  let dead=false,timer; const here=_mbHere(), off=()=>Object.assign(new Error('timeout'),{offline:true}), alive=p=>p.then(v=>{ if(dead)throw off(); return v; });   // 時間切れの後に遅れて届いても、もう入れない
+  const st={space:real.space,be:{get:i=>alive(real.be.get(i)),txn:(i,f)=>alive(real.be.txn(i,f))}};
+  _gbNext=Date.now()+_GB_EVERY;
+  return _gbRun=Promise.race([_gbLook(st),new Promise((_,ng)=>{ timer=setTimeout(()=>{ dead=true; ng(off()); },25000); })])
+    .catch(e=>{ if(!(e&&e.offline))console.warn('ミルの自動',e); return {kind:e&&e.offline?'offline':'err'}; })
+    .then(m=>{ clearTimeout(timer); _gbRun=null;
+      if(!m||_mbHere()!==here){ _gbNext=Date.now()+1000; return; }
+      if(m.kind==='retry'){ _gbNext=Date.now()+5000; return m; }
+      if(m.kind!=='off'&&_mbMsg&&_mbMsg.kind==='setup')_mbMsg=null;   // PC とつながったら、つなぐ番号は消す
+      _gbStat={...m,here,at:Date.now()}; _gbSeenAt=Date.now(); if(currentTab===2&&!_mbBusy)renderGaibuTab(); return m; });
+}
+function gbAutoKick(){ _gbNext=0; if(_gbTimer&&_gbShown())gbAutoCheck(); }
+function _gbTick(){ if(!gbAutoOn()||!_gbShown()||Date.now()<_gbNext)return; gbAutoCheck(); }
+function gbAutoStart(){
+  if(_gbTimer||!_mbStore())return; _gbTimer=setInterval(_gbTick,5000);
+  ['pointerdown','keydown'].forEach(n=>document.addEventListener(n,()=>{ _gbTouchAt=Date.now(); },true));
+  const back=()=>{ if(_gbShown()&&Date.now()-_gbSeenAt>30000)_gbNext=Math.min(_gbNext,Date.now()); setTimeout(_gbTick,0); };
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState!=='hidden')back(); }); window.addEventListener('pageshow',back); window.addEventListener('online',()=>{ _gbNext=0; _gbTick(); });
+  gbAutoKick();
+}
+// --- 画面 ---
+function _gbLogs(w){ const l=w&&w.log; return Object.keys(_isPlainObj(l)?l:{}).sort((a,b)=>b-a).map(k=>{ try{ const x=JSON.parse(l[k]); return Array.isArray(x.ch)&&Array.isArray(x.items)&&Array.isArray(x.rs)?x:null; }catch(_){ return null; } }).filter(Boolean); }
+function gbAutoHtml(w){
+  if(!_mbStore())return '';
+  const on=gbAutoOn(), s=_gbStat&&_gbStat.here===_mbHere()?_gbStat:null, v=w&&w.src&&w.src.t?_mbTime(w.src.t)+' の版':'前の数', log=_gbLogs(w)[0], b=(x,l)=>`<button type="button" data-gb-auto="${x?1:0}" aria-pressed="${on===x}" onclick="gbAutoSet(${x})" style="min-width:64px;min-height:44px;padding:6px 14px;border:none;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit;background:${on===x?'#1d4ed8':'#fff'};color:${on===x?'#fff':'#475569'}">${l}</button>`;
+  const M={off:'まだ PC とつながっていません。上のボタンを1回押してください',wait:'この週のデータは、まだ届いていません',held:'元に戻した版は、自動では入れません。次の新しい版が来たら入れます',past:'この週は終わったので、自動では変えません',same:'いちばん新しい物が入っています',offline:`ネットにつながらないので、${v}のまま使っています`,bad:`届いたデータが壊れていて読めないので、${v}のまま使っています`,err:`受け取れなかったので、${v}のまま使っています`};
+  const ng=s&&/offline|bad|err/.test(s.kind), txt=!on?'新しいデータは、上のボタンを押した時だけ入ります':(s&&M[s.kind]||'新しいデータがないか、確かめています'), foot=on&&s?[`確かめた時刻 ${_mbTime(s.at)}`,s.late?`PC が最後に送った時刻 ${_mbTime(s.seen)}（止まっているかもしれません）`:''].filter(Boolean).join('　'):'';
+  return `<div data-gb-autobox="1" style="margin-top:10px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:10px;background:#f8fbff">
+      <div style="display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap"><b style="font-size:15px;color:#0f172a">自動で最新にする</b><span role="group" aria-label="自動で最新にする" style="display:inline-flex;border:1px solid #1d4ed8;border-radius:10px;overflow:hidden">${b(true,'入')}${b(false,'切')}</span>
+      <span data-gb-stat="${on?s?s.kind:'look':'cut'}" style="flex:1 1 240px;font-size:13px;line-height:1.5;color:${ng?'#92400e':'#334155'}">${escapeHtmlP(txt)}${foot?`<br><span style="color:#64748b;font-size:12px">${escapeHtmlP(foot)}</span>`:''}</span></div>
+      ${log?`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid #dbeafe"><span style="flex:1 1 240px;font-size:14px;font-weight:700;line-height:1.5;color:#0f172a">${tf(log.undo?'ga.back':'ga.in',_mbTime(log.at))}　${log.n?tf('ga.n',log.n):t('ga.none')}</span>
+        <button type="button" data-gb-see="1" onclick="gbAutoOpen()" style="min-height:44px;padding:8px 16px;border:1px solid #1d4ed8;border-radius:8px;background:#fff;color:#1d4ed8;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">${t('ga.see')}</button>
+        ${w.undo?_gbUndoBtn():''}</div>`:''}
+    </div>`;
+}
+function _gbUndoBtn(){ return `<button type="button" data-gb-undo="1" onclick="gbAutoUndo()" style="min-height:44px;padding:8px 16px;border:1px solid #94a3b8;border-radius:8px;background:#fff;color:#334155;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">${t('ga.undo')}</button>`; }
+// ④の上の1行。その日に入って、作る数が変わった時だけ。「消す」はこの端末だけ
+function renderGbBand(){
+  const el=document.getElementById('gb-band'); if(!el)return; let hid=''; try{ hid=sessionStorage.getItem('ffv6_gbband')||''; }catch(_){}
+  const l=_gbLogs(_gbCur())[0], show=l&&l.n>0&&_ymdOf(new Date(l.at))===_ymdOf(new Date())&&String(l.at)!==hid;
+  morphInto(el,show?`<div data-gb-band="1" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:8px 12px;background:#eff6ff;border:1px solid #93c5fd;border-radius:10px"><span style="flex:1 1 220px;font-size:14px;line-height:1.5;color:#0f172a"><b>${tf(l.undo?'ga.bandUndo':'ga.band',_mbTime(l.at))}</b><br>${tf('ga.n',l.n)}</span>
+    <button type="button" onclick="gbAutoOpen()" style="min-height:44px;padding:8px 14px;border:none;border-radius:8px;background:#1d4ed8;color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">${t('ga.see')}</button>
+    <button type="button" onclick="gbBandHide('${+l.at}')" style="min-height:44px;padding:8px 14px;border:1px solid #93c5fd;border-radius:8px;background:#fff;color:#334155;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">${t('ga.hide')}</button></div>`:'');
+}
+function gbBandHide(at){ try{ sessionStorage.setItem('ffv6_gbband',at); }catch(_){} renderGbBand(); }
+function gbAutoOpen(){
+  const w=_gbCur(), logs=_gbLogs(w); if(!logs.length)return; let el=document.getElementById('gbAutoModal');
+  if(!el){ el=document.createElement('div'); el.id='gbAutoModal'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:9998;padding:12px;box-sizing:border-box;margin:0';
+    document.body.appendChild(el); el.addEventListener('click',e=>{ if(e.target===el)gbAutoClose(); }); }
+  const e=escapeHtmlP, pc=v=>_gbFmt(_gbClamp(v)), arrow=(a,b)=>`<span style="color:#64748b">${a}</span> → <b style="font-size:19px">${b}</b>${a!==b?`<span style="font-size:13px;font-weight:700;color:${b>a?'#166534':'#1e40af'};margin-left:4px">${b>a?'+':'−'}${Math.abs(b-a)}</span>`:''}`;
+  const one=l=>{ const by=(d,h,c)=>l.items.map(i=>({p:getP(i[2]),i})).filter(x=>x.p&&x.i[0]===d&&x.i[1]===h&&mainCatOf(x.p.category)===c);
+    return `<div style="font-size:14px;line-height:1.7;color:#334155;margin:10px 0 6px"><b style="font-size:16px;color:#0f172a">${tf(l.undo?'ga.back':'ga.in',_mbTime(l.at))}</b>　${l.n?tf('ga.n',+l.n):t('ga.none')}${l.kept?`<br>${tf('ga.kept',+l.kept)}`:''}${l.stop?`<br>${tf('ga.frozen',+l.stop)}`:''}${l.items.length<l.n?`<br>${tf('ga.more',l.n-l.items.length)}`:''}</div>`
+      +l.ch.map(([d,h,c,a,b,p0,p1,i1,i0])=>{ const y=_ffDayYmd(d), r=l.rs[i1]||'', r0=l.rs[i0]||'', why=/^ga\./.test(r)?t(r):r||(r0?tf('ga.rGone',r0):''), ps=by(d,h,c);
+        return `<div data-gb-row="${+d}|${+h}|${e(c)}" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-top:1px solid #e5e7eb;align-items:center"><span style="font-size:15px;font-weight:800;color:#0f172a">${y?_mdwOf(y):tDayLbl(d)} ${fmtHour(+h)}　${e(tCat(c))}</span><span style="font-size:15px;font-variant-numeric:tabular-nums;text-align:right">${arrow(+a,+b)}</span>
+          ${ps.length?`<span style="grid-column:1/3;font-size:14px;line-height:1.6;color:#0f172a">${ps.map(({p,i})=>`<span style="display:inline-block;margin-right:12px">${e(p.name)} ${+i[3]}→<b>${+i[4]}</b></span>`).join('')}</span>`:''}
+          <span style="grid-column:1/3;font-size:13px;line-height:1.6;color:#475569">${p0!==p1?`<b>${pc(p0)} → ${pc(p1)}</b>　`:''}${e(why)}</span></div>`; }).join(''); };
+  el.innerHTML=`<div style="background:#fff;border-radius:14px;width:100%;max-width:560px;max-height:100%;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.35);box-sizing:border-box;color:#0f172a">
+      <div style="font-size:18px;font-weight:800;padding:16px 18px 10px;border-bottom:1px solid #e5e7eb">${t('ga.title')}</div><div style="overflow:auto;padding:0 18px 12px;flex:1 1 auto;min-height:0;-webkit-overflow-scrolling:touch">${logs.map(one).join('<div style="height:14px"></div>')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid #e5e7eb">${w.undo?_gbUndoBtn():''}<button type="button" onclick="gbAutoClose()" style="flex:1;min-height:44px;padding:8px 16px;border:none;border-radius:8px;background:#1d4ed8;color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">${t('common.close')}</button></div></div>`;
+  el.style.display='flex';
+}
+function gbAutoClose(){ const el=document.getElementById('gbAutoModal'); if(el)el.style.display='none'; }
 function gaibuWeekChanged(){
   clearAllocCache();
   _gbSel=[];
   if(currentTab===2){ renderGaibuTab(); renderGaibuOld(); }
   if(currentTab===3){ renderProdDayTabs(); renderProdDayContent(currentProdDay); }
   gaibuAutoLoad();
+  gbAutoKick();
 }
 
 // ---- 画面 ----
@@ -9065,6 +9328,7 @@ function renderGaibuTab(){
     <div style="font-size:14px;line-height:1.6">${stHtml}</div>
     <button type="button" data-mb-go="1" onclick="gaibuMill()" ${_mbBusy?'disabled':''} style="display:block;width:100%;margin-top:10px;padding:12px 14px;min-height:56px;background:${_mbBusy?'#94a3b8':'var(--accent)'};color:#fff;border:none;border-radius:10px;font-size:18px;font-weight:800;cursor:pointer;font-family:inherit">${_mbBusy?'受け取っています…':'ミルのデータを読み込む'}</button>
     ${_mbMsgHtml()}
+    ${gbAutoHtml(w)}
     <div data-gb-load="1" style="display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid #e5e7eb;font-size:12px;color:#475569">
       <span>うまくいかない時：</span>
       <button type="button" onclick="gaibuPickFile()" style="padding:6px 12px;min-height:44px;background:#fff;color:#475569;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">ファイルから入れる</button>
@@ -9158,7 +9422,7 @@ function gbSetCat(c){ _gbCat=c; _gbSel=[]; renderGaibuTab(); }
 function gbSel(d,h){ _gbSel=[d+'|'+h]; renderGaibuTab(); }
 function gbSelDay(d){ if(!_gbCat)return; _gbSel=_gbSlots(_gbCat,true).map(h=>d+'|'+h); renderGaibuTab(); }
 function gbSelRow(h){ _gbSel=DAYS.map((_,d)=>d+'|'+h); renderGaibuTab(); }
-function _gbSetVal(w,d,cat,h,nv){ if(nv===0&&_gbGet(w.sug,d,cat,h)===0)_gbDel(w.val,d,cat,h); else _gbPut(w.val,d,cat,h,nv); }
+function _gbSetVal(w,d,cat,h,nv){ _gbMarkHand(w,d,cat,h,nv); if(nv===0&&_gbGet(w.sug,d,cat,h)===0)_gbDel(w.val,d,cat,h); else _gbPut(w.val,d,cat,h,nv); }
 function gbStep(delta){
   if(!_gbCat||!_gbSel.length)return;
   const w=_gbEnsure(); if(!w)return;
@@ -9167,7 +9431,7 @@ function gbStep(delta){
 }
 function gbResetToSug(){
   const cat=_gbCat, w=_gbCur(); if(!cat)return;
-  const cells=w?_gbCells(w,cat).filter(c=>_gbGet(w.val,c[0],cat,c[1])!==_gbGet(w.sug,c[0],cat,c[1])):[];
+  const cells=w?_gbCells(w,cat).filter(c=>_gbGet(w.val,c[0],cat,c[1])!==_gbGet(w.sug,c[0],cat,c[1])||(w.hand&&w.hand[c[0]+'|'+cat+'|'+c[1]]!=null)):[];
   if(!cells.length){ showToast('手で直した所はありません','info'); return; }
   if(!confirm(`「${cat}」の調整を、ミルの提案に戻しますか？\n手で直した ${cells.length} か所が元に戻ります。`))return;
   cells.forEach(c=>_gbSetVal(w,c[0],cat,c[1],_gbGet(w.sug,c[0],cat,c[1])));
@@ -10903,7 +11167,7 @@ function ffHourTick(){
 }
 
 function renderProdDayContent(dayIdx){
-  renderTodayBand(); _ffTabScroll();   // 毎時の描き直しでも、今日の日付・帯を新しくする（0時をまたいだ時など）。④を開いた時にタブを見える所へ（2026-10-19）
+  renderTodayBand(); renderGbBand(); _ffTabScroll();   // 毎時の描き直しでも、今日の日付・帯を新しくする（0時をまたいだ時など）。④を開いた時にタブを見える所へ（2026-10-19）
   const el=document.getElementById('prod-day-content');
   const e=S.ext[dayIdx]||{weather:'晴れ',temp:20,event:'',correction:0};
   const wt=getWeekTotal();
@@ -15145,7 +15409,7 @@ function applyResearch(){
 //   入口（この画面を iframe で開く外側のページ）の自動の読み込み直しは、中の画面の入力が見えない。中の画面が window.__autoupdateHold（関数）を持ち、true を返す間は待ってもらえる。
 //   true ＝ 入力して保存する窓（モーダル）が開いている間（店舗・取り込みの確認・完売・記録メニュー・忘れ防止の確認・週の追加 など）。作成表のチェックだけの時は false。
 //   この関数は見るだけ（何も保存せず、画面も変えない）。待ちの無い古い autoupdate.js では、呼ばれないだけで何も起きない。
-const _AU_HOLD_IDS=['store-manager-modal','rule-suggest-modal','research-preview-modal','recovery-modal','gd-setup-modal','ff-remind-modal','soldOutModal','millWhyModal','dateAskModal','correction-suggest-modal','cellMenuModal','booklet-preview-modal','add-week-modal'];
+const _AU_HOLD_IDS=['store-manager-modal','rule-suggest-modal','research-preview-modal','recovery-modal','gd-setup-modal','ff-remind-modal','soldOutModal','millWhyModal','dateAskModal','correction-suggest-modal','cellMenuModal','gbAutoModal','booklet-preview-modal','add-week-modal'];
 window.__autoupdateHold=function(){
   try{ return _AU_HOLD_IDS.some(id=>{ const m=document.getElementById(id); return !!m&&getComputedStyle(m).display!=='none'; }); }catch(_){ return false; }
 };
