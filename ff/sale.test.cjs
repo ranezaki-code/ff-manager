@@ -78,7 +78,6 @@ for(const file of ['ff/index.html','v2/ff/index.html']){
   eq(run(`const saved=S.activeWeek, start=S.weekStart; S.activeWeek=weekKeyFromDate(date(7));
     S.weekStart=date(7);_gbEnsure();gaibuWeekChanged();syncActiveWeek();
     S.activeWeek=saved;S.weekStart=start;gaibuWeekChanged();_gbCur().sales.length`),1);
-  eq(run('const remote={gaibu:{[saved]:{wx:[]}}};keepSales(remote,S);remote.gaibu[saved].sales.length'),1);
   eq(run('gaibuImport({...data,sales:[]});_gbCur().sales.length'),0);
   eq(run(`setup();spike(0);const title={};document.getElementById=id=>id==='jisseki-title'?title:null;
     renderJissekiTitle();title.innerHTML.includes('試験a')&&!title.innerHTML.includes('試験b')&&title.innerHTML.includes('probSale')`),true);

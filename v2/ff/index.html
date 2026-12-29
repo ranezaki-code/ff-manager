@@ -3208,11 +3208,9 @@ function saveS(){
       if(!_looksEmptyState(fresh)){
         const conflicts=[];
         _mergeTomb=_tombOf(out,fresh);
-        if(fresh.gaibu)keepSales(fresh,base);
         try{ out=_merge3(out,fresh,base,3,'',conflicts); }finally{ _mergeTomb=null; }
         // 天気・イベント調整：古い版の端末が保存した直後（gaibu という項目ごと無い）でも、この端末の調整を落とさない
         if(out&&out.gaibu===undefined&&S.gaibu&&typeof S.gaibu==='object')out.gaibu=S.gaibu;
-        keepSales(out,S);
         Object.assign(S,out);
         logOp('MERGE_STALE_SAVE',{conflicts:conflicts.slice(0,20)});
         if(conflicts.length)console.warn('FF管理: 他端末の更新と同じ項目を変更していたため、この端末の値を採用しました',conflicts);
@@ -3590,7 +3588,6 @@ function _scheduleAutoReload(){
       const raw=localStorage.getItem(key);
       if(!raw)return;
       const fresh=JSON.parse(raw);
-      if(fresh.gaibu)keepSales(fresh,S);
       Object.assign(S,fresh);
       clearAllocCache();
       _ffMarkLoaded(key,raw);
@@ -4078,7 +4075,6 @@ function loadS(){
     if(d){
       try{
         const parsed=JSON.parse(d);
-        if(_ffLoadedKey===storeKey&&parsed.gaibu)keepSales(parsed,S);
         Object.assign(S,parsed);
         _ffMarkLoaded(storeKey,d);
         // 壊れかけの商品データで画面全体が落ちないよう最低限を補う（保存は次の通常保存時）
@@ -5625,13 +5621,6 @@ function salePanel(w,dates){
       +'<button type="button" onclick="saleToggle('+i+')" style="min-height:44px;min-width:88px;padding:8px 14px;border:1px solid #94a3b8;border-radius:8px;background:#fff;color:#334155;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">'+t(off?'sale.use':'sale.off')+'</button></div>';
   });
   return html?'<div class="card"><div style="font-size:16px;font-weight:800;color:#0f172a">'+t('sale.title')+'</div><div style="font-size:13px;color:#475569;margin:2px 0 8px">'+t('sale.skip')+'</div>'+html+'</div>':'';
-}
-function keepSales(dst,src){
-  for(const [k,w] of Object.entries(src?.gaibu||{})){
-    if(!w||(!w.sales&&!w.saleOff))continue;
-    const g=dst.gaibu||(dst.gaibu={}), row=g[k]||(g[k]={...w});
-    for(const f of ['sales','saleOff'])if(row[f]==null&&w[f]!=null)row[f]=w[f];
-  }
 }
 function probHistory(main,forSale=false){
   if(!S.activeWeek)return new Map();
