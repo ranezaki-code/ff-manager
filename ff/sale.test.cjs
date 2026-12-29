@@ -87,6 +87,9 @@ for(const file of ['ff/index.html','v2/ff/index.html']){
     setup();spike(1,1.5);S.gaibu[S.activeWeek]={sales:[event(0,6)]};clearAllocCache();sums()>=plain`),true,'セールの週は減らない');
   eq(run('saleMain(S.PM[0],saleDates(date(0)))'),false,'1日だけ重なった週');
   eq(run('saleMain(S.PM[0],saleDates(date(-7)))'),true,'セールの週');
+  // 倍率をまだ出せないセールが1日だけかかった週は、増えた数のまま計算に入れない（2026-12-29 テスの点検）
+  eq(run(`setup();spike(0,3);S.gaibu={};S.gaibu[S.activeWeek]={sales:[event(-3,6)]};clearAllocCache();
+    [saleStats(event(-3,6)).n,saleNoRate(S.PM[0],saleDates(date(0))),saleNoRate(S.PM[0],saleDates(date(-14)))]`).join(),'0,true,false','倍率なしの週は外す');
   console.log(file,passed);
 }
 function spec(src){
