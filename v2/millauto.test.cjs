@@ -154,7 +154,7 @@ const J=JSON.stringify,diffKeys=(a,b)=>Object.keys(a).filter(k=>a[k]!==b[k]);
   check('本物の Firestore の部品の形でも、確かめの印を書ける',await ev(`(async()=>{const docs=JSON.parse(J(cloud.docs)),be=strict(docs),n=Object.keys(docs).length;Object.keys(docs).filter(k=>/millauto/.test(k)).forEach(k=>delete docs[k]);A.win.__be=be;const r=await A.ev("_gbClaim({be:window.__be},{n:99,t:1,sha:'z'},false)");return !!(r&&r.done)&&Object.keys(docs).some(k=>/millauto~t1/.test(k)&&/"n":99/.test(docs[k].d))})()`));
 
   // --- 遅い通信・でたらめな順 ---
-  await ev('slow(A,400);slow(B,400);1');let bad=[];const pcts={16:36};
+  await ev('slow(A,400);slow(B,400);1');let bad=[];const pcts={15:34,16:36};   // 15＝最初に「元に戻す」が来た時に戻る版
   for(let round=0;round<4;round++){const want={};
     for(let i=0;i<14;i++){const x=Math.random(),d=Math.random()<.5?'A':'B';
       if(x<.3){const p=[10,20,30,40,55,-20,-35][Math.random()*7|0];pcts[await next(p)]=p;}
@@ -164,10 +164,22 @@ const J=JSON.stringify,diffKeys=(a,b)=>Object.keys(a).filter(k=>a[k]!==b[k]);
       await sleep(Math.random()*350);}
     await sync();for(let i=0;i<6;i++){await ev('Promise.all([look(A),look(B)])');await sync();}
     const a=await g('A'),b=await g('B'),w=await ev('writes()');await ev('Promise.all([look(A),look(B)])');await sync();
-    const n=a.src.n,held=a.hold&&a.hold.n,mixed=[2,3,4,5,6].flatMap(d=>[6,10,14,17].filter(h=>((a.sug[d]||{})['ホットFF']||{})[h]!==(pcts[n]||undefined)).map(h=>[d,h]));
+    const n=a.src?a.src.n:0,held=a.hold&&a.hold.n,mixed=[2,3,4,5,6].flatMap(d=>[6,10,14,17].filter(h=>((a.sug[d]||{})['ホットFF']||{})[h]!==(pcts[n]||undefined)).map(h=>[d,h]));
     if(J(a)!==J(b)||J(await nums('A'))!==J(await nums('B'))||(n!==V&&held!==V)||mixed.length||Object.entries(want).some(([c,v])=>pc(a,...c.split(','))!==v)||await ev('writes()')!==w)bad.push({round,n,V,held,mixed,want,got:Object.keys(want).map(c=>pc(a,...c.split(','))),same:J(a)===J(b),pct:pcts[n]});}
   check('2台・遅い通信・でたらめな順（新しい版・見る・手で直す・元に戻す・電波が切れる）4回：最後は2台同じ・版が混ざらない・手の数が残る・書き続けない',!bad.length,bad);
   await ev('slow(A,0);slow(B,0);1');
+
+  // --- 手で続けて直している間に、もう1台で自動の反映・元に戻すが動く（順番を決めて、毎回同じに起こす。2026-12-30） ---
+  await ev(`window.tap=(d,c,x)=>{d.win.showTab(2);d.ev("_gbCat='ホットFF';gbSel("+c+");gbStep("+x+")");const o=(g(d).val[c[0]]||{})['ホットFF']||{};return o[c[1]]||0};
+    window.back=d=>{d.win.showTab(2);d.win.gbAutoUndo()};window.cut=(d,on)=>d.be.setOnline(on);window.fin=async()=>{cut(A,true);cut(B,true);for(let i=0;i<3;i++)await sync();return [g(A),g(B)].map(x=>((x.val[tc[0]]||{})['ホットFF']||{})[tc[1]]||0)};1`);
+  const lap=[];for(const [name,cell,run] of [
+    ['続けて2回直す間に、もう1台が「元に戻す」',[4,14],`cut(B,false);tap(A,tc,5);await A.store.settle();await sleep(20);back(B);cut(A,false);await sleep(20);window.tv=tap(A,tc,5);cut(B,true);await B.store.settle();cut(B,false);await sleep(300);cut(A,true);await A.store.settle();`],
+    ['直した後に、2台とも「元に戻す」',[6,14],`cut(B,false);window.tv=tap(A,tc,5);back(A);await A.store.settle();await sleep(20);back(B);`],
+    ['続けて2回直す間に、もう1台がミルの新しい版を入れる',[6,10],`cut(A,false);tap(A,tc,5);await sleep(20);await look(B);await B.store.settle();cut(A,true);await A.store.settle();cut(A,false);window.tv=tap(A,tc,5);await sleep(400);await B.store.settle();await sleep(400);await B.store.settle();`]]){
+    await next(25);await look('A');await sync();await next(40);await look('A');await sync();if(name.includes('新しい版'))await next(-20);
+    await ev(`(async()=>{window.tc=${J(cell)};${run}return 1})()`);const want=await ev('tv'),got=await ev('fin()');if(got.some(x=>x!==want)||J(await g('A'))!==J(await g('B')))lap.push([name,{want,got}]);}
+  check('手で続けて直している間に、もう1台で「元に戻す」や新しい版が入っても、人が最後に入れた値が2台とも残る（3つの順番）',!lap.length,lap);
+  await next(35);await look('A');await sync();await next(-15);await look('A');await sync();   // 下の「作成表の知らせ」は、作る数が変わった版の後で見る（でたらめな順の最後が「数は同じ」だと、知らせは出ない）
 
   // --- 画面の大きさ ---
   const fit=[];for(const [w,h] of [...SIZES,[320,700]]){await cmd('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});await ev(`fa.className='full';A.win.showTab(2);1`);await sleep(100);
