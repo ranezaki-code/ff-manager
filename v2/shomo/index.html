@@ -4,145 +4,185 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>在庫</title>
+<!-- 見本と同じ書体。届かない時は端末の書体で出る（画面は待たない） -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
-/* 在庫＝消耗品と定番の、未開封の残り（2026-12-30れんさん「消耗品の欠品を0にする」）。白い地・青がメイン、赤は急ぐ物だけ */
-:root{--ink:#16243d;--sub:#50617a;--blue:#0b5fb5;--line:#cbd8e6;--wash:#eef5fb;--red:#b3241d;--redbg:#fdeeec;--tr:#7586a0}
+/* 在庫＝消耗品と定番の、未開封の残り。見た目は、れんさんが渡した見本（消耗品の欠品を0に）と同じ形（2026-12-31）。
+   薄い灰青の地に白い札・写真が主役・青がメイン・赤は「発注する物」だけ */
+:root{color-scheme:light;--bg:#f1f5fa;--card:#fff;--soft:#e3ebf5;--ink:#12233f;--sub:#50607c;--line:#d3deeb;--blue:#1d4ed8;--pale:#cfe0ee;--red:#c4211b;--redbg:#fdeae8;--tr:#66779a;--num:"Barlow Semi Condensed","BIZ UDPGothic",sans-serif}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:#fff;color:var(--ink);font:400 16px/1.5 "BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",sans-serif;-webkit-text-size-adjust:100%;overflow-x:clip}
-h1,h2,h3,p,dl,dd,ul{margin:0;padding:0}h2{font-size:21px;line-height:1.35}h3{font-size:18px;line-height:1.4}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "BIZ UDPGothic","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+.in{max-width:1320px;margin:auto;padding-inline:20px}
+h1,h2,h3,p,dl,dd{margin:0}h1{font-size:22px;line-height:1.2;white-space:nowrap}h2{font-size:clamp(22px,2.6vw,28px);line-height:1.35;text-wrap:balance}h3{font-size:19px;line-height:1.35}
 button,input,select{font:inherit;color:inherit}
-button{min-height:46px;padding:6px 16px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-weight:700;cursor:pointer;touch-action:manipulation}
+button{min-height:44px;padding:8px 16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;font-weight:700;touch-action:manipulation}
 button.main{background:var(--blue);border-color:var(--blue);color:#fff}
-button.sub{color:var(--blue);border-color:var(--blue)}
-button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:3px solid #f0a400;outline-offset:2px}
-input,select{min-height:46px;width:100%;padding:6px 10px;border:1.5px solid var(--line);border-radius:8px;background:#fff}
-input.n{text-align:right;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
-.tr{display:block;font-size:13px;line-height:1.3;font-weight:400;color:var(--tr);overflow-wrap:anywhere}.main .tr,[aria-pressed=true] .tr,[aria-selected=true] .tr{color:#d3e5f7}
-.note{font-size:15px;color:var(--sub)}.num{font-variant-numeric:tabular-nums}
-.dai{padding:8px 20px 2px}.dai h1{font-size:22px;line-height:1.25;display:flex;align-items:baseline;gap:10px}.dai p{font-size:15px;line-height:1.35;color:var(--sub)}
-/* 上：4つの画面 */
-.top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:2px solid var(--blue);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 20px 0}
-.top button{border-radius:10px 10px 0 0;border-bottom:0;min-height:54px;padding:4px 6px;font-size:17px;line-height:1.3}
-.top [aria-selected=true]{background:var(--blue);border-color:var(--blue);color:#fff}
-.top em{font-style:normal;font-size:14px;margin-left:6px;white-space:nowrap}.top i{font-style:normal;display:inline-block;min-width:24px;padding:0 6px;margin-left:6px;border-radius:12px;background:var(--red);color:#fff;font-size:16px;line-height:24px}
-main{padding:14px 20px 120px;max-width:1500px;margin:auto}
-/* 分類 */
-.cats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-bottom:8px}.cats+:not(.cats){margin-top:14px}.cats button:first-child{border-color:var(--blue);color:var(--blue)}
-.cats button{padding:5px 4px;min-height:58px;line-height:1.25;font-size:15px}
-[aria-pressed=true]{background:var(--blue)!important;border-color:var(--blue)!important;color:#fff!important}
+button.text{border:0;background:none;color:var(--blue);padding-inline:4px;font-weight:400;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid #f5a524;outline-offset:2px}
+input,select{min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);width:100%}
+.sub{color:var(--sub);font-size:14.5px}.num{font-family:var(--num);font-variant-numeric:tabular-nums}.r{color:var(--red)}
+/* 英語とネパール語：クルーが押す所だけ。「日本語だけ」で消える */
+.tr{display:block;font-size:12px;line-height:1.3;font-weight:400;color:var(--tr);overflow-wrap:anywhere}.main .tr,[aria-pressed=true]>span>.tr{color:#d6e2ff}.ja .tr{display:none!important}
+/* 上の帯 */
+.top{background:var(--blue);color:#fff;position:sticky;top:0;z-index:5}
+.top .in{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:0 26px}
+.tabs{display:flex;overflow-x:auto;align-self:stretch;scrollbar-width:none}.tabs::-webkit-scrollbar,.rail::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;border-radius:0;background:none;color:#fff;min-height:60px;padding:6px 15px;border-bottom:4px solid transparent;white-space:nowrap}
+.tabs button[aria-selected=true]{border-color:#fff}.tabs button:focus-visible{outline-offset:-4px}
+.tabs i{font-style:normal;display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:12px;background:#fff;color:#b3170f;font:700 17px/1 var(--num);padding-inline:6px;margin-left:4px}.tabs i:empty{display:none}
+.seg{display:flex;gap:3px;background:#0b2a8a66;padding:3px;border-radius:11px}
+.seg button{border:0;background:none;color:#fff;min-height:44px;padding:6px 13px;font-size:15px;white-space:nowrap}.seg button[aria-pressed=true]{background:#fff;color:#1d4ed8}
+.work{padding-block:22px 110px}
+.say{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin-bottom:16px}.say>div{flex:1 1 320px}.h2l{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px}.say .nt{font-size:15px;color:var(--sub)}.nt:empty{display:none}
+.find{flex:0 1 300px}
+/* 分類の列 */
+.lay{display:grid;gap:22px;grid-template-columns:196px minmax(0,1fr);align-items:start}.lay.flat{grid-template-columns:minmax(0,1fr)}
+.rail{display:flex;flex-direction:column;gap:2px;position:sticky;top:76px;max-height:calc(100dvh - 82px);overflow-y:auto;scrollbar-width:none}
+.rail button{flex:none;border:0;background:none;text-align:left;display:flex;align-items:center;gap:8px;font-weight:400;padding:3px 12px;line-height:1.3}
+.rail button b{margin-left:auto;font:500 18px/1 var(--num);color:var(--sub)}.rail button b.hot{background:var(--red);color:#fff;border-radius:10px;padding:3px 7px;font-size:16px}
+.rail button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}.rail button[aria-pressed=true] b:not(.hot){color:inherit}
+.rail.pp button:not(.text){gap:4px;font-size:15px}.rail.pp b{font-size:15px}
+.rail>span{flex:none;font-size:14px;color:var(--sub);padding:9px 12px 1px}.rail .tr{font-size:11.5px;line-height:1.2}.rail button.text{font-size:14px;color:var(--blue);margin-top:4px;padding-inline:12px}.ja .rail .text{display:none}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:3px 3px 14px;scrollbar-width:none}.chips button{flex:none;border-radius:99px}.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 /* 品の札 */
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:12px}
-.card{border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:200px 300px}
-button.card{padding:0;text-align:left;align-items:stretch;font-weight:400}
-.ph{display:block;position:relative;aspect-ratio:4/3;background:#d9e6f1;overflow:hidden;width:100%}
-.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.ph img:not([src]){visibility:hidden}.ph.all img{object-fit:contain;background:#fff}
-button.ph{border:0;border-radius:0;min-height:0;padding:0}
-/* 写真の無い品：種類の印（小さい絵）と「写真なし」。商品の写真と取りちがえないように、絵は小さく、品名を大きく */
-.ph.no{background:var(--wash);display:flex;flex-direction:column;justify-content:flex-start;gap:8px;padding:12px;text-align:left;font-weight:400}.ph.no>.k{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.3;color:var(--sub)}.ph.no>.k i{flex:none;width:40px;height:40px;border-radius:8px;background:#fff url(../yosoku/shurui.jpg) 0 0/900% 600% no-repeat}
-.ph.no>b{font-size:19px;line-height:1.35;overflow-wrap:anywhere}.ph.no .fuda{position:static;background:#fff}.card>.ph.no{aspect-ratio:auto;flex:1 0 auto;min-height:104px}.card>.ph.no+.bd{flex:0 0 auto}.od>.ph.no,.wt>.ph.no,.ed>.ph.no{justify-content:flex-start;padding:10px 8px}.od>.ph.no>.k,.wt>.ph.no>.k,.ed>.ph.no>.k{flex-direction:column;align-items:flex-start;gap:4px;font-size:14px}
-.bd{padding:9px 12px 11px;display:flex;flex-direction:column;flex:1;gap:4px}
-.nm{font-weight:700;line-height:1.4;overflow-wrap:anywhere;font-size:16px}
-.fuda{display:inline-block;border-radius:6px;padding:2px 9px;font-size:15px;font-weight:700;line-height:1.5;background:var(--wash);color:var(--blue);align-self:flex-start}
-.fuda.r{background:var(--redbg);color:var(--red)}
-.ph .fuda{position:absolute;left:8px;bottom:8px;background:#fff}
-.done{box-shadow:0 0 0 3px var(--blue)}
-/* 「開けた」の札：上（写真と品名）を押すと詳細、右下の大きいボタンを1回押すと記録。青くぬったボタン＝1回で記録、青い枠のボタン＝数を聞く */
-.op{content-visibility:visible}   /* 画面の外の札も本当の高さにする。仮の高さだと、描き直した時に上の札の高さが変わり、押す所が指の下でずれる */
-.face{border:0;border-radius:0;min-height:0;padding:0;width:100%;flex:1;display:flex;flex-direction:column;text-align:left;font-weight:400;background:#fff}.face:focus-visible{outline-offset:-3px}.face>.ph:not(.no){aspect-ratio:3/2}.face>.ph.no{aspect-ratio:auto;flex:1 0 auto;padding-bottom:8px}
-.face>.nm,.face>.code{padding:7px 12px 0}.face>.nm+.code,.face>.no+.code{padding-top:3px}
-.dt{border:1.5px solid var(--blue);border-radius:8px;background:#fff;color:var(--blue);font-size:15px;font-weight:700;line-height:1.2;padding:1px 5px;text-align:center}.dt .tr{font-size:11px;line-height:1.2;white-space:nowrap}
-.ph:not(.no)>.dt{position:absolute;right:6px;bottom:6px}.ph.no>.dt{margin-top:auto;align-self:flex-end}.face>.ph>.fuda{top:6px;left:6px;bottom:auto}.ph.no>.k b{color:var(--blue)}
-.ft{display:flex;gap:10px;align-items:stretch;padding:8px 12px 12px}.lf{display:flex;flex-direction:column;justify-content:center;min-width:44px;font-size:14px;line-height:1.2}.lf b{font-size:34px;line-height:1.05;font-variant-numeric:tabular-nums}.lf .tr{font-size:11px;white-space:nowrap}
-.ob{flex:1;min-height:64px;padding:4px;font-size:21px;line-height:1.2;-webkit-user-select:none;user-select:none}.ob *{pointer-events:none}.ob small{display:block;font-size:14px;font-weight:700}.ob .y,.ob .z,.ob.ok .x,.ob.re .x{display:none}.ob.ok .y,.ob.re .z{display:block}.ob.sub{white-space:nowrap}.ob .tr{white-space:normal}.ob.ok{background:#fff;color:var(--blue)}.ob .z{font-size:17px}
-.empty{border:1.5px dashed var(--line);border-radius:12px;padding:22px;color:var(--sub);display:grid;gap:12px;justify-items:start}
-.empty h2{color:var(--ink)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(208px,1fr))}
+.tile{background:var(--card);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1.5px var(--line);content-visibility:auto;contain-intrinsic-size:220px 370px}
+.tile.op{content-visibility:visible}   /* 画面の外の札も本当の高さにする。仮の高さだと、描き直した時に押す所が指の下でずれる */
+.tile.late{box-shadow:0 0 0 2.5px var(--red)}
+.ph{position:relative;display:block;width:100%;padding:0;border:0;border-radius:0;background:var(--pale);aspect-ratio:4/3;overflow:hidden;min-height:0}
+.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.ph img:not([src]){visibility:hidden}.ph.whole{background:#fff}.ph.whole img{object-fit:contain}
+.ph:focus-visible{outline-offset:-4px}
+.ph.no{display:flex;flex-direction:column;align-items:flex-start;gap:6px;aspect-ratio:auto;min-height:92px;padding:9px 12px;background:#e6ecf4;color:var(--sub);font-weight:400;font-size:14px;line-height:1.35;text-align:left}
+.ph.no .k{display:flex;align-items:center;gap:8px}.ph.no .k i{flex:none;width:40px;height:40px;border-radius:8px;background:#fff url(../yosoku/shurui.jpg) 0 0/900% 600% no-repeat}
+.tag{display:inline-block;font-size:14px;font-weight:700;line-height:1.4;color:var(--red);background:var(--redbg);border-radius:6px;padding:3px 8px;text-align:left}.tag.ok{color:var(--ink);background:var(--soft)}
+.ph .tag{position:absolute;left:8px;bottom:8px;color:#fff;background:#b3170f}.ph .tag.ok{background:#12233f;color:#fff}.ph .tag.tm{bottom:auto;top:8px;background:#fff;color:var(--ink)}.ph .tag{white-space:nowrap}.ph.no .tag.tm{top:6px;right:6px;left:auto}
+.tb{padding:11px 12px 12px;display:flex;flex-direction:column;flex:1}
+.nm{font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+.code{font:600 18px/1.3 var(--num);letter-spacing:.05em;color:var(--sub);font-variant-numeric:tabular-nums}
+.stk{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:9px}.stk b{flex:none;font:700 40px/1 var(--num);font-variant-numeric:tabular-nums;min-width:.6em}.late .stk b,.stk b.r{color:var(--red)}
+.kyo{font-size:14px;font-weight:700;color:var(--blue);line-height:1.4;margin-top:4px}
+/* 未開封の箱：赤い点線の枠の中が発注ライン。必ず1段（多い時は箱が細くなる）＝押して減っても、ボタンの場所が動かない */
+.bx{flex:1;display:flex;gap:4px;align-items:center;height:26px}
+.bx i{flex:0 1 17px;height:17px;min-width:3px;border-radius:3px;background:var(--blue);background-image:linear-gradient(90deg,transparent 40%,#ffffff59 40% 60%,transparent 60%)}
+.bx .ln{flex:0 1 auto;display:flex;gap:4px;align-items:center;padding:3px;border:1.5px dashed var(--red);border-radius:6px;min-width:26px;height:26px}.bx .ln i{background-color:var(--red);flex-basis:17px;width:17px}
+.bx.many,.bx.many .ln{gap:2px}.bx em{flex:none;font:600 16px/1 var(--num);color:var(--sub)}
+.bx i.pop{animation:pop .55s ease-in both}@keyframes pop{30%{transform:translateY(-3px) scale(1.15)}to{transform:translateY(-22px) rotate(20deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.bx i.pop{animation:none;opacity:0}}
+.ob{width:100%;min-height:56px;font-size:19px;line-height:1.25;margin-top:10px;padding:5px 6px;-webkit-user-select:none;user-select:none}.ob *{pointer-events:none}.ob small{font-size:14px}.ob .y,.ob .z,.ob.ok .x,.ob.re .x{display:none}.ob.ok .y,.ob.re .z{display:block}.ob.ok{background:#fff;color:var(--blue)}.ob:not(.main){border-color:var(--blue);color:var(--blue)}
+.ln2{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-top:2px;margin-bottom:-4px}.ln2 .text{flex:none;padding-block:7px 4px;line-height:1.35;white-space:nowrap}.ln2 .text:last-child{text-align:right}.ln2 .tr{font-size:11.5px;text-decoration:none;display:inline-block}
+.pr{display:flex;align-items:baseline;gap:6px;margin-top:auto;padding-top:8px;flex-wrap:wrap}.pr b{font:700 25px/1.1 var(--num)}
+.tb>.go{width:100%;min-height:54px;font-size:17px;margin-top:10px}.on{background:var(--soft);border-color:var(--blue);color:var(--blue)}
 /* 発注 */
-.junban{background:var(--wash);border-radius:10px;padding:9px 14px;margin-bottom:12px}.junban b{color:var(--blue)}
-.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
-.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;align-items:start}
-.hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}.hd b{font-size:22px}.hd span{margin-left:auto}
-.od{display:grid;grid-template-columns:150px minmax(0,1fr) 214px;border:1.5px solid var(--red);border-radius:12px;overflow:hidden;margin-bottom:12px}
-.od>.ph{aspect-ratio:auto;height:100%;min-height:150px}.od .md{padding:12px 14px;display:grid;gap:5px;align-content:start;justify-items:start}.od .rt{padding:12px 14px 12px 0;display:flex;flex-direction:column;gap:8px;justify-content:space-between}
-.bc{display:inline-block;background:#fff;color:#000;text-align:center;padding:4px 0 0}.od.man{border-color:var(--line)}.bc svg{display:block;width:210px;max-width:100%;height:46px;margin:auto}.bc span{font-size:19px;letter-spacing:.16em;line-height:1.3;font-variant-numeric:tabular-nums}
-.stp{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;align-items:center;text-align:center}.stp button{padding:0;font-size:24px;min-height:50px}.stp b{font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
-.wt{display:grid;grid-template-columns:92px minmax(0,1fr);border:1.5px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}.wt.late{border-color:var(--red)}
-.wt>.ph{aspect-ratio:auto;height:100%;min-height:110px}.wt>div{padding:11px 13px;display:grid;gap:6px}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-/* 表：マスの境目の線を出す */
-table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid var(--line);padding:8px 11px;text-align:right;font-variant-numeric:tabular-nums}
-th{background:var(--wash);font-weight:400;font-size:15px;color:var(--sub);line-height:1.35}td:first-child,th:first-child{text-align:left}td{overflow-wrap:anywhere}td.y{white-space:nowrap}td.r,.r{color:var(--red);font-weight:700}
-td.bar{width:17%;padding-block:0}td.bar i{display:block;height:18px;background:var(--blue)}
-.sec{margin-top:26px}
+.cols{display:grid;gap:26px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1000px){.cols{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);align-items:start}.cols.eq{grid-template-columns:1fr 1fr}}
+.col>header{display:flex;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap}.col>header b{font:700 28px/1 var(--num)}.col>header .r2{margin-left:auto}
+.card{background:var(--card);border-radius:14px;box-shadow:0 0 0 1.5px var(--line);margin-bottom:14px;overflow:hidden}.card.pad{padding:16px}.card.late{box-shadow:0 0 0 2.5px var(--red)}
+.od{display:grid;grid-template-columns:150px minmax(0,1fr) 216px}.od>.ph{aspect-ratio:auto;height:100%;min-height:132px}.od>.ph.no .k{flex-direction:column;align-items:flex-start}
+.od .md{padding:14px 16px}.od .rt{padding:14px 14px 14px 0;display:flex;flex-direction:column;gap:8px;justify-content:space-between}.od .tag{margin:4px 6px 0 0}
+.due{font-weight:700;margin-top:2px;line-height:1.4}.od .due{text-align:center;color:var(--blue)}
+.bc{background:#fff;color:#12233f;border-radius:6px;padding:9px 12px 4px;display:inline-block;margin-top:8px;line-height:1;text-align:center;max-width:100%}.bc svg{display:block;height:44px;width:190px;max-width:100%;fill:#000}.bc span{font:600 19px/1.35 var(--num);letter-spacing:.16em}
+.stp{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;text-align:center}.stp button{padding:0;font-size:24px;min-height:48px}.stp b{font:700 30px/1 var(--num)}
+.wl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;padding:7px 6px 7px 14px;border-top:1.5px solid var(--line)}.wl:first-child{border:0}.wl .nm{font-size:15px}.wl .nm b{font:700 18px/1 var(--num);margin-left:8px;white-space:nowrap}.wl .sub{line-height:1.4}.wl .text{font-size:14px;color:var(--sub);white-space:nowrap}.wl .pick{color:var(--blue);font-weight:700;padding:4px 8px;font-size:15px;border-color:var(--blue)}.wl.past{background:#f7f9fc}
+.hs{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.hs .card{margin:0;display:flex;flex-direction:column}
+.empty{color:var(--sub);padding:16px;border:1.5px dashed var(--line);border-radius:14px}.empty button{margin-top:10px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 0 0 1.5px var(--line)}
+th,td{text-align:right;padding:9px 14px;border-bottom:1.5px solid var(--line);overflow-wrap:anywhere}th{font-size:14px;color:var(--sub);font-weight:400;line-height:1.4}th:first-child,td:first-child{text-align:left}td.num{font-size:21px;font-weight:600;white-space:nowrap}tr:last-child td{border:0}tr.low td:nth-child(3){color:var(--red);font-weight:700}tr.off{color:var(--sub);text-decoration:line-through}
+.hh{margin-block:26px 10px}
 /* 費用 */
-.mon{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.mon button{min-width:52px}.mon label{margin-left:auto;display:flex;align-items:center;gap:8px;white-space:nowrap}.mon label input{width:9em}
-.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
-.big div{padding:12px 16px;border-left:1.5px solid var(--line)}.big div:first-child{border:0}.big b{display:block;font-size:30px;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}.big b.no{font-size:20px;line-height:1.9;color:var(--sub)}
-.track{position:relative;height:26px;background:var(--wash);border-radius:6px;margin:16px 0 34px}.track i{display:block;height:100%;background:var(--blue);border-radius:6px}.track i.o,td.bar i.o{background:var(--red)}
-.track u{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--ink)}.track span{position:absolute;top:100%;padding-top:5px;font-size:15px;white-space:nowrap}
-/* 品と数 */
-.kinds{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.kinds button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;text-align:left;padding:10px 16px;font-size:18px;line-height:1.35}.kinds small{font-size:15px;font-weight:400;display:block}.kinds b{font-size:24px;font-variant-numeric:tabular-nums}.kinds>button>small{grid-column:2;text-align:right}.kinds span{grid-row:1/3;align-self:center}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}.seg button{border-color:var(--blue);color:var(--blue)}
-.find{margin-bottom:12px}
-.ed{display:grid;grid-template-columns:104px minmax(0,1fr);border:1.5px solid var(--line);border-radius:12px;overflow:hidden;margin-top:10px}.ed>.ph{aspect-ratio:auto;height:100%;min-height:110px}.ed>div{padding:10px 14px 12px}
-.fs .w{grid-column:span 2}.fs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 10px;align-items:end;margin-top:6px}.fs label{font-size:15px;color:var(--sub);line-height:1.3}.fs input,.fs select{color:var(--ink);margin-top:3px}
-.own{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px}.own label{margin-left:auto;display:flex;align-items:center;gap:8px;white-space:nowrap}.own input{width:16em;max-width:60vw}
-.price{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-top:auto}.price b{font-size:22px;font-variant-numeric:tabular-nums}
-.code{letter-spacing:.06em;color:var(--sub);font-variant-numeric:tabular-nums}
-.log{display:grid;grid-template-columns:120px 96px minmax(0,1fr) auto;gap:4px 12px;align-items:center;border-bottom:1px solid var(--line);padding:7px 2px}.log.off{color:var(--sub)}.log.off .nm{text-decoration:line-through}
-/* 発注：右の列では、縦に積む */
-.two section+section .od{grid-template-columns:104px minmax(0,1fr)}.two section+section .od .rt{grid-column:1/-1;padding:0 14px 14px}
-/* 窓 */
-dialog{border:0;border-radius:16px;padding:0;width:min(94vw,560px);max-height:92vh;max-height:92dvh;overflow:auto;color:var(--ink)}dialog:focus{outline:0}dialog::backdrop{background:#0a142a99}
-.dl{padding:16px 20px 20px;display:grid;gap:12px}.dl .ph{border-radius:0}
-.go{min-height:78px;font-size:25px;line-height:1.25}.go .tr{font-size:15px}
-.inf .hd>span{flex:none}.inf .hd button,.big1>span,.ph.no>.k b{white-space:nowrap}.big1{display:flex;align-items:center;gap:12px;font-size:18px}.big1>span{flex:none}.big1 b{flex:none;font-size:40px;line-height:1.1;font-variant-numeric:tabular-nums}.big1 button{margin-left:auto}
-.warn{background:var(--redbg);color:var(--red);border-radius:10px;padding:10px 14px;font-weight:700}.warn .tr{color:#8a4f4b}
-.cnt{display:grid;grid-template-columns:76px minmax(0,1fr) 76px;gap:10px}.cnt button{font-size:28px;min-height:66px;padding:0}.cnt input{text-align:center;font-size:36px;font-weight:700;min-height:66px}
-#info{width:min(96vw,940px)}.inf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}.inf>.l{background:var(--wash)}.inf>.l .ph.no{aspect-ratio:auto;padding:20px}.inf>.l .bc{display:block;padding:14px 0 10px}.inf>.l .bc svg{margin:auto;width:250px;height:58px}
-.inf dl{display:grid;grid-template-columns:auto minmax(0,1fr)}.inf dt,.inf dd{border-top:1px solid var(--line);padding:7px 0}.inf dt{color:var(--sub);padding-right:14px;font-size:15px}
-.txt{white-space:pre-line;overflow-wrap:anywhere}
-#toast{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(94vw,600px);background:var(--ink);color:#fff;border-radius:14px;padding:10px 10px 10px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;z-index:9;font-weight:700}
-#toast .tr{color:#c2cee0}#toast button .tr{color:var(--sub)}#toast button{border:0;color:var(--ink);min-width:124px;min-height:72px;font-size:21px;line-height:1.25}
-#toast.up{bottom:auto}#toast .to{white-space:nowrap;display:block;font-size:19px;line-height:1.25}#toast .to b{font-size:32px;font-variant-numeric:tabular-nums}#toast .no{display:block;font-size:15px;color:#ffd9d4}#toast .no+button{min-height:56px;margin-top:6px;font-size:17px}
-@media(max-width:1000px){.cats{grid-template-columns:repeat(4,minmax(0,1fr))}.cats+.cats{grid-template-columns:repeat(5,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:620px){main{padding:12px 12px 120px}.dai{padding:6px 12px 2px}.top{padding:6px 8px 0;gap:4px}.top button{font-size:15px;padding:4px 2px}.top i{margin-left:3px;min-width:20px;padding:0 4px;font-size:14px;line-height:20px}
-.cats{gap:6px}.cats+.cats{grid-template-columns:repeat(3,minmax(0,1fr))}.kinds{gap:8px}.kinds button{grid-template-columns:minmax(0,1fr);padding:8px 10px}.kinds span{grid-row:auto}.kinds>button>small{grid-column:1;text-align:left}.kinds b{font-size:21px}.cats button{font-size:14px;min-height:56px;padding:4px 2px}.cats .tr{font-size:11px}.grid{grid-template-columns:1fr 1fr;gap:10px}.bd{padding:8px 10px 10px}
-.od{grid-template-columns:104px minmax(0,1fr)}.od .rt{grid-column:1/-1;padding:0 12px 12px}.od .md{padding:10px 12px}
-.big div{padding:9px 9px}.big b{font-size:17px}.big b.no{font-size:15px;white-space:normal;line-height:1.4}.big .note{font-size:14px}th,td{padding:7px 6px;font-size:14px}td.bar,.su{display:none}.t-bar{display:none}.mon label{margin-left:0}
-.ed{grid-template-columns:84px minmax(0,1fr)}.ed>div{padding:9px 10px 11px}.fs{grid-template-columns:1fr 1fr}.top .tr{font-size:11px}.big b{letter-spacing:-.03em}.own label{margin-left:0;width:100%}.own input{flex:1;width:auto;max-width:none}
-.inf{grid-template-columns:minmax(0,1fr)}.ft{padding:7px 9px 10px;gap:8px}.lf{min-width:36px}.lf b{font-size:30px}.ob{font-size:20px}.ob.sub{font-size:18px}.lf.q .tr{white-space:normal;width:36px}#toast{gap:8px;padding-left:14px}#toast .to{font-size:18px}#toast .to b{font-size:26px}#toast button{min-width:100px;padding-inline:8px}.ob .tr{font-size:11px}.k .ak{display:none}.face>.nm,.face>.code{padding-inline:10px}
-.mi thead{display:none}.mi tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;gap:4px 8px}.mi td{border:0;padding:0;text-align:left;font-size:16px}.mi td[data-l]::before{content:attr(data-l);display:block;font-size:14px;color:var(--sub)}.mi td:first-child{grid-column:1/-1}.mi table,table.mi{display:block}.mi tbody{display:block}
-.log{grid-template-columns:auto auto minmax(0,1fr)}.log .nm{grid-column:1/3}.log button,.log em{grid-column:3;grid-row:1/3;justify-self:end}.seg button{padding:6px 4px;font-size:15px}.dl{padding:14px}}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between}
+.mon{display:flex;align-items:center;gap:10px}.mon button{min-width:48px;padding:8px}.pl{display:flex;align-items:center;gap:8px;white-space:nowrap}.pl input{width:7em;text-align:right;font:600 21px/1 var(--num)}
+.meter{padding:20px;margin-top:14px}.meter>p{font-size:clamp(20px,2.6vw,26px);font-weight:700;line-height:1.4}
+.track{position:relative;height:34px;background:var(--soft);border-radius:8px;margin:16px 0 40px}.track i{display:block;height:100%;background:var(--blue);border-radius:8px}.track i.over{background:var(--red)}
+.track u{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--ink);text-decoration:none}.track span{position:absolute;top:100%;font-size:14px;white-space:nowrap;padding-top:2px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.nums b{display:block;font:700 clamp(23px,3.6vw,36px)/1.2 var(--num);white-space:nowrap}.nums span{font-size:14px;color:var(--sub)}
+.bar{display:grid;grid-template-columns:7.6em 1fr auto;gap:0 10px;align-items:center;padding-block:7px;font-size:15px}.bar>span{white-space:nowrap}.bar i{display:block;height:20px;background:var(--blue);border-radius:4px;min-width:2px}.bar i.over{background:var(--red)}.bar b{text-align:right;font:600 20px/1 var(--num);white-space:nowrap;min-width:5em}.bar small{grid-column:1/-1;font-size:14px;color:var(--sub);line-height:1.4}
+/* 数と担当 */
+.foot{display:flex;flex-wrap:wrap;gap:10px;margin-block:14px;align-items:center}
+.cat{margin-bottom:26px}.cat>.row label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.ed{display:grid;grid-template-columns:96px minmax(0,1fr);gap:0 14px;background:var(--card);border-radius:14px;box-shadow:0 0 0 1.5px var(--line);margin-top:12px;overflow:hidden}
+.ed>.ph{height:100%;aspect-ratio:auto;min-height:96px}.ed>.ph.no .k{flex-direction:column;align-items:flex-start}.ed>div{padding:12px 14px 12px 0}
+.fs{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px 10px;margin-top:8px;align-items:end}.fs label{font-size:14px;color:var(--sub);display:block;line-height:1.35}.fs .w{grid-column:span 2}.fs .why{grid-column:1/-1;font-size:14px;color:var(--sub);line-height:1.5}
+.fs input,.fs select{color:var(--ink);font-size:16px}.fs input.n{font:600 20px/1 var(--num)}.fs input.need{border-color:var(--red);background:var(--redbg)}.f3{grid-template-columns:repeat(3,minmax(0,140px)) auto;justify-content:start}.kw{border-top:1.5px solid var(--line);margin-top:12px;padding-top:4px}
+.log{display:grid;grid-template-columns:130px 130px minmax(0,1fr) auto;gap:4px 12px;align-items:center;border-bottom:1.5px solid var(--line);padding:7px 14px;background:var(--card)}.log.off{color:var(--sub)}.log.off .nm{text-decoration:line-through}.log em{font-style:normal}
+/* 始める：3つを順に。1画面で決めるのは1つ */
+.st3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}.st3 button{display:flex;align-items:center;gap:10px;text-align:left;padding:8px 12px;line-height:1.3;font-weight:400}.st3 b{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--soft);font:700 20px/1 var(--num)}.st3 small{display:block;font-size:14px;color:var(--sub)}.st3 [aria-pressed=true]{border-color:var(--blue);font-weight:700;box-shadow:inset 0 0 0 1px var(--blue)}.st3 [aria-pressed=true] b,.st3 .ok b{background:var(--blue);color:#fff}
+.pg{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin-bottom:6px}.pg i{display:block;height:100%;background:var(--blue)}
+.pks{grid-template-columns:repeat(auto-fill,minmax(158px,1fr))}.pk{padding:0;text-align:left;border:0;border-radius:14px;position:relative;contain-intrinsic-size:160px 220px;font-weight:400}.pk .tb{padding:9px 10px 10px}.pk .nm{font-size:15px}.pk .code{font-size:16px}
+.pk .ck{position:absolute;right:8px;top:8px;width:38px;height:38px;border-radius:50%;background:#ffffffe6;border:2.5px solid #9fb2cc;display:grid;place-items:center;font-size:22px;line-height:1;color:transparent}.pk[aria-pressed=true]{box-shadow:0 0 0 3.5px var(--blue)}.pk[aria-pressed=true] .ck{background:var(--blue);border-color:#fff;color:#fff}.pk .ph .tag{right:auto;max-width:calc(100% - 16px)}
+.bot{position:sticky;bottom:0;z-index:4;background:var(--card);box-shadow:0 0 0 1.5px var(--line),0 -6px 18px #12233f1f;border-radius:14px 14px 0 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));margin-top:18px;display:flex;align-items:center;gap:8px 18px;justify-content:space-between}.bot b{font:700 40px/1 var(--num);color:var(--blue);margin-inline:8px 4px}.bot .main{min-height:58px;font-size:19px;padding-inline:22px}
+.wz{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);max-width:1040px;margin:0 auto}.wz>.ph{aspect-ratio:auto;height:100%;min-height:300px}.wz>.ph.no{align-items:center;justify-content:center;font-size:17px}.wz>.ph.no .k{flex-direction:column}.wz>.ph.no .k i{width:120px;height:120px}
+.wz .f{padding:22px;display:flex;flex-direction:column;gap:12px}.wz .nm{font-size:21px}.wz h2{font-size:25px}.wz .bx{flex:none}
+.cnt{display:grid;grid-template-columns:76px minmax(0,1fr) 76px;gap:10px}.cnt button{font-size:28px;min-height:70px;padding:0}.cnt input{text-align:center;font:700 40px/1 var(--num);min-height:70px}
+.next{min-height:66px;font-size:22px}
+.kado{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}.kado .card{margin:0}.kado .e{height:120px;background:var(--pale);display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px}.kado .e .bx{flex:none;transform:scale(1.35)}.kado .bx i,.kado .bx .ln i{flex:none;width:17px}.kado .e u{position:relative;width:52px;height:58px;border-radius:9px;background:#fff;box-shadow:0 0 0 1.5px var(--line);text-decoration:none;display:grid;place-items:center;color:transparent;font-size:22px}.kado .e u.v{box-shadow:0 0 0 3px var(--blue);color:var(--blue)}.kado .tb b{font-size:18px}
+.tz{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;justify-content:space-between;background:#fff6d6;border-radius:12px;padding:8px 10px 8px 16px;margin-bottom:14px;font-weight:700}
+/* 発注できない日の知らせ・発注の決まり */
+.dn{background:var(--redbg);color:#a31a14;border-radius:12px;padding:7px 16px;font-size:19px;font-weight:700;line-height:1.4;margin-bottom:14px;text-wrap:balance}.dn.lo{background:var(--soft);color:var(--ink);font-size:16px}
+.ru{margin-bottom:18px}.rl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;border-top:1.5px solid var(--line);margin-top:10px;padding-top:10px}.dy{display:grid;grid-template-columns:repeat(7,50px);gap:6px}.dy button{padding:4px 0;min-height:52px;line-height:1.2}.dy small{display:block;font-size:16px;color:var(--blue)}.dy [aria-pressed=true]{background:var(--redbg);border-color:var(--red);color:var(--red)}.dy [aria-pressed=true] small{color:var(--red)}.ru label{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px}.ru select{width:auto}
+/* 小窓 */
+dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;border:0;border-radius:18px;padding:20px;background:var(--card);color:var(--ink)}dialog:focus{outline:0}dialog::backdrop{background:#0a142aa6}
+.dl{display:grid;gap:12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two button,.tq button{min-height:54px}
+.tq{background:var(--soft);border-radius:12px;padding:12px 14px;display:grid;gap:8px;font-weight:700}.tq [aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ds button{padding:8px 4px;min-height:56px;line-height:1.3}.ds small{display:block;font-size:14px;font-weight:400}
+.warn{background:var(--redbg);border-radius:10px;padding:11px 14px}
+#info{width:min(96vw,900px);padding:0}.inf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
+.inf .l{background:var(--pale);display:flex;flex-direction:column}.inf .l .ph{aspect-ratio:5/4;height:auto}.inf .l .ph.no{aspect-ratio:auto;padding:20px}.inf .l .bcw{padding:18px;text-align:center;margin-block:auto}.inf .l .bc{margin:0}.inf .l .bc svg{height:62px;width:240px}
+.inf .rr{padding:20px 22px 22px}.inf .rr>.row{flex-wrap:nowrap;align-items:start}.inf h3{font-size:22px}
+.yen{display:flex;align-items:baseline;gap:8px;margin-block:10px 14px;flex-wrap:wrap}.yen b{font:700 40px/1 var(--num)}
+.inf dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:16px 0 0}.inf dt,.inf dd{border-top:1.5px solid var(--line);padding-block:8px;line-height:1.5}.inf dt{color:var(--sub);padding-right:16px;font-size:15px}
+.txt{white-space:pre-line;overflow-wrap:anywhere}.inf .warn{margin-top:12px}.inf .tag{margin:0 6px 6px 0}
+.omx{display:grid;grid-template-columns:repeat(3,1fr);background:var(--soft);border-radius:10px;padding:10px 4px;text-align:center}.omx span{font-size:14px;color:var(--sub);display:block}.omx b{font:700 25px/1.2 var(--num)}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,560px);background:#12233f;color:#fff;box-shadow:0 0 0 1.5px #6f8ed8;border-radius:12px;padding:9px 9px 9px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;z-index:9;font-weight:700}#toast.up{bottom:auto}
+#toast button{background:#fff;color:#12233f;border:0;min-width:120px;min-height:64px;font-size:19px;line-height:1.25}#toast .tr{color:#c2cee0}#toast button .tr{color:var(--sub)}#toast .to{white-space:nowrap;display:block;font-size:18px;line-height:1.3}#toast .to b{font:700 30px/1.1 var(--num)}#toast .no{display:block;font-size:15px;color:#ffd9d4}#toast .no+button{min-height:52px;margin-top:6px;font-size:16px}
+@media(max-width:1100px){.rail{top:72px}.lay{grid-template-columns:182px minmax(0,1fr);gap:14px}.grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.pks{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.top .in{gap:0 12px}.tabs button{padding-inline:12px}.seg button{padding-inline:9px;font-size:14px}}
+@media(min-width:1101px) and (max-width:1300px){.grid:not(.pks){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:840px){.tabs button{padding-inline:9px}}
+@media(max-width:700px){.in{padding-inline:14px}h1{font-size:19px}.top .in{grid-template-columns:1fr auto;padding-top:7px}.tabs{grid-column:1/-1;grid-row:2;margin-inline:-14px}.tabs button{min-height:48px;padding:6px 8px;font-size:15px}.tabs i{height:21px;min-width:20px;font-size:15px;margin-left:2px;padding-inline:4px}.work{padding-top:14px}
+.lay{grid-template-columns:minmax(0,1fr);gap:0}.rail{flex-direction:row;overflow-x:auto;position:static;max-height:none;padding:3px 3px 12px;gap:8px;margin-inline:-3px}.rail>span{align-self:center;padding:0 0 0 6px}.rail button{border:1.5px solid var(--line);background:var(--card);border-radius:99px;padding-inline:14px;white-space:nowrap}.rail button.text{margin:0;border:0;background:none}
+.grid,.pks{grid-template-columns:1fr 1fr;gap:10px}.find{flex-basis:100%}.say>div{flex-basis:100%}.stk{gap:7px}.stk b{font-size:34px}.bx{gap:2px}.bx .ln{gap:2px;padding:2px;min-width:20px}.bx i,.bx .ln i{flex-basis:14px;height:14px}.tb{padding:9px 10px 10px}.ln2 .text{font-size:14px;padding-inline:1px}.ln2 .tr{font-size:11px}
+.od{grid-template-columns:104px minmax(0,1fr)}.od .md{padding:12px}.od .rt{grid-column:1/-1;padding:0 12px 12px}.bc{padding-inline:8px}.bc svg{width:168px}
+.inf{grid-template-columns:minmax(0,1fr)}.inf .l .ph{aspect-ratio:4/3}.inf .rr{padding:16px}th,td{padding:9px 6px}th{font-size:14px}.t7{display:none}.bar{grid-template-columns:6.8em 1fr auto;gap:0 8px;font-size:14px}.bar b{font-size:17px}.nums b{font-size:21px}.meter{padding:16px}.ed{grid-template-columns:72px minmax(0,1fr)}.f3{grid-template-columns:repeat(3,minmax(0,1fr))}.f3 .text{grid-column:1/-1;justify-self:start}.ed .k span{font-size:14px}.ed>.ph.no{padding:8px 5px}.pl{flex-wrap:wrap}
+.st3 button{flex-direction:column;align-items:flex-start;gap:4px;padding:8px;font-size:14px}.wz{grid-template-columns:minmax(0,1fr)}.wz>.ph{height:150px;min-height:0}.ph .tag{white-space:normal;right:6px;left:6px;width:fit-content}.ph.no{min-height:130px}.wz>.ph.no{aspect-ratio:auto;padding:14px}.wz>.ph.no .k i{width:64px;height:64px}.wz .f{padding:14px;gap:9px}.wz h2{font-size:21px}.kado{grid-template-columns:1fr}.kado .e{height:84px}.bot{padding-inline:12px;gap:8px}.bot>span{white-space:nowrap;font-size:14px}.bot b{font-size:32px;margin-inline:5px 2px}.bot .main{font-size:16px;padding-inline:12px;min-height:54px}.log{grid-template-columns:auto minmax(0,1fr) auto}.log .nm{grid-column:1/3}.log button,.log em{grid-column:3;grid-row:1/3}#toast{gap:8px;padding-left:14px}#toast button{min-width:96px;padding-inline:8px}#toast .to{font-size:17px}#toast .to b{font-size:25px}}
+@media(max-width:700px){.dn{font-size:17px;padding:9px 12px}.rl{grid-template-columns:minmax(0,1fr)}.dy{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}}
 </style>
 </head>
 <body>
-<header class="dai"><h1>在庫<span class="tr">Stock ／ मौज्दात</span></h1><p>消耗品と定番の、未開封の残り</p></header>
-<nav class="top" role="tablist" id="top"></nav>
-<main id="app"><p class="note">読み込み中…</p></main>
+<header class="top"><div class="in"><h1>在庫</h1><div class="tabs" role="tablist" id="top"></div><div class="seg" id="lang" role="group" aria-label="言葉"></div></div></header>
+<main class="work" id="app"><div class="in">
+<div class="say"><div><div class="h2l"><h2 id="state">読み込み中…</h2><div class="nt" id="nt"></div></div><span class="tr" id="stt"></span></div><input id="q" class="find" type="search" placeholder="品名か発注コードで探す" aria-label="品名か発注コードで探す" hidden></div>
+<div id="who" class="chips" role="group" aria-label="発注担当で切り替える" hidden></div>
+<div class="lay flat" id="lay"><nav class="rail" id="rail" aria-label="分類" hidden></nav><div id="body"></div></div>
+</div></main>
 <div id="toast" role="status" hidden></div>
-<dialog id="count"></dialog><dialog id="info"></dialog>
+<dialog id="count"></dialog><dialog id="info" aria-label="品の詳細"></dialog><dialog id="ask"></dialog>
 <datalist id="duties"></datalist>
-<script src="../shomospec.js?v=a6344e6f"></script>
+<script src="../shomospec.js?v=c029cce8"></script>
 <script>
 (async () => {
   'use strict';
   const M = Shomo, $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-  const app = $('#app');
+  const app = $('#app'), body = $('#body');
+  const plain = html => { body.innerHTML = html; $('#lay').classList.add('flat'); for (const s of ['#rail', '#who', '#q']) $(s).hidden = true; for (const s of ['#state', '#stt', '#nt']) $(s).textContent = ''; };
   let V = null; try { V = parent !== window && parent.V2APP || null; } catch (_) {}
-  if (!V || !V.store()) { app.innerHTML = '<p class="note">入口（店舗運営管理システム）から開いてください。</p>'; return; }
+  if (!V || !V.store()) { plain('<p class="empty">入口（店舗運営管理システム）から開いてください。</p>'); return; }
   const store = V.store(), sid = V.storeId(), today = () => M.dayOf(Date.now()), isNum = M.isNum;
 
-  // ---------- 言葉（クルーが押す画面だけ。日本語の下に、小さく英語とネパール語） ----------
+  // ---------- 言葉（クルーが押す所だけ。日本語の下に、小さく英語とネパール語を1行） ----------
   const tr = (en, ne) => `<span class="tr">${en} ／ ${ne}</span>`;
-  const T = { open: tr('Opened', 'खोलेँ'), cancel: tr('Cancel', 'रद्द गर्नुहोस्'), undo: tr('Undo', 'फिर्ता'), differs: tr('Fix the number left', 'बाँकी संख्या मिलाउनुहोस्'), one: tr('Press “Opened” once for each unopened pack you open', 'नखोलिएको १ वटा खोल्दा १ पटक थिच्नुहोस्'), enter: tr('Count', 'गन्नुहोस्'), again: tr('Press again', 'फेरि थिच्नुहोस्'), whole: tr('Whole numbers only', 'पूरा संख्या मात्र'), wrong: tr('Please count the shelf', 'र्‍याकमा गन्नुहोस्'), more: tr('Details', 'विवरण'), count: tr('Count the unopened ones on the shelf', 'र्‍याकमा नखोलिएका गन्नुहोस्'), set: tr('Save this number', 'यो संख्या राख्नुहोस्'), saved: tr('Saved', 'राखियो') };
-  const GT = [['Supplies', 'सामग्री'], ['Everyday stock', 'सधैं चाहिने']], CT = [['Fried food', 'फ्राई खाना'], ['Kitchen', 'भान्सा'], ['Machi café', 'माचि क्याफे'], ['Counter', 'काउन्टर'], ['Cleaning', 'सफाई'], ['Office', 'कार्यालय'], ['Other', 'अन्य'], ['FF ingredients', 'FF सामग्री'], ['Steamed buns', 'स्टिम बन'], ['Café ingredients', 'क्याफे सामग्री'], ['Kitchen food', 'भान्सा सामग्री']];
+  const T = { open: tr('Opened', 'खोलेँ'), cancel: tr('Cancel', 'रद्द गर्नुहोस्'), undo: tr('Undo', 'फिर्ता'), differs: tr('Fix', 'संख्या मिलाउने'), enter: tr('Count', 'गन्नुहोस्'), again: tr('Press again', 'फेरि थिच्नुहोस्'), whole: tr('Whole numbers only', 'पूरा संख्या मात्र'), wrong: tr('Please count the shelf', 'र्‍याकमा गन्नुहोस्'), count: tr('Count the unopened ones on the shelf', 'र्‍याकमा नखोलिएका गन्नुहोस्'), set: tr('Save this number', 'यो संख्या राख्नुहोस्'), saved: tr('Saved', 'राखियो'), shelf: tr('Is today’s delivery already on the shelf?', 'आज आएको सामान र्‍याकमा राखियो?'), yes: tr('Yes', 'राखियो'), no: tr('Not yet', 'अझै छैन') };
+  const CT = [['Fried food', 'फ्राई खाना'], ['Kitchen', 'भान्सा'], ['Machi café', 'माचि क्याफे'], ['Counter', 'काउन्टर'], ['Cleaning', 'सफाई'], ['Office', 'कार्यालय'], ['Other', 'अन्य'], ['FF ingredients', 'FF सामग्री'], ['Steamed buns', 'स्टिम बन'], ['Café ingredients', 'क्याफे सामग्री'], ['Kitchen food', 'भान्सा सामग्री']], ALL = ['All', 'सबै'];
+  // この端末で覚える：ja＝日本語だけ　rail＝分類の列に添える言葉（0 英語・1 ネパール語。字だらけにしないため、列では片方だけ）
+  const LK = 'shomo_lang', lang = Object.assign({ ja: 0, rail: 0 }, (() => { try { return JSON.parse(localStorage.getItem(LK)); } catch (_) { return null; } })());
+  const langDraw = () => { document.body.classList.toggle('ja', !!lang.ja); $('#lang').innerHTML = [['1', '日本語だけ'], ['0', '3つの言葉']].map(([k, n]) => `<button type="button" data-lang="${k}" aria-pressed="${!!lang.ja === (k === '1')}">${n}</button>`).join(''); };
+  const langSet = p => { Object.assign(lang, p); try { localStorage.setItem(LK, JSON.stringify(lang)); } catch (_) {} langDraw(); };
+  langDraw();
   // 発注担当の欄に出す候補。担当業務（crew の「担当業務」）の名前だけ。人の名前は入れない
   $('#duties').innerHTML = ['消耗品', '清掃', '商品発注・ファストフード', '商品発注・店内厨房', '商品発注・マチカフェ', '商品発注・AICOカテゴリ', '商品発注・日用品／たばこ', '商品発注・加工食品', '商品発注・菓子'].map(x => `<option value="${esc(x)}">`).join('');
 
   const norm = s => String(s).normalize('NFKC').toLowerCase().replace(/\s/g, '');
   // ---------- データ ----------
-  let BOOK = null, C = {}, F = M.fold([]), CONF = {}, bookErr = '';
+  let BOOK = null, C = {}, F = M.fold([]), CONF = {}, R = M.ruleOf(), bookErr = '';
   const months = {};                                    // 開いた月 → 入れ物
   const offs = [], keep = f => offs.push(f); addEventListener('pagehide', () => offs.forEach(f => f()));
   const conf = await store.open(M.coll(sid), 'shomo'); keep(conf.onChange(() => later()));
@@ -156,51 +196,61 @@ dialog{border:0;border-radius:16px;padding:0;width:min(94vw,560px);max-height:92
     const now = today().slice(0, 7), low = Object.keys(months).sort()[0] || now;
     return [0, -1, -2].map(n => M.addMonth(now, n)).concat(Object.keys(CONF).filter(k => k.startsWith('m:') && (k.slice(2) > low || CONF[k] === 2)).map(k => k.slice(2))).filter(m => !months[m]);
   }
-  const read = () => { CONF = conf.getState(); lack().forEach(month); F = M.fold(Object.values(months).flatMap(M.eventsOf)); };
+  const events = () => Object.values(months).flatMap(M.eventsOf);
+  const read = () => { CONF = conf.getState(); R = M.ruleOf(CONF); lack().forEach(month); F = M.fold(events(), today()); };
   // 今月・先月・先々月を読む。それでも最後の数え直しが見つからない品がある時だけ、記録のある前の月へさかのぼる
   async function load() {
     const now = today().slice(0, 7); read(); await Promise.all(Object.keys(months).map(month)); read();
     const old = Object.keys(CONF).filter(k => k.startsWith('m:')).map(k => k.slice(2)).filter(m => !months[m] && m < now).sort().reverse();
     while (old.length && used().some(i => !M.state(F, i).based)) { await month(old.shift()); read(); }
   }
-  const known = i => M.known(st(i)), nowLeft = i => known(i) ? Math.max(0, st(i).stock) : null;   // 分からない時は null。画面では数を出さない
-  const cat = i => cfgOf(i).cat ?? C[i].cat, owner = k => (CONF['own:' + k] || {}).n || '', st = i => M.state(F, i);
-  const needs = i => M.need(cfgOf(i), st(i), C[i]), isLate = i => M.late(st(i), cfgOf(i).days ?? M.lead(C[i]), today());
+  const st = i => M.state(F, i), known = i => M.known(st(i)), nowLeft = i => known(i) ? Math.max(0, st(i).stock) : null;   // 分からない時は null。画面では数を出さない
+  const cat = i => cfgOf(i).cat ?? C[i].cat, owner = k => (CONF['own:' + k] || {}).n || '';
+  const needs = i => M.need(cfgOf(i), st(i), C[i]), lineOf = i => cfgOf(i).line, byCat = (a, b) => cat(a) - cat(b) || C[a].o - C[b].o;
   const lim = c => ({ lo: c.min || 1, step: c.add ?? 1, hi: c.max || 999 });
   const isMan = i => M.modeOf(cfgOf(i), C[i]) === 'man';   // 人が決める品：数の案は出さない（選ぶまで空）
   const qtyOf = i => isMan(i) ? ui.q[i] ?? null : ui.q[i] ?? cfgOf(i).qty ?? lim(C[i]).lo;
+  const dueNow = i => M.dueOf(cfgOf(i), C[i], Date.now(), R);
 
   // ---------- 画面の状態（この端末のこのタブだけ。保存先には入れない） ----------
-  const KEY = 'shomo_ui_' + sid, ui = Object.assign({ tab: 'open', cat: 'g0', kind: 0, who: '', sub: 'book', f: '', q: {}, find: '', ym: today().slice(0, 7), shown: 48 }, (() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (_) { return {}; } })(), { q: {}, find: '', shown: 48, ym: today().slice(0, 7) });
-  const keepUi = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ tab: ui.tab, cat: ui.cat, kind: ui.kind, who: ui.who, sub: ui.sub, f: ui.f })); } catch (_) {} };
+  const KEY = 'shomo_ui2_' + sid, FRESH = { q: {}, find: '', ym: today().slice(0, 7), shown: 60 };
+  const ui = Object.assign({ tab: 'open', cat: -1, kind: 0, who: '', log: 0, f: '', step: '', skip: {} }, (() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (_) { return {}; } })(), FRESH);
+  const keepUi = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ tab: ui.tab, cat: ui.cat, kind: ui.kind, who: ui.who, log: ui.log, f: ui.f, step: ui.step, skip: ui.skip })); } catch (_) {} };
+  const more = new Set();                               // 「くわしく」を開いた品
 
   // ---------- 描く ----------
   const yen = v => Math.round(v).toLocaleString('ja-JP') + '円', exact = v => Number(v).toLocaleString('ja-JP', { maximumFractionDigits: 2 });
-  const md = s => Number(s.slice(5, 7)) + '/' + Number(s.slice(8, 10)), dow = s => '日月火水木金土'[new Date(s + 'T00:00:00Z').getUTCDay()], mdw = s => md(s) + '（' + dow(s) + '）';
+  const md = s => Number(s.slice(5, 7)) + '/' + Number(s.slice(8, 10)), W7 = '日月火水木金土', dow = s => W7[M.dowOf(s)], mdw = s => md(s) + '（' + dow(s) + '）';
+  const near2 = s => { const n = M.daysBetween(today(), s); return (n === 0 ? '今日 ' : n === 1 ? '明日 ' : '') + mdw(s); };
   const hm = t => { const d = new Date(t); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
   const ago = n => n === null ? '記録なし' : n < 0 ? '日付が先' : n === 0 ? 'きょう' : n + '日前';
   const PIC = {}, io = new IntersectionObserver(L => L.forEach(async x => {
     if (!x.isIntersecting) return; io.unobserve(x.target); const i = x.target.dataset.p;
     try { PIC[i] ??= await M.readPhoto(store, C[i]); if (PIC[i]) x.target.src = PIC[i]; } catch (_) { delete PIC[i]; }
-  }), { rootMargin: '300px' });
+  }), { rootMargin: '400px' });
   const look = () => document.querySelectorAll('img[data-p]:not([src])').forEach(x => io.observe(x));
   const pic = i => `<img alt="" ${PIC[i] ? `src="${PIC[i]}"` : `data-p="${esc(i)}"`}>`;
+  const phC = i => 'ph' + (!C[i].ph ? ' no' : C[i].tel ? ' whole' : '');
   const photo = (i, inner = '') => `<button type="button" class="${phC(i)}" data-a="info" data-i="${esc(i)}" aria-label="${esc(C[i].name)}の詳細">${C[i].ph ? pic(i) : kindPic(i)}${inner}</button>`;
-  const phC = i => 'ph' + (!C[i].ph ? ' no' : C[i].tel ? ' all' : '');
   const SE = { 1: 0, 2: 19, 7: 28, 8: 29, 9: 19, 10: 0 };   // shurui.jpg（横9×縦6）の何番目か：弁当・コーヒー・から揚げ・中華まん
-  const kindPic = (i, name, ok) => { const n = SE[C[i].cat]; return `<span class="k">${n === undefined ? '' : `<i style="background-position:${n % 9 * 12.5}% ${Math.floor(n / 9) * 20}%"></i>`}<span>${M.CATS[C[i].cat]}<br>${ok ? `<b>${ok}</b>` : '写真なし'}</span></span>${name ? `<b>${esc(C[i].name)}</b>` : ''}`; };
-  const bar = (c, b = M.bars(c), jan) => { return b ? `<div class="bc"><svg viewBox="0 0 ${b.w} 40" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="${jan ? 'JAN' : '発注コード'} ${c}のバーコード">${b.r.map(([x, w]) => `<rect x="${x}" width="${w}" height="40"/>`).join('')}</svg><span${jan ? ' style="letter-spacing:.05em"' : ''}>${c}</span></div>` : ''; };
-  const janBar = c => c.jan ? bar(c.jan, M.jan(c.jan), true) : '';
-  const how = c => c.tel ? `<span class="fuda">電話で注文</span><div>注文先：${esc(c.tel)}${c.code ? `<br>商品番号：<span class="code">${esc(c.code)}</span>` : '<br>番号なし（品名で注文）'}</div>` : c.t ? `<div>商品番号：<span class="code">${esc(c.code)}</span></div>${janBar(c)}` : bar(c.code) || '<div>発注コードなし</div>';
-  const marks = c => (c.end ? '<span class="fuda r">無くなり次第カット</span> ' : '') + (c.note ? '<span class="fuda">読み取り確認</span> ' : '') + seen(c);
+  const kindPic = i => { const n = SE[C[i].cat]; return `<span class="k">${n === undefined ? '' : `<i style="background-position:${n % 9 * 12.5}% ${Math.floor(n / 9) * 20}%"></i>`}<span>${M.CATS[C[i].cat]}<br>写真なし</span></span>`; };
+  const bar = (c, b = M.bars(c), jan) => b ? `<div class="bc"><svg viewBox="0 0 ${b.w} 40" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="${jan ? 'JAN' : '発注コード'} ${c}のバーコード">${b.r.map(([x, w]) => `<rect x="${x}" width="${w}" height="40"/>`).join('')}</svg><span${jan ? ' style="letter-spacing:.06em"' : ''}>${c}</span></div>` : '';
+  const codeBar = c => c.tel ? '' : c.t ? (c.jan ? bar(c.jan, M.jan(c.jan), true) : '') : bar(c.code);
+  const how = c => c.tel ? `<div><span class="tag ok">電話で注文：${esc(c.tel)}</span></div><div class="code">${esc(c.code || '番号なし（品名で注文）')}</div>` : (c.t ? `<div class="code">${esc(c.code)}</div>` : '') + codeBar(c) || '<div class="sub">発注コードなし</div>';
   // 発注端末の様子は、読み取った日の物。いまもそうとは決めつけないので、日付をつける
-  const seen = c => !c.seen ? '' : (c.use === '×' ? `<span class="fuda r">${md(c.seen)}に見た時：取扱 ×</span> ` : c.use ? '' : `<span class="fuda">${md(c.seen)}に見た時：取扱の印なし</span> `) + (c.can ? '' : `<span class="fuda">${md(c.seen)}に見た時：${md(M.addDay(c.seen, 1))}分の発注欄が灰色</span>`);
-  const same = {}, twin = c => same[norm(c.name)] > 1;   // 同じ品名で番号がちがう品がある
-  const cutT = c => { const q = M.cut(c, Date.now()); return q.k === 'none' ? '' : q.k === 'check' ? '<span class="fuda r">締時刻を確かめる（端末の読み取りは 0:00）</span>' : q.k === 'past' ? `<span class="fuda">今日の締切 ${c.cut} は 過ぎました</span>` : `<span class="fuda ${q.left <= 60 ? 'r' : ''}">締切 ${c.cut}（あと ${q.left >= 60 ? Math.floor(q.left / 60) + '時間' : ''}${q.left % 60}分）</span>`; };
-  const priceT = c => M.priceOf(c) === null ? '<b>値段なし</b>' : `<b>${exact(c.price)}円</b>`;
-  // 分類は「消耗品」と「定番」の2段。各段の頭は、その全部。品名で探している時は、分類でしぼらない
-  const inCat = (k, c = ui.cat) => ui.find && ui.tab === 'book' ? true : String(c)[0] === 'g' ? M.kindOf(k) === +c[1] : k === c;
-  const catBar = (cnt, all) => M.KINDS.map((g, n) => `<div class="cats" role="group" aria-label="${g}の分類">${['g' + n, ...M.CATS.keys()].filter((k, j) => !j || M.kindOf(k) === n).map(k => { const G = k === 'g' + n, w = G ? GT[n] : CT[k]; return `<button type="button" data-cat="${k}" aria-pressed="${ui.cat === k}">${G ? g + 'の全部' : M.CATS[k]} <span class="num">${cnt(j => G ? M.kindOf(j) === n : j === k)}</span>${all ? `<span class="tr">${w[0]}<br>${w[1]}</span>` : ''}</button>`; }).join('')}</div>`).join('');
+  const seenX = c => c.seen && c.use === '×' ? md(c.seen) + 'に見た時：取扱 ×' : '';
+  const marks = c => (c.end ? '<span class="tag">無くなり次第カット</span>' : '') + (c.note ? '<span class="tag ok">読み取り確認</span>' : '') + (seenX(c) ? `<span class="tag">${seenX(c)}</span>` : c.seen && !c.use ? `<span class="tag ok">${md(c.seen)}に見た時：取扱の印なし</span>` : '') + (c.seen && !c.can ? `<span class="tag ok">${md(c.seen)}に見た時：${md(M.addDay(c.seen, 1))}分の発注欄が灰色</span>` : '');
+  const cutT = c => { const q = M.cut(c, Date.now(), R), at = M.cutAt(c, R); return q.k === 'left' ? q.left > 180 ? '締切 ' + at : `${q.left <= 60 ? '<b class="r">' : ''}締切 ${at}（あと${q.left >= 60 ? Math.floor(q.left / 60) + '時間' : ''}${q.left % 60}分）${q.left <= 60 ? '</b>' : ''}` : q.k === 'past' ? `今日の締切 ${at} は過ぎました` : q.k === 'off' ? '今日は発注できない日' : q.k === 'check' ? '<b class="r">締時刻を確かめる（端末の読み取りは 0:00）</b>' : ''; };
+  // 今 押すと、いつ届くか（日付）。次の発注できる日の発注になる時は、その事も
+  const dueT = i => { const d = dueNow(i), o = M.orderDay(C[i], Date.now(), R); return d ? (o !== today() ? dow(o) + '曜の発注として、' : '') + mdw(d) + 'に届く' : M.leadOf(cfgOf(i), C[i], R).n ? '発注できる曜日がありません' : '届く日は、押した時に選ぶ'; };
+  const priceT = c => M.priceOf(c) === null ? '<b>値段なし</b>' : `<b>${exact(c.price)}</b>円`;
+  // 残りの箱。1つ＝「開けた」1回分。赤い点線の枠の中が発注ラインまでの分。10こをこえる分は「＋6」のように数で出す
+  const boxes = (s, l, pop) => {
+    const m = s > 99 ? 5 : 10; l = isNum(l) ? l : 0; const n = Math.min(s, m), a = Math.min(l, s > l && s > m ? Math.ceil(m / 2) + 2 * (m > 5) : n, n), b = k => `<i${pop && k === n - 1 ? ` class="pop" style="animation-delay:-${pop}ms"` : ''}></i>`, L = (f, t) => Array.from({ length: Math.max(0, t - f) }, (_, k) => b(f + k)).join('');
+    return `<span class="bx${n > 6 ? ' many' : ''}" role="img" aria-label="未開封 ${s}、発注ライン ${l || 'なし'}">${l ? `<span class="ln">${L(0, a)}</span>` : ''}${L(a, n)}${s > m ? `<em>${s > 99 ? "…" : "＋" + (s - m)}</em>` : ''}</span>`;
+  };
+  let popI = { i: '', t: 0 };
+  const boxOf = i => { const u = decI(i) || 1, l = isMan(i) ? 0 : lineOf(i), e = popI.i === i ? performance.now() - popI.t : 1e9, p = e < 520 ? Math.round(e) + 1 : 0; return boxes(Math.ceil(nowLeft(i) / u) + (p ? 1 : 0), isNum(l) ? Math.ceil(l / u) : 0, p); };
 
   let want = 0, live = false, day = today(), drawn = '';   // live＝最初の読み込みが済んだ　day＝最後に描いた日
   function later() { clearTimeout(want); want = setTimeout(function go() { if (!live) return; if (finger && performance.now() - finger < 3000) return void (want = setTimeout(go, 60)); read(); if (busy()) return void (missed = true); draw(); }, 40); }
@@ -211,214 +261,346 @@ dialog{border:0;border-radius:16px;padding:0;width:min(94vw,560px);max-height:92
   for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => setTimeout(() => { finger = 0; }, 60), true);
   // 画面を動かしている時の触れ：流れている画面を止めた・指がずれた・押している間に画面が動いた
   const slid = ev => { const d = down; down = null; return !!d && ev.isTrusted && ev.detail > 0 && (d.run || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 12 || Math.abs(scrollY - d.s) > 2); };
-  let missed = false; const busy = () => /^(INPUT|SELECT)$/.test(document.activeElement?.tagName) && app.contains(document.activeElement);   // 入力の途中は描き直さない。入力が終わったら描く
+  let missed = false; const busy = () => /^(INPUT|SELECT)$/.test(document.activeElement?.tagName) && body.contains(document.activeElement);   // 入力の途中は描き直さない。入力が終わったら描く（探す欄は、描き直しても消えないので数えない）
   app.addEventListener('focusout', () => setTimeout(() => { if (missed && !busy()) { missed = false; draw(); } }, 0));
-  window.__autoupdateHold = () => busy() || !!document.querySelector('dialog[open]');
-  const TABS = [['open', '開けた', 'Opened', 'खोलेँ'], ['order', '発注', 'Order', 'अर्डर'], ['cost', '費用', 'Cost', 'खर्च'], ['book', '品と数', 'Items', 'सामान']];
-  // 描いた後に古くなる物：どの画面も「日付」、発注は「分」（締切まで あと何分）
-  const mark = () => today() + (ui.tab === 'order' ? hm(Date.now()) : '');
+  window.__autoupdateHold = () => busy() || !!document.querySelector('dialog[open]') || (!!ui.step && W.val !== '');
+  const TABS = [['open', '開けたら押す'], ['order', '発注する'], ['cost', '費用'], ['book', '台帳'], ['list', '数と担当']];
+  $('#top').innerHTML = TABS.map(([k, a]) => `<button type="button" role="tab" data-tab="${k}">${a}${k === 'order' ? '<i></i>' : ''}</button>`).join('');
+  // 描いた後に古くなる物：どの画面も「日付」、開けたら押す・発注するは「分」（締切まで あと何分）
+  const mark = () => today() + (/^(open|order)$/.test(ui.tab) ? hm(Date.now()) : '');
+  const curCat = () => ui.find && (ui.tab === 'book' || ui.step === 'pick') ? -1 : ui.cat, inCat = (i, k = curCat()) => k < 0 || cat(i) === k;   // 台帳は、品名で探している時は分類でしぼらない
+  const hit = c => { const q = norm(ui.find); return !q || norm(c.name + ' ' + c.code + ' ' + (c.jan || '') + ' ' + (cfgOf(c.id).place || '')).includes(q); };
   function draw() {
-    const d = today(); if (d !== day) { if (ui.ym === day.slice(0, 7)) ui.ym = d.slice(0, 7); day = d; read(); } drawn = mark();   // 日付が変わった：費用の「今月」も、新しい月へ移る
-    const n = used().filter(needs).length, l = used().filter(isLate).length;
-    $('#top').innerHTML = TABS.map(([k, a, b, c]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${ui.tab === k}">${a}${k === 'order' && n ? `<i>${n}</i>` : ''}${k === 'order' && l ? `<em>未着 ${l}</em>` : ''}<span class="tr">${b} ／ ${c}</span></button>`).join('');
-    if (!BOOK) { app.innerHTML = noBook(); return; }
-    app.innerHTML = { open: vOpen, order: vOrder, cost: vCost, book: vBook }[ui.tab](); look();
+    const d = today(); if (d !== day) { if (ui.ym === day.slice(0, 7)) ui.ym = d.slice(0, 7); day = d; read(); } drawn = mark();   // 日付が変わった：費用の「今月」も、新しい月へ移る。届く日の分も残りに入る
+    const L = used(), t = ui.step || ui.tab, flat = !/^(open|book|list|pick)$/.test(t) || !L.length && /^(open|list)$/.test(t) || t === 'list' && !!ui.log;
+    document.querySelectorAll('#top [data-tab]').forEach(b => b.setAttribute('aria-selected', !ui.step && b.dataset.tab === ui.tab)); $('#top i').textContent = L.filter(needs).length || '';
+    if (!BOOK) { plain(noBook()); return; }
+    const byW = !ui.step && /^(order|cost)$/.test(t) && !!L.length; $('#lay').classList.toggle('flat', flat); $('#rail').hidden = flat; $('#q').hidden = flat; $('#who').hidden = !byW; if (byW) whoBar(L);
+    const [a, b, c] = say(t, L, byW ? L.filter(i => mine(cat(i))) : L); $('#state').innerHTML = a; $('#stt').textContent = b || ''; $('#nt').innerHTML = c || '';
+    if (!flat) rail(t, L);
+    const keepX = [...body.querySelectorAll('.chips')].map(e => e.scrollLeft);
+    body.innerHTML = { open: vOpen, order: vOrder, cost: vCost, book: vBook, list: vList, pick: vPick, count: vStep, line: vStep }[t](L); body.querySelectorAll('.chips').forEach((e, n) => { e.scrollLeft = keepX[n] || 0; });
+    if ($('#wv')) wlive(); look();
+  }
+  // 一番上の大きい1行：今どうすればよいか
+  function say(t, L, V) {
+    if (t === 'pick') return ['使う品を選ぶ', '', '写真を押すと選べます。もう一度押すと外れます。'];
+    if (t === 'count') return ['残りを数える', '', 'まだ開けていない物を数えます。']; if (t === 'line') return ['発注ラインを決める', '', '残りがこの数まで減ったら「発注する」に出ます。'];
+    if (t === 'book') return [ui.find || ui.f ? `台帳の${bookL().length}品` : `台帳の${BOOK.length}品から、店で使う品を選ぶ`]; if (t === 'list') return [ui.log ? '記録（新しい順）' : `使う品は${L.length}品です`];
+    const w = ui.who === '-' ? '担当なし' : ui.who; if (t === 'cost') return [(w ? esc(w) : M.KINDS[ui.kind]) + 'の発注に使った金額'];
+    const n = V.filter(needs).length, blank = V.filter(i => !known(i)).length, A = V.flatMap(i => st(i).wait), on = A.filter(o => o.due === M.addDay(today(), 1)).length, now = V.flatMap(i => st(i).today).length, un = A.filter(o => !o.due).length;
+    const nt = [now ? `今日 ${now}品が届く日です` : '', on ? `明日 ${on}品届きます` : '', un ? `届く日が空の発注が ${un}品あります` : ''].filter(Boolean).join('　'), p = t === 'order' && w ? esc(w) + '：' : '';
+    return !L.length ? ['使う品がまだありません', 'No items yet ／ सामान छैन'] : n ? [`${p}発注する物が${n}品あります`, `${n} to order ／ अर्डर गर्ने ${n} वटा`, nt] : blank ? [`${p}数が空の物が${blank}品あります`, `${blank} not counted ／ नगनेको ${blank} वटा`, nt] : [`${p}今、発注する物はありません`, 'Nothing to order now ／ अहिले अर्डर छैन', nt];
   }
   const bookIn = '<input type="file" id="bookfile" accept=".json" hidden><p id="bookmsg" role="status"></p>';
-  const noBook = () => bookErr ? `<div class="empty"><h2>台帳を読み込めませんでした</h2><p>${esc(bookErr)}</p><button type="button" class="sub" data-a="retry">もう一度 読む</button></div>`
-    : `<div class="empty"><h2>台帳がまだ入っていません</h2><p>店長が、台帳のファイルを1回だけ入れると使えます。入れた台帳は、同じ合言葉の端末だけで見られます。</p><button type="button" class="main" data-a="bookin">台帳のファイルを選ぶ（店長）</button>${bookIn}</div>`;
+  const noBook = () => bookErr ? `<div class="empty"><h3>台帳を読み込めませんでした</h3><p>${esc(bookErr)}</p><button type="button" data-a="retry">もう一度 読む</button></div>`
+    : `<div class="empty"><h3>台帳がまだ入っていません</h3><p>店長が、台帳のファイルを1回だけ入れると使えます。入れた台帳は、同じ合言葉の端末だけで見られます。</p><button type="button" class="main" data-a="bookin">台帳のファイルを選ぶ（店長）</button>${bookIn}</div>`;
+  // 左の分類の列。右の数＝品の数。「開けたら押す」では、発注が要る分類だけ赤い丸の数
+  function rail(t, L) {
+    const B = t === 'book' ? bookL() : t === 'pick' ? BOOK : L.map(i => C[i]), cc = curCat();
+    $('#rail').classList.toggle('pp', t === 'pick'); $('#rail').innerHTML = [-1, ...M.CATS.keys()].map(k => { const X = B.filter(c => k < 0 || cat(c.id) === k), h = t === 'open' ? X.filter(c => needs(c.id)).length : 0, w = k < 0 ? ALL : CT[k];
+      return `${k === 0 ? '<span>消耗品</span>' : k === M.TB ? '<span>定番</span>' : ''}<button type="button" data-cat="${k}" aria-pressed="${cc === k}"><span>${k < 0 ? 'すべて' : M.CATS[k]}<span class="tr">${w[lang.rail]}</span></span><b class="${h ? 'hot' : ''}"${h ? ` aria-label="発注が要る品 ${h}"` : ''}>${h || (t === 'pick' ? X.filter(c => cfgOf(c.id).use).length + '/' : '') + X.length}</b></button>`; }).join('') + `<button type="button" class="text" data-lang="r">${lang.rail ? 'English' : 'नेपाली'}</button>`;
+  }
+  // 発注できない日の知らせ（ふつうの品の決まり）。前の日は「今日のうちに」
+  function dayNote(t) {
+    const now = Date.now(), c = {}, k = M.cut(c, now, R).k, d = today(), nx = M.orderDay(c, now, R), next = nx && `次は ${dow(nx)}曜 ${R.cut} まで`, eve = R.a[M.dowOf(M.addDay(d, 1))];
+    const s = !nx ? '発注できる曜日がありません。「数と担当」の「発注の決まり」で直してください' : k === 'off' ? `今日（${dow(d)}）は発注できない日です。${next}` : k === 'left' && eve ? `明日は発注できません。今日の ${R.cut} までに` : k === 'past' && t === 'order' ? `今日の ${R.cut} は過ぎました。${next}` : '';
+    return s ? `<p class="dn${k === 'past' && nx ? ' lo' : ''}">${s}</p>` : '';
+  }
 
-  // 開けた（クルーが押す画面）
+  // ---------- 開けたら押す（クルーが押す画面） ----------
   // 1回押すだけで記録する（れんさん「未開封の物を開けた人が、その品のボタンを1回押す。残りが1つ減る」）。
   // 残りが分からない品＝「数を入れる」。1回で減る数が空の品（1個・1枚単位）＝棚の数を聞いてから「開けた」を記録する（減る数を勝手に決めない）
   const LOCK = 700, shut = {}, NEAR = 10 * 60000, decI = i => M.decOf(cfgOf(i), C[i]), near = i => { const o = st(i).opens.at(-1), d = o && Math.abs(Date.now() - o.t); return o && d < NEAR ? o : null; };
-  const openB = i => !known(i) ? `<button type="button" class="ob sub" data-a="count" data-i="${esc(i)}">数を入れる${T.enter}</button>`
-    : decI(i) === null ? `<button type="button" class="ob sub" data-a="open" data-i="${esc(i)}">開けた<small>数を入れる</small>${T.enter}</button>`
-    : `<button type="button" class="ob main${shut[i] > performance.now() ? ' ok' : ''}" data-a="open" data-i="${esc(i)}" aria-label="${esc(C[i].name)}を 開けた"><span class="x">開けた${T.open}</span><span class="y">✓ 記録</span><span class="z">もう一度 押す${T.again}</span></button>`;
+  const openB = i => !known(i) ? `<button type="button" class="ob" data-a="count" data-i="${esc(i)}">数を入れる${T.enter}</button>`
+    : decI(i) === null ? `<button type="button" class="ob" data-a="open" data-i="${esc(i)}">開けた<small>（数を入れる）</small>${T.enter}</button>`
+    : `<button type="button" class="ob main${shut[i] > performance.now() ? ' ok' : ''}" data-a="open" data-i="${esc(i)}" aria-label="${esc(C[i].name)}を 開けた"><span class="x">開けた${T.open}</span><span class="y">✓ 記録${T.saved}</span><span class="z">もう一度 押す${T.again}</span></button>`;
   const obs = i => document.querySelectorAll(`.ob[data-i="${CSS.escape(i)}"]`);
-  const openCard = i => { const c = C[i], o = near(i), ok = o ? '✓ ' + hm(o.t) + '<span class="ak"> 開けた</span>' : '', n = nowLeft(i), dt = `<span class="dt">詳細<span class="tr">Details／विवरण</span></span>`;
-    return `<article class="card op${o && Math.abs(Date.now() - o.t) < 60000 ? ' done' : ''}" data-i="${esc(i)}"><button type="button" class="face" data-a="info" data-i="${esc(i)}" aria-label="${esc(c.name)}の詳細"><span class="${phC(i)}">${c.ph ? pic(i) + (ok ? `<span class="fuda">${ok}</span>` : '') : kindPic(i, true, ok)}${dt}</span>${c.ph ? `<span class="nm">${esc(c.name)}</span>` : ''}${twin(c) ? `<span class="code">番号 ${esc(c.code)}${c.use === '×' ? `<br>${md(c.seen)}に見た時：取扱 ×` : ''}</span>` : ''}</button><div class="ft"><div class="lf${n === null ? ' q' : ''}"><span>残り</span><b class="${n === 0 ? 'r' : ''}">${n ?? '？'}</b><span class="tr">Left／बाँकी</span></div>${openB(i)}</div></article>`; };
-  function vOpen() {
-    const L = used(), c = q => L.filter(i => q(cat(i))).length;
-    if (!L.length) return `<div class="empty"><h2>使う品がまだ選ばれていません</h2><p>「品と数」で、この店で使う品を選ぶと、ここに写真が出ます。</p>${tr('No items yet', 'सामान छैन')}<button type="button" class="main" data-a="gobook">使う品を選ぶ</button></div>`;
-    const R = L.filter(i => inCat(cat(i))).sort((a, b) => cat(a) - cat(b) || C[a].o - C[b].o);
-    return `<h2 style="margin-bottom:10px">未開封の物を 1つ 開けたら、「開けた」を 1回 押す${T.one}</h2>${catBar(c, true)}<div class="grid">${R.map(openCard).join('') ||`<p class="empty">この分類に、使う品はありません。${tr('No items here', 'यहाँ सामान छैन')}</p>`}</div>`;
+  const sumA = L => L.every(o => isNum(o.add)) ? L.reduce((a, o) => a + o.add, 0) : null;
+  const tagOf = i => { const w = st(i).wait[0], t = (s, ok) => `<span class="tag${ok ? ' ok' : ''}">${s}</span>`; return !known(i) ? t('残りの数が空') : needs(i) ? t('発注する物に出ています') : w ? t('発注ずみ' + (w.due ? `・${md(w.due)}に届く` : ''), 1) : isMan(i) ? t('日持ちが短い。人が決める', 1) : !isNum(lineOf(i)) ? t('発注ラインが空', 1) : ''; };
+  const tile = i => { const c = C[i], o = near(i), x = st(i), n = nowLeft(i), g = cfgOf(i);
+    return `<article class="tile op${needs(i) ? ' late' : ''}" data-i="${esc(i)}">${photo(i, (o ? `<span class="tag tm">✓ ${hm(o.t)} 開けた</span>` : '') + tagOf(i))}<div class="tb"><div class="nm">${esc(c.name)}</div><div class="sub">${g.place ? esc(g.place) : `<span class="code">${esc(c.code || '番号なし')}</span>`}${seenX(c) ? `<br>${seenX(c)}` : ''}</div>${n === null ? '' : `<div class="stk"><b class="${n === 0 ? 'r' : ''}" aria-label="残り ${n}">${n}</b>${boxOf(i)}</div>`}${x.today.length ? `<div class="kyo">今日 ${sumA(x.today) === null ? '届く日（数は空）' : '+' + sumA(x.today) + '（届く分）'}</div>` : ''}<div style="${n === null ? 'margin-top:auto' : ''}">${openB(i)}</div><div class="ln2"><button type="button" class="text" data-a="info" data-i="${esc(i)}">詳細</button>${n === null ? '' : `<button type="button" class="text" data-a="count" data-i="${esc(i)}">数がちがう<br>${T.differs}</button>`}</div></div></article>`; };
+  // まだ空の数がある時だけ出る、続きへの道
+  function tz(L) { const n = L.filter(i => !known(i)).length, m = L.filter(i => !isMan(i) && !isNum(lineOf(i))).length; return n ? `<div class="tz"><span>残りが空の品が ${n}品あります</span><button type="button" class="main" data-step="count">続けて数える</button></div>` : m ? `<div class="tz"><span>発注ラインが空の品が ${m}品あり、「発注する」に出ません</span><button type="button" class="main" data-step="line">続けて決める</button></div>` : ''; }
+  function vOpen(L) {
+    if (!L.length) return vStart();
+    return dayNote('open') + tz(L) + `<div class="grid">${L.filter(i => inCat(i) && hit(C[i])).sort(byCat).map(tile).join('') || `<p class="empty" style="grid-column:1/-1">${ui.find ? '見つかりません。別の言葉で探すか、「台帳」で探してください。' : 'この分類には、まだ品がありません。「台帳」で「使う」を押すと、ここに出ます。'}</p>`}</div>`;
   }
-  const show = s => { document.querySelectorAll('dialog[open]').forEach(d => { if ('#' + d.id !== s) d.close(); }); const d = $(s); if (!d.open) { d.showModal(); d.tabIndex = -1; d.focus(); } d.scrollTop = 0; };
 
-  // 数え直し・届いた
+  // ---------- 始める：①使う品を選ぶ ②残りを数える ③発注ライン。1画面で決めるのは1つ。続きは、空の品から決まる（途中でやめてもよい） ----------
+  const vStart = () => `<p>3つを順に決めると、使い始められます。1つずつ選ぶだけです。途中でやめても、続きからできます。</p><div class="kado"><div class="card"><div class="e"><u class="v">✓</u><u></u><u class="v">✓</u></div><div class="tb"><b>① 使う品を選ぶ</b>写真を押すだけ</div></div><div class="card"><div class="e">${boxes(5, 0)}</div><div class="tb"><b>② 残りを数える</b>まだ開けていない物の数</div></div><div class="card"><div class="e">${boxes(5, 2)}</div><div class="tb"><b>③ 発注ラインを決める</b>ここまで減ったら発注する</div></div></div><button type="button" class="main next" data-step="pick">使う品を選ぶ</button>`;
+  const W = { id: '', val: '', hist: [], prev: null, ans: null };
+  const need2 = s => used().filter(i => s === 'count' || !isMan(i)).sort(byCat), empty2 = s => need2(s).filter(i => s === 'count' ? !known(i) : !isNum(lineOf(i))), skips = s => ui.skip[s] || (ui.skip[s] = []);
+  const goStep = s => { ui.step = s; ui.find = $('#q').value = ''; ui.shown = 60; Object.assign(W, { id: '', val: '', hist: [], prev: null, ans: null }); if (s === 'pick' && ui.cat < 0) ui.cat = 0; keepUi(); draw(); scrollTo(0, 0); };
+  function heads() {
+    const n = used().length, c = n - empty2('count').length, a = need2('line').length, l = a - empty2('line').length, H = [['pick', '使う品を選ぶ', n + '品', n], ['count', '残りを数える', c + '/' + n + '品', n && c === n], ['line', '発注ライン', l + '/' + a + '品', a && l === a]];
+    return `<div class="st3" role="group" aria-label="始める順">${H.map(([k, t, s, ok], j) => `<button type="button" data-step="${k}" aria-pressed="${ui.step === k}" class="${ok ? 'ok' : ''}" ${j && !n ? 'disabled' : ''}><b>${ok && ui.step !== k ? '✓' : j + 1}</b><span>${t}<small>${s}</small></span></button>`).join('')}</div>`;
+  }
+  function vPick() {
+    const k = curCat(), P = BOOK.filter(c => inCat(c.id, k) && hit(c)), on = P.filter(c => cfgOf(c.id).use).length, n = used().length;
+    return heads() + `<div class="row" style="margin-bottom:12px"><h3>${k < 0 ? ui.find ? '見つかった品' : 'すべて' : M.CATS[k]} <span class="sub">${P.length}品のうち ${on}品</span></h3>${k < 0 ? '' : `<button type="button" data-a="${on === P.length ? 'none' : 'all'}">${on === P.length ? 'この分類を全部外す' : 'この分類を全部選ぶ'}</button>`}</div>
+      <div class="grid pks">${P.slice(0, k < 0 ? ui.shown : 999).map(c => { const u = !!cfgOf(c.id).use, t = c.end ? '無くなり次第カット' : seenX(c) ? '端末で取扱 ×' : c.tel ? '電話で注文' : ''; return `<button type="button" class="tile pk" data-a="pick" data-i="${esc(c.id)}" aria-pressed="${u}"><span class="${phC(c.id)}">${c.ph ? pic(c.id) : kindPic(c.id)}${t ? `<span class="tag${c.end || seenX(c) ? '' : ' ok'}">${t}</span>` : ''}</span><span class="ck">✓</span><span class="tb"><span class="nm">${esc(c.name)}</span><span class="code">${esc(c.code || '番号なし')}</span></span></button>`; }).join('') || '<p class="empty" style="grid-column:1/-1">見つかりません。</p>'}</div>
+      ${k < 0 && P.length > ui.shown ? `<button type="button" style="width:100%;margin-top:12px" data-a="more">つづきを出す（あと${P.length - ui.shown}品）</button>` : ''}${k >= 0 && k < M.CATS.length - 1 ? `<button type="button" style="width:100%;margin-top:14px" data-cat="${k + 1}">つぎの分類：${M.CATS[k + 1]}</button>` : ''}
+      <div class="bot"><span>選んだ品<b>${n}</b>品</span><button type="button" class="main" data-step="count" ${n ? '' : 'disabled'}>次へ：残りを数える</button></div>`;
+  }
+  // ②と③。品を1つずつ、大きい写真で
+  function vStep() {
+    const s = ui.step, A = need2(s), E = empty2(s), sk = skips(s), done = A.length - E.length; if (!used().length) return `<div class="empty"><h3>使う品がまだありません</h3><button type="button" class="main" data-step="pick">使う品を選ぶ</button></div>`;
+    if (!W.id || !A.includes(W.id)) Object.assign(W, { id: E.find(i => !sk.includes(i)) || '', val: '', ans: null, prev: null });
+    const pg = `<div class="pg"><i style="width:${A.length ? done / A.length * 100 : 100}%"></i></div><p class="sub" style="margin-bottom:14px">${A.length}品のうち ${done}品すみ　あと${E.length}品</p>`, i = W.id;
+    if (!i) return heads() + pg + `<div class="card pad" style="max-width:640px;margin:auto"><h2>${E.length ? `とばした品が ${E.length}品あります` : s === 'count' ? '残りを全部数えました' : '準備ができました'}</h2><div class="dl" style="margin-top:16px">${E.length ? `<button type="button" class="next" data-a="reskip">とばした品を${s === 'count' ? '数える' : '決める'}</button>` : ''}${s === 'count' ? '<button type="button" class="main next" data-step="line">次へ：発注ラインを決める</button>' : '<button type="button" class="main next" data-tab="open">「開けたら押す」を開く</button>'}</div></div>`;
+    const c = C[i], q = s === 'count' && T0(i);
+    return heads() + pg + `<div class="card wz"><div class="${phC(i)}">${c.ph ? pic(i) : kindPic(i)}</div><div class="f"><div><div class="nm">${esc(c.name)}</div><div class="code">${esc(c.code || '番号なし')}</div><div class="sub">${M.CATS[cat(i)]}${c.pack ? '　1発注 ' + esc(c.pack) : ''}</div></div>
+      ${s === 'line' ? `<div class="stk" style="margin:0;padding:0"><span class="sub">いまの残り</span><b>${nowLeft(i) ?? '空'}</b><span id="wbx" style="flex:1"></span></div>` : ''}<h2>${s === 'count' ? '開けていない物は、いくつ？' : 'いくつになったら発注する？'}</h2>
+      <div class="cnt"><button type="button" data-a="w-" aria-label="1つ減らす">−</button><input id="wv" inputmode="numeric" placeholder="空" aria-label="${s === 'count' ? '未開封の数' : '発注ライン'}" value="${esc(W.val)}"><button type="button" data-a="w+" aria-label="1つ増やす">＋</button></div>${q ? askQ(q, W.ans) : ''}<p class="warn r" id="cbad" role="alert" hidden></p>
+      <button type="button" class="main next" data-a="wok">次へ</button><div class="row"><button type="button" class="text" data-a="wback" ${W.hist.length ? '' : 'disabled'}>まえの品にもどる</button><button type="button" class="text" data-a="wskip">この品はとばす</button></div></div></div>`;
+  }
+  function wlive() { const v = num($('#wv').value), b = $('#wbx'); W.val = $('#wv').value; $('[data-a=wok]').disabled = v === null; if (b && nowLeft(W.id) !== null) { const u = decI(W.id) || 1; b.innerHTML = boxes(Math.ceil(nowLeft(W.id) / u), v > 0 ? Math.ceil(v / u) : 0); } }
+  let wt = 0;   // はねた指が、次の品の「次へ」に当たらないように
+  function wnext(skip) {
+    const s = ui.step, i = W.id, h = { i }; if (performance.now() - wt < 350) return; const v = num($('#wv').value);
+    if (skip) { if (!skips(s).includes(i)) skips(s).push(i); }
+    else {
+      if (v === null) return; if (Number.isNaN(v)) return cbad($('#wv')); if (s === 'count' && T0(i) && W.ans === null) return qbad();
+      ui.skip[s] = skips(s).filter(x => x !== i);
+      if (s === 'line') { if (v !== lineOf(i)) save(i, { line: v }); }
+      else if (W.prev && v === nowLeft(i)) h.ev = W.prev;
+      else { if (W.prev) put({ k: 'undo', i, r: W.prev }); h.ev = put({ k: 'count', i, v, ...zy(i, W.ans) }).id; }   // もどって直した時は、前の数え直しを取り消してから入れる（押し忘れのずれに数えない）
+    }
+    wt = performance.now(); W.hist.push(h); Object.assign(W, { id: '', val: '', prev: null, ans: null }); if (document.activeElement?.id === 'wv') document.activeElement.blur(); keepUi(); read(); draw(); scrollTo(0, 0);
+  }
+
+  // ---------- 数え直し ----------
+  // きょう届く日の発注で、まだ棚で数えていない物。この時だけ「もう棚に入っていますか」と聞く
+  const T0 = i => { const L = st(i).arr.filter(o => o.due === today() && !o.counted); return L.length ? L : null; };
+  const askQ = (L, ans) => { const n = sumA(L); return `<div class="tq" id="tq"><div>今日届く${n === null ? '分' : n + (n > 9 ? '個' : 'つ')}は、もう棚に入っていますか？${T.shelf}</div><div class="two"><button type="button" data-a="ty" data-v="1" aria-pressed="${ans === 1}"><span>はい${T.yes}</span></button><button type="button" data-a="ty" data-v="0" aria-pressed="${ans === 0}"><span>まだ${T.no}</span></button></div></div>`; };
+  // 数えた記録に添える：z＝まだ棚に無い発注（この後で足す）　y＝もう棚に入っている発注（足さない）
+  const zy = (i, ans) => { const t = (T0(i) || []).map(o => o.id), z = st(i).wait.map(o => o.id).concat(ans === 1 ? [] : t); return { ...(z.length && { z }), ...(ans === 1 && t.length && { y: t }) }; };
+  const show = s => { document.querySelectorAll('dialog[open]').forEach(d => { if ('#' + d.id !== s) d.close(); }); const d = $(s); if (!d.open) { d.showModal(); d.tabIndex = -1; d.focus(); } d.scrollTop = 0; };
   let cur = null;
-  // op＝「開けた」と一緒に棚の数を入れる（1回で減る数が空の品）。「この数にする」を押すまで、何も記録しない
-  function count(i, ord, op) {
-    const x = st(i), c = cfgOf(i), add = ord && isNum(c.per) ? ord.n * c.per : null, calc = op || !known(i) ? null : ord ? (add === null ? null : x.stock + add) : x.stock;
-    cur = { i, ord, add, calc, op, n0: nowLeft(i) };
-    $('#count').innerHTML = `<div class="dl"><h2>${esc(C[i].name)}</h2><p>${ord ? '届いた分も入れて、' : op ? '開けた後、' : ''}棚にある 未開封の物は いくつ？${T.count}</p>
-      ${op ? `<p class="note">開ける前の画面の残り ${nowLeft(i)}。この品は、1回で減る数が まだ決まっていません</p>` : ''}${calc === null ? '' : `<p class="note">画面の計算では ${Math.max(0, calc)}</p>`}
-      <div class="cnt"><button type="button" data-a="c-" aria-label="1つ減らす">−</button><input id="cv" inputmode="numeric" aria-label="未開封の数" value="${calc === null ? '' : Math.max(0, calc)}"><button type="button" data-a="c+" aria-label="1つ増やす">＋</button></div><p class="warn" id="cbad" role="alert" hidden></p>
-      <button type="button" class="main go" data-a="cok">この数にする${T.set}</button>
-      ${ord ? `<button type="button" data-a="clater">数えずに「届いた」だけ押す</button>` : ''}<button type="button" data-a="close">やめる${T.cancel}</button></div>`;
+  // op＝「開けた」と一緒に棚の数を入れる（1回で減る数が空の品）。「この数にする」を押すまで、何も記録しない　val＝先に入れてある数
+  function count(i, op, val) {
+    const q = T0(i), n = q && sumA(q), base = op || !known(i) ? null : st(i).stock;
+    cur = { i, op, n0: nowLeft(i), q, ans: null, base, less: n || 0, calc: q ? null : base, typed: val !== undefined };
+    $('#count').innerHTML = `<div class="dl"><h3>${esc(C[i].name)}</h3><p>${op ? '開けた後、' : ''}棚に未開封がいくつありますか？${T.count}</p>${op ? `<p class="sub">開ける前の画面の残り ${nowLeft(i)}。この品は、1回で減る数が まだ決まっていません</p>` : ''}${q ? askQ(q, null) : ''}<p class="sub" id="ccalc" ${cur.calc === null ? 'hidden' : ''}>画面の計算では ${Math.max(0, cur.calc)}</p>
+      <div class="cnt"><button type="button" data-a="c-" aria-label="1つ減らす">−</button><input id="cv" inputmode="numeric" aria-label="棚にある未開封の数" value="${val ?? (cur.calc === null ? '' : Math.max(0, cur.calc))}"><button type="button" data-a="c+" aria-label="1つ増やす">＋</button></div><p class="warn r" id="cbad" role="alert" hidden></p>
+      <div class="two"><button type="button" data-a="close">やめる${T.cancel}</button><button type="button" class="main" data-a="cok">この数にする${T.set}</button></div></div>`;
     show('#count');
   }
 
-  // 発注
+  // ---------- 発注する ----------
   const owners = () => [...new Set(M.CATS.map((_, k) => owner(k)).filter(Boolean))];
-    // 担当の切り替え
   const mine = k => !ui.who || (ui.who === '-' ? !owner(k) : owner(k) === ui.who);
-  function whoBar() {
-    const O = owners(); if (ui.who && ui.who !== '-' && !O.includes(ui.who)) ui.who = '';
-    return O.length ? `<div class="pick" role="group" aria-label="発注担当">${['', ...O, ...(M.CATS.some((_, k) => !owner(k)) ? ['-'] : [])].map(w => `<button type="button" data-who="${esc(w)}" aria-pressed="${ui.who === w}">${w === '' ? '全員' : w === '-' ? '担当なし' : esc(w)}</button>`).join('')}</div>` : `<p class="note" style="margin-bottom:12px">発注担当がまだ空です。「品と数」→「数と担当」で入れると、担当ごとに切り替えられます。</p>`;
+  function whoBar(L) {
+    const O = owners(); if (ui.who && ui.who !== '-' && !O.includes(ui.who)) ui.who = ''; const n = f => { const c = ui.tab === 'order' ? L.filter(i => needs(i) && f(cat(i))).length : 0; return c ? ' ' + c : ''; };
+    $('#who').hidden = !O.length; $('#who').innerHTML = ['', ...O, ...(M.CATS.some((_, k) => !owner(k)) ? ['-'] : [])].map(w => `<button type="button" data-who="${esc(w)}" aria-pressed="${ui.who === w}">${w === '' ? '全員' : w === '-' ? '担当なし' : esc(w)}${n(k => !w || (w === '-' ? !owner(k) : owner(k) === w))}</button>`).join('');
   }
-  const stepper = i => { const l = lim(C[i]), q = qtyOf(i); return `<div class="stp"><button type="button" data-a="q-" data-i="${esc(i)}" aria-label="発注する数を減らす" ${q === null || !l.step || q - l.step < l.lo ? 'disabled' : ''}>−</button><b aria-label="発注する数">${q ?? '—'}</b><button type="button" data-a="q+" data-i="${esc(i)}" aria-label="発注する数を増やす" ${q !== null && (!l.step || q + l.step > l.hi) ? 'disabled' : ''}>＋</button></div><div class="note" style="text-align:center">${q === null ? '数を 決める' : M.priceOf(C[i]) === null ? '値段なし' : yen(M.yenOf({ p: C[i].price, n: q }))}${C[i].max ? '・最大 ' + C[i].max : ''}</div>`; };
-  const odC = (i, line, cls = '') => `<article class="od${cls}">${photo(i)}<div class="md"><div class="nm">${esc(C[i].name)}</div>${cutT(C[i])}<div>${line}${C[i].pack ? '　1発注＝' + esc(C[i].pack) : ''}</div>${marks(C[i])}${how(C[i])}</div><div class="rt"><div>${stepper(i)}</div><button type="button" class="main" data-a="order" data-i="${esc(i)}" ${qtyOf(i) === null ? 'disabled' : ''}>発注した</button></div></article>`;
-  function vOrder() {
-    const L = used().filter(i => mine(cat(i))); if (!used().length) return vOpen();
-    const todo = L.filter(needs).sort((a, b) => M.cut(C[a], Date.now()).o - M.cut(C[b], Date.now()).o || cat(a) - cat(b)), man = L.filter(i => isMan(i) && !st(i).wait.length).sort((a, b) => cat(a) - cat(b) || C[a].o - C[b].o), W = L.filter(i => st(i).wait.length).sort((a, b) => isLate(b) - isLate(a)), blank = L.filter(i => !isMan(i) && !st(i).wait.length && (!isNum(cfgOf(i).line) || !known(i))).length, p = todo.map(i => ({ p: M.priceOf(C[i]), n: qtyOf(i) })), s = M.sum(p);
-    const rows = L.map(i => { const x = st(i), q = M.quiet(x, today()); return { i, x, q, w: x.opens.filter(e => M.daysBetween(M.dayOf(e.t), today()) < 7).length, c: x.counted ? M.daysBetween(M.dayOf(x.counted), today()) : null }; })
-      .sort((a, b) => b.q.long - a.q.long || (b.c ?? 9999) - (a.c ?? 9999) || (b.q.since ?? 9999) - (a.q.since ?? 9999));
-    return `<p class="junban"><b>①</b> 発注端末で、バーコードか番号を入れて 送信する　<b>②</b> 送信したら、ここで「発注した」を押す<br>この画面からは、注文は送られません。</p>` + whoBar() + `<div class="two"><section><div class="hd"><h2>発注する物</h2><b>${todo.length}品</b>${todo.length ? `<span>合計 ${yen(s.yen)}${s.none ? `（値段なし ${s.none}品は入っていません）` : ''}</span>` : ''}</div>
-      ${todo.map(i => odC(i, `残り <b class="r">${nowLeft(i)}</b>　発注ライン ${cfgOf(i).line}`)).join('') || '<p class="empty">いま、発注ラインまで減った物はありません。</p>'}
-      ${blank ? `<p class="note">残りか発注ラインが分からない品が ${blank}品 あり、ここには出ません。<button type="button" class="sub" data-a="gonum">数を入れる</button></p>` : ''}
-      </section><section>${man.length ? `<div class="hd"><h2>人が決める物</h2><b>${man.length}品</b></div><p class="note" style="margin-bottom:8px">日持ちの短い食材など。残りと締切を見て、数を自分で決めて発注します。</p>${man.map(i => odC(i, `残り <b>${nowLeft(i) ?? '？（数えてください）'}</b>${M.keep(C[i]) ? `　入荷許容 ${M.keep(C[i])}日` : ''}`, ' man')).join('')}` : ''}
-      <div class="hd${man.length ? ' sec' : ''}"><h2>届くのを待つ</h2><b>${W.length}品</b></div>${W.map(i => { const x = st(i), days = cfgOf(i).days ?? M.lead(C[i]); return `<article class="wt ${isLate(i) ? 'late' : ''}">${photo(i)}<div><div class="nm">${esc(C[i].name)}</div>${isLate(i) ? '<span class="fuda r">届く日を過ぎました</span>' : ''}${x.wait.length > 1 ? `<span class="fuda r">${x.wait.length}回 発注しています。1回だけなら、片方を取り消す</span>` : ''}
-        ${x.wait.map(o => `<div>${mdw(M.dayOf(o.t))} ${hm(o.t)} に ${o.n} 発注${isNum(days) ? `<br>届く予定 ${mdw(M.addDay(M.dayOf(o.t), days))}` : '（届くまでの日数は空）'}</div><div class="pair"><button type="button" class="main" data-a="arrive" data-i="${esc(i)}" data-e="${esc(o.id)}">届いた</button><button type="button" data-a="undo" data-e="${esc(o.id)}">発注を取り消す</button></div>`).join('')}</div></article>`; }).join('') || '<p class="empty">届くのを待っている物はありません。</p>'}</section></div>
-      <section class="sec"><h2>押し忘れの見張り</h2><p class="note">「いつもより長い」＝これまでの「開けた」の間で、いちばん長かった日数をこえた品。間の記録が3回ぶんたまるまでは出ません。</p>
-      <table class="mi"><thead><tr><th>品名</th><th>残り</th><th>この7日で<br>押した回数</th><th>最後に<br>押した</th><th>最後に<br>数えた</th><th>数え直しの<br>ずれ</th><th>数え直す</th></tr></thead><tbody>${rows.map(({ i, x, q, w, c }) => `<tr><td>${esc(C[i].name)}${q.long ? `<br><span class="fuda r">いつもより長い（これまで最長 ${q.max}日）</span>` : ''}${x.recount ? '<br><span class="fuda r">数え直しが いります</span>' : ''}</td><td data-l="残り">${nowLeft(i) ?? '？'}</td><td data-l="7日で押した">${w}回</td><td class="y" data-l="最後に押した">${ago(q.since)}</td><td class="y" data-l="最後に数えた">${ago(c)}</td><td class="y" data-l="数え直しのずれ">${x.gaps.length ? x.gaps.length + '回<br>' + x.gaps.slice(-1).map(g => '前回 ' + (g.d > 0 ? '+' : '−') + Math.abs(g.d)).join('') : '0回'}</td><td><button type="button" class="sub" data-a="count" data-i="${esc(i)}">数える</button></td></tr>`).join('')}</tbody></table></section>`;
+  const stepper = i => { const l = lim(C[i]), q = qtyOf(i); return `<div class="stp"><button type="button" data-a="q-" data-i="${esc(i)}" aria-label="発注する数を減らす" ${q === null || !l.step || q - l.step < l.lo ? 'disabled' : ''}>−</button><b aria-label="発注する数">${q ?? '—'}</b><button type="button" data-a="q+" data-i="${esc(i)}" aria-label="発注する数を増やす" ${q !== null && (!l.step || q + l.step > l.hi) ? 'disabled' : ''}>＋</button></div><div class="sub" style="text-align:center;margin-top:4px">${q === null ? '数を決める' : M.priceOf(C[i]) === null ? '値段なし' : yen(M.yenOf({ p: C[i].price, n: q }))}${C[i].max ? '　最大' + C[i].max : ''}</div>`; };
+  const sendB = i => `<button type="button" class="main" data-a="order" data-i="${esc(i)}" ${qtyOf(i) === null ? 'disabled' : ''}>発注を送信した</button>`;
+  const odC = i => { const c = C[i]; return `<article class="card late od" data-i="${esc(i)}">${photo(i)}<div class="md"><div class="nm">${esc(c.name)}</div><div class="sub">残り ${nowLeft(i)}　${c.pack ? '1発注 ' + esc(c.pack) + '　' : ''}${cutT(c) ? cutT(c) + '　' : ''}${esc(owner(cat(i)))}</div>${marks(c)}${how(c)}</div><div class="rt"><div>${stepper(i)}<div class="due">${dueT(i)}</div></div>${sendB(i)}</div></article>`; };
+  // 届くのを待つ：見るだけの細い一覧。届く日になったら自動で残りに足す。右の「来なかった」を押した時だけ、足さない。
+  // 足した後も3日のあいだは出しておく（来なかった事に、届く日の後で気づいた時のため）
+  const RECENT = 3;
+  const waits = L => L.flatMap(i => st(i).wait.map(o => ({ i, o })).concat(st(i).arr.filter(o => !o.counted && M.daysBetween(o.due, today()) <= RECENT).map(o => ({ i, o, in: 1 })))).sort((a, b) => (a.o.due || '9').localeCompare(b.o.due || '9') || a.o.s - b.o.s);
+  const wRow = ({ i, o, in: got }) => `<div class="wl${got ? ' past' : ''}" data-i="${esc(i)}"><div><div class="nm">${esc(C[i].name)}<b>×${o.n}</b></div><div class="sub">${got ? (isNum(o.add) ? `${o.due === today() ? '今日' : mdw(o.due) + 'に'} 残りへ +${o.add}` : `${mdw(o.due)}が届く日。数が空なので、残りを数える`) : o.due ? near2(o.due) + 'に届く' : ''}</div>${o.due ? '' : `<button type="button" class="pick" data-a="setdue" data-i="${esc(i)}" data-e="${esc(o.id)}">届く日を選ぶ</button> `}${isNum(o.add) ? '' : `<button type="button" class="pick" data-a="setadd" data-i="${esc(i)}" data-e="${esc(o.id)}">届く数を入れる</button>`}</div><button type="button" class="text" data-a="miss" data-i="${esc(i)}" data-e="${esc(o.id)}">来なかった</button></div>`;
+  function vOrder(L0) {
+    if (!L0.length) return vStart(); const L = L0.filter(i => mine(cat(i))), now = Date.now();
+    const todo = L.filter(needs).sort((a, b) => M.cut(C[a], now, R).o - M.cut(C[b], now, R).o || byCat(a, b)), man = L.filter(i => isMan(i) && !st(i).wait.length).sort(byCat), WL = waits(L), s = M.sum(todo.map(i => ({ p: M.priceOf(C[i]), n: qtyOf(i) })));
+    const rows = L.map(i => { const x = st(i), q = M.quiet(x, today()); return { i, x, q, w: x.opens.filter(e => M.daysBetween(M.dayOf(e.t), today()) < 7).length, c: x.counted ? M.daysBetween(M.dayOf(x.counted), today()) : null }; }).sort((a, b) => b.q.long - a.q.long || b.w - a.w || byCat(a.i, b.i));
+    return dayNote('order') + tz(L) + `<div class="cols"><section class="col"><header><h3>発注する</h3><b>${todo.length}</b>${todo.length ? `<span class="sub r2">合計 ${yen(s.yen)}${s.none ? `（値段なし ${s.none}品は入っていません）` : ''}</span>` : ''}</header>${todo.length ? '<p class="sub" style="margin:-6px 0 8px">発注端末で送信してから押します。この画面からは、注文は送られません。</p>' : ''}${todo.map(odC).join('') || '<p class="empty">今、発注する物はありません。</p>'}</section>
+      <section class="col"><header><h3>届くのを待つ</h3><b>${WL.filter(x => !x.in).length}</b></header>${WL.length ? `<p class="sub" style="margin:-6px 0 8px">届く日になると、自動で残りに入ります。</p><div class="card">${WL.map(wRow).join('')}</div>` : '<p class="empty">待っている物はありません。</p>'}</section></div>
+      ${man.length ? `<h3 style="margin-block:22px 4px">日持ちが短い品（人が決める）</h3><p class="sub" style="margin-bottom:10px">残りを見て、発注する数を担当が決めます。発注ラインでは出しません。</p><div class="hs">${man.map(i => `<article class="card pad hm" data-i="${esc(i)}"><div class="nm">${esc(C[i].name)}</div><div class="sub">${M.keep(C[i]) ? `入荷許容 ${M.keep(C[i])}日　` : ''}${cutT(C[i])}　${esc(owner(cat(i)))}</div><div class="due">${dueT(i)}</div><div class="stk"><b>${nowLeft(i) ?? '空'}</b><span class="sub">残り</span><button type="button" class="text" style="margin-left:auto" data-a="info" data-i="${esc(i)}">詳細</button></div><div style="margin:8px 0 10px">${stepper(i)}</div>${sendB(i)}</article>`).join('')}</div>` : ''}
+      <h3 class="hh">何が何個減ったか</h3><table class="mi"><thead><tr><th>品名</th><th>この7日で<br>開けた</th><th>残り</th><th>発注<br>ライン</th><th class="t7">最後に<br>数えた</th><th></th></tr></thead><tbody>${rows.map(({ i, x, q, w, c }) => `<tr class="${needs(i) ? 'low' : ''}"><td>${esc(C[i].name)}${q.long ? `<div><span class="tag">いつもより長く押していない（これまで最長 ${q.max}日・今 ${q.since}日）</span></div>` : ''}${x.gaps.length ? `<div class="sub">ずれ ${x.gaps.length}回（前回 ${x.gaps.at(-1).d > 0 ? '+' : '−'}${Math.abs(x.gaps.at(-1).d)}）</div>` : ''}</td><td class="num">${w}</td><td class="num">${nowLeft(i) ?? '空'}</td><td class="num">${isMan(i) ? '人' : lineOf(i) ?? '空'}</td><td class="t7">${ago(c)}</td><td><button type="button" class="text" data-a="count" data-i="${esc(i)}">数える</button></td></tr>`).join('')}</tbody></table>`;
   }
+  // 発注を記録する。届く日が決まらない品（電話）と、届く数が空の品は、ここで1つずつ聞く
+  let pend = null;
+  function send(i, a = {}) {
+    const c = C[i], g = cfgOf(i), t = Date.now(), n = a.n ?? qtyOf(i), auto = a.due === undefined || a.auto, due = a.due !== undefined ? a.due : M.dueOf(g, c, t, R), add = a.add !== undefined ? a.add : M.addOf(g, n), od = M.orderDay(c, t, R), G = M.groupOf(c), sh = od && od !== M.dayOf(t);
+    if (due === null && a.due === undefined) return askDue(i, { n }); if (add === null && a.add === undefined) return askAdd(i, { n, due, auto });
+    if ($('#ask').open) $('#ask').close();
+    // rule＝押した時の決まり（締時刻／発注できない曜日 0〜6／日数）。設定を変えても、この発注の届く日は変わらない
+    const r = put({ k: 'order', i, n, p: M.priceOf(c), c: cat(i), w: owner(cat(i)), t, ...(c.tel && { tel: 1 }), ...(due && { due }), ...(isNum(add) && { add }), ...(sh && { od }), rule: `${M.cutAt(c, R) || '-'}/${(G ? R[G] : []).flatMap((x, d) => x ? [d] : []).join('')}/${M.leadOf(g, c, R).n || '-'}` });
+    delete ui.q[i]; if ($('#info').open) $('#info').close(); draw(); toast(`${esc(c.name)}<br>${due ? (sh && auto ? dow(od) + '曜の発注として、' : '') + mdw(due) + 'に届く' : '届く日は空です。「届くのを待つ」で選べます'}`, r.id);
+  }
+  function askDue(i, a) {
+    pend = { i, a }; const D = Array.from({ length: 12 }, (_, n) => M.addDay(today(), n + 1));
+    $('#ask').innerHTML = `<div class="dl"><h3>${esc(C[i].name)}</h3><p>いつ届きますか？</p><div class="ds">${D.map((d, n) => `<button type="button" data-a="adue" data-v="${d}">${mdw(d)}<small>${n ? n + 1 + '日後' : '明日'}</small></button>`).join('')}</div><button type="button" data-a="adue" data-v="">分からない（あとで選ぶ）</button><button type="button" class="text" data-a="close">やめる</button></div>`; show('#ask');
+  }
+  function askAdd(i, a) {
+    pend = { i, a }; const c = C[i];
+    $('#ask').innerHTML = `<div class="dl"><h3>${esc(c.name)}</h3><p>発注の数 1 につき、「開けた」で数える未開封の物は、いくつ届きますか？</p>${c.pack ? `<p class="sub">台帳の1発注：${esc(c.pack)}</p>` : ''}<p class="sub">聞くのは、この品で1回だけです。「数と担当」で直せます。</p><div class="cnt"><button type="button" data-a="p-" aria-label="1つ減らす">−</button><input id="pv" inputmode="numeric" placeholder="空" aria-label="発注の数1つで届く未開封の数"><button type="button" data-a="p+" aria-label="1つ増やす">＋</button></div><p class="sub" id="pcalc">今回は ${a.n} 発注</p><p class="warn r" id="pbad" role="alert" hidden></p><button type="button" class="main next" data-a="padd" disabled>決める</button><button type="button" data-a="plater">分からない（あとで入れる）</button><button type="button" class="text" data-a="close">やめる</button></div>`; show('#ask');
+  }
+  const plive = () => { const v = num($('#pv').value); $('#pbad').hidden = true; $('[data-a=padd]').disabled = v === null || v === 0; $('#pcalc').textContent = `今回は ${pend.a.n} 発注` + (v > 0 ? ` → 届くと、残りに +${pend.a.n * v}` : ''); };
+  // 届く数を後から入れた時：まだ数えていない発注にも当てる
+  const fillAdd = (i, per) => st(i).wait.concat(st(i).arr.filter(o => !o.counted)).filter(o => !isNum(o.add)).forEach(o => put({ k: 'due', i, r: o.id, add: o.n * per }));
 
-  // 費用
+  // ---------- 費用 ----------
   function vCost() {
-    const ym = ui.ym, kd = ui.kind, pk = k => 'plan:' + ym + (k ? ':t' : ''), O2 = M.orders(F).filter(o => M.kindOf(o.c) === kd), both = M.between(M.orders(F), ym + '-01', M.lastDay(ym)), all = both.filter(o => M.kindOf(o.c) === kd), H = all.filter(o => mine(o.c)), s = M.sum(H), plan = (CONF[pk(kd)] || {}).yen, has = isNum(plan), now = today(), inM = now.slice(0, 7) === ym, el = inM ? +now.slice(8) / +M.lastDay(ym).slice(8) : 1, whole = !ui.who, part = (a, b) => whole && has ? M.planPart(plan, ym, a, b) : null;
-    const diff = whole && has ? plan - s.yen : null, W = M.weeks(ym).map(w => ({ w, s: M.sum(M.between(H, w.a, w.b)), full: w.cross ? M.sum(M.between(O2.filter(o => mine(o.c)), w.start, w.end)).yen : null, p: part(w.a, w.b) })), top = Math.max(1, ...W.map(x => x.s.yen)), K = M.CATS.map((n, k) => ({ n, k, s: M.sum(H.filter(o => o.c === k)) })).filter(x => mine(x.k) && M.kindOf(x.k) === kd), kt = Math.max(1, ...K.map(x => x.s.yen)), tel = H.filter(o => o.tel).length;
-    const td = (p, y) => p === null ? '<td>—</td><td>—</td>' : `<td class="y">${yen(p)}</td><td class="y ${y > p ? 'r' : ''}">${y > p ? '超過 ' : '残り '}${yen(Math.abs(p - y))}</td>`;
-    return `<div class="kinds" role="group" aria-label="費用の種類">${M.KINDS.map((g, k) => { const y = M.sum(both.filter(o => M.kindOf(o.c) === k)).yen, p = (CONF[pk(k)] || {}).yen; return `<button type="button" data-kind="${k}" aria-pressed="${kd === k}"><span>${g}<small>${k ? '食材と原材料' : '袋・洗剤・事務など'}</small></span><b>${yen(y)}</b><small>計画 ${isNum(p) ? yen(p) : 'まだ空'}</small></button>`; }).join('')}</div>` + whoBar() + `<div class="mon"><button type="button" data-a="m-" aria-label="前の月">◀</button><h2>${+ym.slice(0, 4)}年${+ym.slice(5)}月</h2><button type="button" data-a="m+" aria-label="次の月">▶</button><label>${M.KINDS[kd]}の、この月の計画 <input class="n" id="plan" data-ym="${ym}" inputmode="numeric" placeholder="まだ空" value="${has ? plan.toLocaleString('ja-JP') : ''}"> 円</label></div>
-      <div class="big"><div><span class="note">${whole ? M.KINDS[kd] + 'の 発注した金額' : (ui.who === '-' ? '担当なし' : esc(ui.who)) + ' の発注'}</span><b>${yen(s.yen)}</b></div><div><span class="note">${whole ? '計画' : '店の ' + M.KINDS[kd] + ' 全部'}</span>${whole ? (has ? `<b>${yen(plan)}</b>` : '<b class="no">まだ空</b>') : `<b>${yen(M.sum(all).yen)}</b>`}</div><div><span class="note">${whole ? (diff !== null && diff < 0 ? '計画をこえた金額' : '計画の残り') : '発注した回数'}</span>${whole ? (diff === null ? '<b class="no">計画を入れると出ます</b>' : `<b class="${diff < 0 ? 'r' : ''}">${yen(Math.abs(diff))}</b>`) : `<b>${s.n}回</b>`}</div></div>
-      ${whole && has && plan > 0 ? `<div class="track"><i class="${s.yen > plan ? 'o' : ''}" style="width:${Math.min(100, s.yen / plan * 100)}%"></i>${inM ? `<u style="left:calc(${el * 100}% - 3px)"></u><span style="${el > .5 ? 'right:' + (100 - el * 100) + '%' : 'left:' + el * 100 + '%'}">きょう ${md(now)}</span>` : ''}</div><p class="note" style="margin-top:-22px;padding-right:9em">右はし＝計画の金額${inM ? '。黒い線＝きょう（月の日数で見た所）' : ''}</p>` : ''}
-      ${s.none ? `<p style="margin-top:10px"><span class="fuda r">値段なしの発注が ${s.none}件 あり、金額に入っていません</span></p>` : ''}${tel ? `<p class="note" style="margin-top:8px">電話で注文する品が ${tel}件 あります。税と送料は、台帳の値段に入っている分だけです（品の詳細に書いてあります）。</p>` : ''}
-      <section class="sec"><h2>週ごと（火曜〜月曜）</h2><table><thead><tr><th>週</th><th>発注した<br>金額</th><th>計画</th><th>差異</th><th class="y su">件数</th><th class="t-bar"></th></tr></thead><tbody>${W.map(({ w, s, full, p }) => `<tr><td>${mdw(w.a)}〜${mdw(w.b)}${w.cross ? `<br><span class="note">${mdw(w.start)}〜${mdw(w.end)} の週ぜんぶは ${full === null ? '' : yen(full)}</span>` : ''}</td><td class="y">${yen(s.yen)}</td>${td(p, s.yen)}<td class="su">${s.n}</td><td class="bar"><i class="${p !== null && s.yen > p ? 'o' : ''}" style="width:${s.yen / top * 100}%"></i></td></tr>`).join('')}</tbody></table><p class="note" style="margin-top:6px">週の計画＝この月の計画 ÷ ${+M.lastDay(ym).slice(8)}日 × その週の日数（この月の分だけ）。</p></section>
-      <section class="sec"><h2>分類ごと</h2><table><thead><tr><th>分類</th><th>発注担当</th><th>発注した金額</th><th>件数</th><th class="t-bar"></th></tr></thead><tbody>${K.map(({ n, k, s }) => `<tr><td>${n}</td><td>${esc(owner(k)) || 'まだ空'}</td><td class="y">${yen(s.yen)}</td><td>${s.n}</td><td class="bar"><i style="width:${s.yen / kt * 100}%"></i></td></tr>`).join('')}</tbody></table></section>
-      <section class="sec"><h2>発注した物</h2>${H.length ? `<table><thead><tr><th>品名</th><th>日</th><th>数</th><th>その時の値段</th><th>金額</th></tr></thead><tbody>${[...H].reverse().map(o => `<tr><td>${esc(C[o.i]?.name || o.i)}</td><td>${mdw(M.dayOf(o.t))}</td><td>${o.n}</td><td>${isNum(o.p) ? exact(o.p) + '円' : '値段なし'}</td><td>${M.yenOf(o) === null ? '—' : yen(M.yenOf(o))}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">この月の発注は、まだありません。</p>'}</section>`;
+    const ym = ui.ym, kd = ui.kind, pk = k => 'plan:' + ym + (k ? ':t' : ''), O = M.orders(F), O2 = O.filter(o => M.kindOf(o.c) === kd), both = M.between(O, ym + '-01', M.lastDay(ym)), all = both.filter(o => M.kindOf(o.c) === kd), H = all.filter(o => mine(o.c)), s = M.sum(H), plan = (CONF[pk(kd)] || {}).yen, has = isNum(plan), now = today(), inM = now.slice(0, 7) === ym, el = inM ? +now.slice(8) / +M.lastDay(ym).slice(8) : 1, whole = !ui.who, part = (a, b) => whole && has ? M.planPart(plan, ym, a, b) : null, w = ui.who === '-' ? '担当なし' : ui.who;
+    const u = s.yen, r = plan - u, sumAll = M.sum(all).yen, q = sumAll ? u / sumAll : 0, line = !whole ? `${esc(w)}の発注は、店全体の${Math.round(q * 100)}%です。` : !has ? '計画の金額を入れると、比べられます。' : u > plan ? `計画を${yen(-r)}こえています。` : !plan ? '計画は0円です。' : inM && u / plan > el + .05 ? `計画の${Math.round(u / plan * 100)}%。日数より早く使っています。` : `計画の${Math.round(u / plan * 100)}%。計画の中に収まっています。`;
+    const nums = whole ? [['使った金額', yen(u)], ['計画', has ? yen(plan) : '未入力'], [has && r < 0 ? 'こえた金額' : '残り', has ? yen(Math.abs(r)) : '—']] : [[w + 'の金額', yen(u)], ['店全体', yen(sumAll)], ['店の計画', has ? yen(plan) : '未入力']];
+    const WK = M.weeks(ym).map(w => ({ w, s: M.sum(M.between(H, w.a, w.b)), full: w.cross ? M.sum(M.between(O2.filter(o => mine(o.c)), w.start, w.end)).yen : null, p: part(w.a, w.b) })), top = Math.max(1, ...WK.map(x => x.s.yen)), K = M.CATS.map((n, k) => ({ n, k, s: M.sum(H.filter(o => o.c === k)) })).filter(x => mine(x.k) && M.kindOf(x.k) === kd).sort((a, b) => b.s.yen - a.s.yen), kt = Math.max(1, ...K.map(x => x.s.yen)), tel = H.filter(o => o.tel).length;
+    const list = M.between(F.live.filter(o => o.k === 'order' && M.kindOf(o.c) === kd && mine(o.c)), ym + '-01', M.lastDay(ym)).reverse(), wd = !whole ? q * 100 : has && plan > 0 ? Math.min(100, u / plan * 100) : 0;
+    return `<div class="chips" role="group" aria-label="費用の種類">${['消耗品', '定番（食材と原材料）'].map((g, k) => `<button type="button" data-kind="${k}" aria-pressed="${kd === k}">${g}　<span class="num">${yen(M.sum(both.filter(o => M.kindOf(o.c) === k)).yen)}</span></button>`).join('')}</div><div class="row"><div class="mon"><button type="button" data-a="m-" aria-label="前の月">◀</button><h3>${+ym.slice(0, 4)}年${+ym.slice(5)}月</h3><button type="button" data-a="m+" aria-label="次の月">▶</button></div><label class="pl">この月の計画 <input class="n" id="plan" data-ym="${ym}" inputmode="numeric" placeholder="未入力" value="${has ? plan.toLocaleString('ja-JP') : ''}"> 円</label></div>
+      <div class="card meter"><p>${line}</p><div class="track"><i class="${whole && has && u > plan ? 'over' : ''}" style="width:${wd}%"></i>${inM && whole ? `<u style="left:calc(${el * 100}% - 3px)"><span style="${el > .5 ? 'right' : 'left'}:0">今日</span></u>` : ''}</div><div class="nums">${nums.map(([a, b]) => `<div><span>${esc(a)}</span><b>${b}</b></div>`).join('')}</div></div>
+      ${s.none ? `<p style="margin-bottom:10px"><span class="tag">値段なしの発注が ${s.none}件 あり、金額に入っていません</span></p>` : ''}${tel ? `<p class="sub" style="margin-bottom:10px">電話で注文する品が ${tel}件 あります。税と送料は、台帳の値段に入っている分だけです（品の詳細に書いてあります）。</p>` : ''}
+      <div class="cols eq"><div><h3 style="margin-bottom:10px">週ごと（火曜から月曜）</h3><div class="card pad">${WK.map(({ w, s, full, p }) => `<div class="bar"><span>${md(w.a)}〜${md(w.b)}</span><i class="${p !== null && s.yen > p ? 'over' : ''}" style="width:${s.yen / top * 100}%"></i><b>${yen(s.yen)}</b>${p === null && full === null ? '' : `<small>${p === null ? '' : `計画 ${yen(p)}・<span class="${s.yen > p ? 'r' : ''}">${s.yen > p ? '超過' : '残り'} ${yen(Math.abs(p - s.yen))}</span>　`}${full === null ? '' : `${md(w.start)}〜${md(w.end)}の週ぜんぶ ${yen(full)}`}</small>`}</div>`).join('')}</div></div><div><h3 style="margin-bottom:10px">分類ごと</h3><div class="card pad">${K.map(({ n, s }) => `<div class="bar"><span>${n}</span><i style="width:${s.yen / kt * 100}%"></i><b>${yen(s.yen)}</b></div>`).join('')}</div></div></div>
+      <h3 class="hh">発注した物</h3>${list.length ? `<table class="co"><thead><tr><th>品名</th><th>日</th><th>数</th><th class="t7">その時の値段</th><th>金額</th></tr></thead><tbody>${list.map(o => `<tr class="${F.missed.has(o.id) ? 'off' : ''}"><td>${esc(C[o.i]?.name || o.i)}${F.missed.has(o.id) ? '（来なかった）' : ''}</td><td>${mdw(M.dayOf(o.t))}</td><td>${o.n}</td><td class="t7">${isNum(o.p) ? exact(o.p) + '円' : '値段なし'}</td><td>${M.yenOf(o) === null ? '—' : yen(M.yenOf(o))}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">この月の発注は、まだありません。</p>'}`;
   }
 
-  // 品と数
-  const FL = [['', 'すべて'], ['using', '使う品'], ['tel', '電話で注文'], ['end', '無くなり次第カット'], ['note', '読み取り確認'], ['bad', '取扱を確かめる']];
+  // ---------- 台帳 ----------
+  const FL = [['', 'すべて'], ['using', '使う品だけ'], ['t', '定番の品'], ['tel', '電話で注文する品'], ['end', '無くなり次第カット'], ['note', '読み取り確認'], ['bad', '取扱を確かめる']];
+  const bookL = () => BOOK.filter(c => (!ui.f || (ui.f === 'using' ? cfgOf(c.id).use : ui.f === 'bad' ? c.seen && c.use !== '○' : c[ui.f])) && hit(c));
   function vBook() {
-    const head = `<div class="seg" role="group">${[['book', '台帳から選ぶ'], ['num', '数と担当'], ['log', '記録']].map(([k, n]) => `<button type="button" data-sub="${k}" aria-pressed="${ui.sub === k}">${n}</button>`).join('')}</div>`;
-    return head + { book: sBook, num: sNum, log: sLog }[ui.sub]();
+    const P = bookL().filter(c => inCat(c.id));
+    return `<div class="chips" id="flt" role="group" aria-label="台帳をしぼる">${FL.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${ui.f === k}">${n}</button>`).join('')}</div><div class="grid">${P.slice(0, ui.shown).map(c => { const u = !!cfgOf(c.id).use, i = esc(c.id); return `<article class="tile" data-i="${i}">${photo(c.id, c.end ? '<span class="tag">無くなり次第カット</span>' : seenX(c) ? `<span class="tag">${seenX(c)}</span>` : c.tel ? '<span class="tag ok">電話で注文</span>' : '')}<div class="tb"><div class="nm">${esc(c.name)}</div><div class="code">${esc(c.code || '番号なし')}</div><div class="pr">${priceT(c)}<span class="sub">${esc(c.pack || '')}</span></div><button type="button" class="go ${u ? 'on' : ''}" data-a="${u ? 'unuse' : 'use'}" data-i="${i}" aria-pressed="${u}">${u ? '使っています' : '使う'}</button><div class="ln2"><button type="button" class="text" data-a="info" data-i="${i}">詳細</button></div></div></article>`; }).join('')}${P.length > ui.shown ? `<button type="button" style="grid-column:1/-1" data-a="more">つづきを出す（あと${P.length - ui.shown}品）</button>` : ''}${P.length ? '' : '<p class="empty" style="grid-column:1/-1">見つかりません。</p>'}</div>
+      <div class="foot" style="margin-top:26px"><button type="button" data-step="pick">写真を押して、まとめて選ぶ</button><button type="button" data-a="bookin">台帳のファイルを選ぶ（店長・品を足す時）</button>${bookIn}<p class="sub">台帳を入れかえても、使う品・残り・記録・担当は変わりません。</p></div>`;
   }
-  const finder = () => `<input class="find" id="find" type="search" placeholder="品名か発注コードで探す" aria-label="品名か発注コードで探す" value="${esc(ui.find)}">`;
-  const hit = c => { const q = norm(ui.find); return !q || norm(c.name + ' ' + c.code + ' ' + (c.jan || '')).includes(q); };
-  function sBook() {
-    const B = BOOK.filter(c => (!ui.f || (ui.f === 'using' ? cfgOf(c.id).use : ui.f === 'bad' ? c.seen && c.use !== '○' : c[ui.f])) && hit(c)), R = B.filter(c => inCat(cat(c.id)));
-    return `<h2 style="margin-bottom:10px">台帳 ${BOOK.length}品のうち、使う品 ${used().length}品</h2>${finder()}<div class="pick">${FL.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${ui.f === k}">${n}</button>`).join('')}</div>${catBar(q => B.filter(c => q(cat(c.id))).length)}<div class="grid">${R.slice(0, ui.shown).map(c => { const u = cfgOf(c.id).use; return `<article class="card">${photo(c.id, c.end ? '<span class="fuda r">無くなり次第カット</span>' : '')}<div class="bd"><div class="nm">${esc(c.name)}</div><div class="code">${esc(c.code || '番号なし')}${c.tel ? '・電話で注文' : ''}</div>${c.note ? '<span class="fuda">読み取り確認</span>' : ''}${seen(c)}<div class="price">${priceT(c)}<span class="note">${esc(c.pack || '')}</span></div><button type="button" class="${u ? '' : 'sub'}" data-a="${u ? 'unuse' : 'use'}" data-i="${esc(c.id)}" aria-pressed="${!!u}">${u ? '✓ 使う' : '使う'}</button></div></article>`; }).join('') || '<p class="empty">見つかりません。</p>'}</div>${R.length > ui.shown ? `<button type="button" class="sub" style="width:100%;margin-top:12px" data-a="more">つづきを出す（あと ${R.length - ui.shown}品）</button>` : ''}<div class="sec"><button type="button" data-a="bookin">台帳のファイルを選ぶ（店長・品を足す時）</button>${bookIn}<p class="note">入れかえても、使う品・残り・記録・担当は変わりません。</p></div>`;
+
+  // ---------- 数と担当 ----------
+  // 発注の決まり：店長だけが変えられる。変えても、前に押した発注の届く日は変わらない
+  function vRule() {
+    const row = (g, n, s) => `<div class="rl"><div><b>${n}</b><div class="sub">${s}</div></div><div class="dy" role="group" aria-label="${n}の発注できる曜日">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" data-a="rday" data-v="${g + d}" aria-pressed="${R[g][d]}" aria-label="${W7[d]}曜 ${R[g][d] ? '発注できない' : '発注できる'}">${W7[d]}<small>${R[g][d] ? '×' : '○'}</small></button>`).join('')}</div></div>`;
+    const sel = (k, L, v, f) => `<select data-r="${k}">${L.map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${f(x)}</option>`).join('')}</select>`, TM = Array.from({ length: 47 }, (_, n) => Math.floor((n + 1) / 2) + ':' + (n % 2 ? '00' : '30'));
+    return `<section class="card pad ru"><div class="row"><h3>発注の決まり</h3><span class="sub">変えられるのは店長だけ。押すと ○できる／×できない</span></div>${row('a', R.cut + '締めの品', '消耗品と、端末で12:00締めの定番')}${row('b', '10:00締めの品', '冷蔵の食材と牛乳')}<div class="rl"><div class="sub">変えても、もう押した発注の届く日は変わりません。</div><div class="foot" style="margin:0"><label>締時刻 ${sel('cut', TM.includes(R.cut) ? TM : [R.cut, ...TM], R.cut, x => x)}</label><label>ふつうの日数 ${sel('lead', [...new Set([1, 2, 3, 4, 5, 6, 7, R.lead])].sort((a, b) => a - b), R.lead, x => x + '日後')}</label></div></div>${['a', 'b'].some(g => R[g].every(Boolean)) ? '<p class="warn r"><b>発注できる曜日がありません。</b>届く日を計算できないので、発注した時に届く日を選ぶ形になります。</p>' : ''}</section>`;
   }
-  function sNum() {
-    const L = used().filter(i => hit(C[i])), f = (i, k, n, v, num = true, w = '', ph = '空') => `<label class="${w}">${n}<input ${num ? 'class="n" inputmode="numeric"' : ''} data-n="${k}" data-i="${esc(i)}" value="${esc(v ?? '')}" placeholder="${ph}"></label>`;
-    if (!used().length) return `<div class="empty"><h2>使う品がまだ選ばれていません</h2><button type="button" class="main" data-sub="book">台帳から選ぶ</button></div>`;
-    return `<h2>使う品 ${used().length}品の、数と担当</h2><p class="note" style="margin-bottom:10px">「残り」＝未開封の数（数えて入れる）。「発注ライン」＝ここまで減ったら「発注」に出す数。「届く数」＝発注の数1つで届く未開封の数。「1回で減る数」＝「開けた」1回で減る数（ふつうは1。1個・1枚で数える品は、入れるまで空）。空の所は、空のまま動きます。</p>${finder()}${catBar(q => L.filter(i => q(cat(i))).length)}${M.CATS.map((n, k) => { if (!inCat(k)) return ''; const R = L.filter(i => cat(i) === k).sort((a, b) => C[a].o - C[b].o);
-      return `<section><div class="own"><h2>${n} <span class="note">${R.length}品</span></h2><label>発注担当 <input data-own="${k}" list="duties" value="${esc(owner(k))}" placeholder="空（担当業務の名前）"></label></div>${R.map(i => { const c = cfgOf(i), l = lim(C[i]); return `<article class="ed">${photo(i)}<div><div class="nm">${esc(C[i].name)} <span class="code">${esc(C[i].code || '番号なし')}</span></div>${seen(C[i])}<div class="fs">${f(i, 'stock', '残り', nowLeft(i))}${isMan(i) ? '' : f(i, 'line', '発注ライン', c.line) + f(i, 'qty', '発注する数', c.qty)}${f(i, 'per', '届く数', c.per)}${f(i, 'dec', '1回で減る数', c.dec, true, '', M.decOf({}, C[i]) ?? '空')}${f(i, 'days', '届くまで（日）', c.days ?? M.lead(C[i]))}<label class="w">発注の決め方<select data-n="mode" data-i="${esc(i)}"><option value="auto">残りで発注</option><option value="man" ${isMan(i) ? 'selected' : ''}>人が決める</option></select></label>${f(i, 'place', '置き場所', c.place, false, 'w')}<label class="w">分類<select data-n="cat" data-i="${esc(i)}">${M.CATS.map((x, j) => `<option value="${j}" ${j === k ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div></div></article>`; }).join('') || '<p class="note">使う品はありません。</p>'}</section>`; }).join('')}`;
+  function vList(L0) {
+    if (ui.log) return vLog(); if (!L0.length) return vRule() + `<div class="empty"><h3>使う品がまだありません</h3><button type="button" class="main" data-step="pick">使う品を選ぶ</button></div>`;
+    const L = L0.filter(i => hit(C[i])), f = (i, k, n, v, x = {}) => `<label class="${x.w || ''}">${n}<input ${x.t ? '' : 'inputmode="numeric"'} class="${x.t ? '' : 'n'}${x.need && !isNum(v) ? ' need' : ''}" data-n="${k}" data-i="${esc(i)}" value="${esc(v ?? '')}" placeholder="${x.ph || '空'}"></label>`;
+    const e1 = L0.filter(i => !known(i)).length, e2 = L0.filter(i => !isMan(i) && !isNum(lineOf(i))).length;
+    return vRule() + `<p>「残り」は開けていない物の数です。「発注ライン」まで減ると、発注する物に出ます。</p><div class="foot">${e1 ? `<button type="button" class="main" data-step="count">残りを続けて数える（空 ${e1}品）</button>` : ''}${e2 ? `<button type="button" class="${e1 ? '' : 'main'}" data-step="line">発注ラインを続けて決める（空 ${e2}品）</button>` : ''}<button type="button" data-step="pick">使う品を選ぶ</button><button type="button" class="text" data-a="log">記録を見る</button></div>${M.CATS.map((n, k) => { if (ui.cat >= 0 && ui.cat !== k) return ''; const P = L.filter(i => cat(i) === k).sort(byCat); if (!P.length && (ui.cat < 0 || ui.find)) return '';
+      return `<section class="cat"><div class="row"><h3>${n} <span class="sub">${P.length}品</span></h3><label>発注担当 <input data-own="${k}" list="duties" value="${esc(owner(k))}" placeholder="空" style="width:12em"></label></div>${P.map(i => { const c = C[i], g = cfgOf(i), ld = M.leadOf(g, c, R), op = more.has(i), man = isMan(i); return `<article class="ed" data-i="${esc(i)}">${photo(i)}<div><div class="nm">${esc(c.name)}　<span class="code">${esc(c.code || '番号なし')}</span></div><div class="fs f3">${f(i, 'stock', '残り', nowLeft(i), { need: 1 })}${man ? '' : f(i, 'line', '発注ライン', g.line, { need: 1 }) + f(i, 'qty', '発注する数', g.qty, { ph: lim(c).lo })}<button type="button" class="text" data-a="kw" data-i="${esc(i)}" aria-expanded="${op}">${op ? '閉じる' : 'くわしく'}</button></div>${man ? '<div class="sub">日持ちが短い品。発注する数は、その時に担当が決めます。</div>' : ''}
+        ${op ? `<div class="kw"><div class="fs">${f(i, 'per', '1発注で届く未開封の数', g.per)}${f(i, 'dec', '「開けた」1回で減る数', g.dec, { ph: M.decOf({}, c) ?? '空' })}${f(i, 'days', '届くまでの日数', g.days, { ph: ld.n ?? '空' })}<label class="w">発注の決め方<select data-n="mode" data-i="${esc(i)}"><option value="auto">残りで発注</option><option value="man" ${man ? 'selected' : ''}>人が決める</option></select></label>${f(i, 'place', '置き場所', g.place, { t: 1, w: 'w' })}<label class="w">分類<select data-n="cat" data-i="${esc(i)}">${M.CATS.map((x, j) => `<option value="${j}" ${j === k ? 'selected' : ''}>${x}</option>`).join('')}</select></label><div class="why">届くまで：${ld.n ? ld.n + '日（' + ld.why + '）' : ld.why}${c.tel || /締め・/.test(ld.why) ? '' : c.cut === '0:00' ? '。締時刻は確かめる（端末の読み取りは 0:00）' : '。締時刻 ' + M.cutAt(c, R)}</div></div><button type="button" class="text" data-a="unuse" data-i="${esc(i)}">使う品から外す</button></div>` : ''}</div></article>`; }).join('') || '<p class="empty">使う品はありません。</p>'}</section>`; }).join('') || '<p class="empty">見つかりません。</p>'}`;
   }
-  const KN = { open: '開けた', count: '数え直し', order: '発注した', arrive: '届いた' }, kn = e => e.o ? KN.open : KN[e.k] || '';
-  function sLog() {
-    const all = Object.values(months).flatMap(M.eventsOf), L = all.filter(e => e.k !== 'undo').sort((a, b) => b.s - a.s).slice(0, 150);
-    return `<h2>記録（新しい順）</h2><p class="note" style="margin-bottom:8px">もどした記録も、消えずに残ります。</p>${L.map(e => { const off = F.dead.has(e.id), n = e.k === 'open' ? (isNum(e.n) ? '−' + e.n : '減る数は空') : e.k === 'order' ? e.n + ' 発注' : e.o ? '開けた後の棚の数 ' + e.v : isNum(e.v) ? '棚の数 ' + e.v : isNum(e.n) ? '＋' + e.n : 'まだ数えていません'; return `<div class="log ${off ? 'off' : ''}"><span>${mdw(M.dayOf(e.t))} ${hm(e.t)}</span><b>${kn(e)}</b><span class="nm">${esc(C[e.i]?.name || e.i)}　${n}</span>${off ? '<em>もどした</em>' : `<button type="button" data-a="undo" data-e="${esc(e.id)}">もどす</button>`}</div>`; }).join('') || '<p class="empty">まだ記録はありません。</p>'}`;
+  const KN = { open: '開けた', count: '数え直し', order: '発注した', arrive: '届いた', due: '届く日・数を入れた', miss: '来なかった' }, kn = e => e.o ? KN.open : KN[e.k] || '';
+  function vLog() {
+    const L = events().filter(e => e.k !== 'undo').sort((a, b) => b.s - a.s).slice(0, 150);
+    return `<div class="foot" style="margin-top:0"><button type="button" data-a="log">「数と担当」にもどる</button><p class="sub">もどした記録も、消えずに残ります。</p></div><div class="card">${L.map(e => { const off = F.dead.has(e.id), n = e.k === 'open' ? (isNum(e.n) ? '−' + e.n : '減る数は空') : e.k === 'order' ? e.n + ' 発注' + (e.due ? '・' + md(e.due) + 'に届く' : '') : e.k === 'due' ? [e.due && md(e.due) + 'に届く', isNum(e.add) && '+' + e.add].filter(Boolean).join('・') : e.k === 'miss' ? '残りに足さない' : e.o ? '開けた後の棚の数 ' + e.v : isNum(e.v) ? '棚の数 ' + e.v : isNum(e.n) ? '＋' + e.n : 'まだ数えていません'; return `<div class="log ${off ? 'off' : ''}"><span>${mdw(M.dayOf(e.t))} ${hm(e.t)}</span><b>${kn(e)}</b><span class="nm">${esc(C[e.i]?.name || e.i)}　${n}</span>${off ? '<em>もどした</em>' : `<button type="button" data-a="undo" data-e="${esc(e.id)}">もどす</button>`}</div>`; }).join('') || '<p class="empty">まだ記録はありません。</p>'}</div>`;
   }
+
+  // ---------- 詳細 ----------
   function info(i) {
-    const c = C[i], g = cfgOf(i), crew = ui.tab === 'open' && g.use, o = near(i), row = (a, b) => b === '' || b == null ? '' : `<dt>${a}</dt><dd>${b}</dd>`;
-    $('#info').innerHTML = `<div class="inf"><div class="l"><span class="${phC(i)}">${c.ph ? pic(i) : kindPic(i)}</span>${c.tel ? '' : (c.t ? '' : bar(c.code)) + (c.jan ? `<p class="note" style="text-align:center">JAN</p>${janBar(c)}` : '')}</div><div class="dl"><div class="hd" style="margin:0;flex-wrap:nowrap;align-items:start"><h2>${esc(c.name)}</h2><span><button type="button" data-a="close">閉じる</button></span></div>${crew ? `<div class="big1"><span>残り</span><b>${nowLeft(i) ?? '？'}</b><button type="button" class="sub" data-a="count" data-i="${esc(i)}">残りの数を 直す${T.differs}</button></div>${o ? `<button type="button" data-a="undo" data-e="${esc(o.id)}">${hm(o.t)} の「開けた」を もどす${T.undo}</button>` : ''}` : ''}
-      <div class="price">${priceT(c)}<span class="note">${c.tel ? '電話の品（' + esc(c.pnote || '') + '）' : '1発注の値段'}${c.pack ? '・1発注 ' + esc(c.pack) : ''}</span></div>${marks(c)}
-      ${c.desc ? `<p class="txt">${esc(c.desc)}</p>` : ''}${c.warn ? `<p class="txt warn">${esc(c.warn)}</p>` : ''}
-      <dl>${row('発注コード', esc(c.code || '番号なし'))}${row('注文先', c.tel ? '電話：' + esc(c.tel) : '')}${row('1回の発注', c.min ? `最低 ${c.min}・追加 ${c.add || 'なし'}・最大 ${c.max}` : '')}${row('締時刻', c.cut ? cutT(c) : '')}${row('入荷許容', M.keep(c) ? M.keep(c) + '日' : '')}${row('届くまで', M.lead(c) ? esc(c.lead) : '')}${row('標準売価', c.sell ? exact(c.sell) + '円（税別）' : '')}${row('サイズ', c.size ? `<span class="txt">${esc(c.size)}</span>` : '')}${row('台帳の場所', esc([c.sec, c.sub].filter(Boolean).join('／')) + (c.page ? '　' + esc(c.page) + 'ページ' : ''))}${row('読み取り確認', esc(c.note))}${row('置き場所', esc(g.place))}${g.use ? row('残り', nowLeft(i) ?? '分かりません（数えてください）') + row('1回で減る数', decI(i) ?? 'まだ空（「品と数」で入れると、1回押すだけで減ります）') + row('発注', isMan(i) ? '人が決める' : '残りで発注（発注ライン ' + (isNum(g.line) ? g.line : 'まだ空') + '）') : ''}</dl>
-      ${crew ? '' : g.use ? `<div>${stepper(i)}<button type="button" class="main" style="width:100%;margin-top:6px" data-a="order" data-i="${esc(i)}" ${qtyOf(i) === null ? 'disabled' : ''}>発注した</button></div><div class="pair"><button type="button" class="sub" data-a="count" data-i="${esc(i)}">棚の数を入れる</button><button type="button" data-a="unuse" data-i="${esc(i)}">使う品から外す</button></div>` : `<button type="button" class="main" data-a="use" data-i="${esc(i)}">この品を使う</button>`}</div></div>`;
+    const c = C[i], g = cfgOf(i), crew = ui.tab === 'open' && !ui.step && g.use, o = near(i), ld = M.leadOf(g, c, R), row = (a, b) => b === '' || b == null ? '' : `<dt>${a}</dt><dd>${b}</dd>`, cb = codeBar(c);
+    $('#info').innerHTML = `<div class="inf"><div class="l"><div class="${phC(i)}">${c.ph ? pic(i) : kindPic(i)}</div>${cb ? `<div class="bcw">${cb}</div>` : ''}</div><div class="rr"><div class="row"><h3>${esc(c.name)}</h3><button type="button" data-a="close" style="flex:none">閉じる</button></div>
+      <div class="yen">${priceT(c)}<span class="sub">${c.tel ? '電話の品（' + esc(c.pnote || '') + '）' : '1発注の値段'}${c.pack ? '　1発注 ' + esc(c.pack) : ''}</span></div>${marks(c)}${c.min ? `<div class="omx"><div><span>最低発注</span><b>${c.min}</b></div><div><span>追加発注</span><b>${c.add || 'なし'}</b></div><div><span>最大発注</span><b>${c.max}</b></div></div>` : ''}
+      ${c.desc ? `<p class="txt" style="margin-top:14px">${esc(c.desc)}</p>` : ''}${c.warn ? `<p class="txt warn">${esc(c.warn)}</p>` : ''}
+      <dl>${g.use ? row('この店の数', `残り ${nowLeft(i) ?? '空'}　${isMan(i) ? '人が決める' : '発注ライン ' + (lineOf(i) ?? '空')}`) : ''}${row('発注コード', esc(c.code || '番号なし'))}${row('注文先', c.tel ? '電話：' + esc(c.tel) : '')}${row('JANコード', esc(c.jan))}${row('締時刻', c.tel ? '' : cutT(c))}${row('届くまで', ld.n ? `${ld.n}日（${ld.why}）` : ld.why)}${row('入荷許容', M.keep(c) ? M.keep(c) + '日' : '')}${row('標準売価', c.sell ? exact(c.sell) + '円（税別）' : '')}${row('サイズ', c.size ? `<span class="txt">${esc(c.size)}</span>` : '')}${row('台帳の場所', esc([c.sec, c.sub].filter(Boolean).join(' ／ ')) + (c.page ? '　' + esc(c.page) + 'ページ' : ''))}${row('読み取り確認', esc(c.note))}${row('置き場所', esc(g.place))}</dl>
+      <div class="dl" style="margin-top:16px">${crew && o ? `<button type="button" data-a="undo" data-e="${esc(o.id)}">${hm(o.t)} の「開けた」を もどす${T.undo}</button>` : ''}${g.use ? `<div class="two"><button type="button" data-a="count" data-i="${esc(i)}">残りの数を直す${crew ? T.differs : ''}</button><button type="button" data-a="goset" data-i="${esc(i)}">数と担当を開く</button></div>` : `<button type="button" class="main" data-a="use" data-i="${esc(i)}">この品を使う</button>`}${g.use && !crew ? `<div class="card pad" style="margin:0">${stepper(i)}<div class="due" style="text-align:center">${dueT(i)}</div><div style="display:grid;margin-top:8px">${sendB(i)}</div></div>` : ''}</div></div></div>`;
     show('#info'); look();
   }
 
   // ---------- 記録する ----------
   let tt = 0, shown = 0;
   // at＝押したボタンの場所。知らせがそのボタンの上に重なる時は、上に出す（続けてもう1つ開けた時に押せるように・2回目の指が「もどす」に当たらないように）
-  function toast(html, undo, at) { const t = $('#toast'); const up = !!at && at.bottom > innerHeight - 190; t.classList.toggle('up', up); t.style.top = up ? $('#top').getBoundingClientRect().bottom + 8 + 'px' : ''; shown = performance.now(); t.innerHTML = `<div>${html}</div>${undo ? `<button type="button" data-a="undo" data-e="${esc(undo)}">もどす${T.undo}</button>` : '<span></span>'}`; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 12000); }
-  function rec(e) { const r = M.put(store, sid, e, F.maxS); if (!months[M.dayOf(r.t).slice(0, 7)]) month(M.dayOf(r.t).slice(0, 7)); read(); draw(); return r; }
+  function toast(html, undo, at) { const t = $('#toast'); const up = !!at && at.bottom > innerHeight - 190; t.classList.toggle('up', up); t.style.top = up ? $('.top').getBoundingClientRect().bottom + 8 + 'px' : ''; shown = performance.now(); t.innerHTML = `<div>${html}</div>${undo ? `<button type="button" data-a="undo" data-e="${esc(undo)}">もどす${T.undo}</button>` : '<span></span>'}`; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 12000); }
+  function put(e) { const r = M.put(store, sid, e, F.maxS); if (!months[M.dayOf(r.t).slice(0, 7)]) month(M.dayOf(r.t).slice(0, 7)); read(); return r; }
+  function rec(e) { const r = put(e); draw(); return r; }
   const nleft = i => nowLeft(i) === null ? '' : '　残り ' + nowLeft(i);
   let last = { k: '', t: 0 };
   const twice = k => { const n = performance.now(), y = last.k === k && n - last.t < 700; last = { k, t: n }; return y; };   // 指がはねて2回届いた分は数えない
   const save = (i, patch) => { M.setConf(store, sid, 'i:' + i, patch); read(); };
+  const saveAll = (L, patch) => { const v = conf.view(); conf.setRecs(Object.fromEntries(L.map(i => ['i:' + i, JSON.stringify(Object.assign(v['i:' + i] ? JSON.parse(v['i:' + i]) : {}, patch))]))); read(); };
+  const rule = patch => { M.setConf(store, sid, 'rule', patch); read(); draw(); if (['a', 'b'].some(g => R[g].every(Boolean))) toast('発注できる曜日がありません。1つは「できる ○」にしてください'); };
   // 数の欄。空＝null、使えない字（1.5・-3・3個 など）＝NaN。勝手に別の数に直さない。全角の数字と 1,000 の形は使える
   const num = v => { v = String(v).normalize('NFKC').trim(); if (/^\d{1,3}(,\d{3})+$/.test(v)) v = v.replace(/,/g, ''); return v === '' ? null : /^\d{1,8}$/.test(v) ? +v : NaN; };
   const badT = v => `「${esc(String(v).slice(0, 12))}」は 使えません<br>0、1、2 のような数で${T.whole}`;
   const bad = (x, t = badT(x.value)) => { x.value = x.defaultValue; toast(`<span role="alert">${t}</span><span class="no">${x.value === '' ? '空' : '前の数 ' + esc(x.value)} の まま です</span>`, null, x.getBoundingClientRect()); };   // 前の値に戻して、知らせる
-  const cbad = () => { const m = $('#cbad'); m.innerHTML = badT($('#cv').value); m.hidden = false; $('#cv').focus(); $('#cv').select(); };
+  const warnP = () => $(($('#count').open ? '#count ' : '#body ') + '#cbad');
+  const cbad = (x = $('#cv')) => { const m = warnP(); m.innerHTML = badT(x.value); m.hidden = false; x.focus(); x.select(); };
+  const qbad = () => { const m = warnP(); m.textContent = '「はい」か「まだ」を選んでください'; m.hidden = false; };
+  const pm = (x, d) => { const n = num(x.value) ?? 0; if (Number.isNaN(n)) return false; x.value = Math.max(0, n + d); return true; };
+  const boss = f => parent.hmAskBoss(() => { parent.hmClose(); f(); });
 
   document.addEventListener('click', async ev => {
     if (ev.target.tagName === 'DIALOG') return ev.target.close();
     const b = ev.target.closest('button'); if (!b) return; const D = b.dataset, i = D.i;
-    if (D.tab) { ui.tab = D.tab; ui.cat = 'g0'; ui.find = ''; ui.shown = 48; keepUi(); draw(); scrollTo(0, 0); return; }
-    if (D.sub) { ui.sub = D.sub; ui.shown = 48; keepUi(); draw(); return; }
-    if (D.cat !== undefined) { ui.cat = D.cat[0] === 'g' ? D.cat : +D.cat; ui.find = ''; ui.shown = 48; keepUi(); draw(); return; }
+    if (D.lang) { if (D.lang === 'r') langSet({ rail: lang.rail ? 0 : 1 }); else langSet({ ja: +D.lang }); if (live) draw(); return; }
+    if (D.tab) { ui.tab = D.tab; ui.step = ''; ui.log = 0; ui.cat = -1; ui.find = $('#q').value = ''; ui.shown = 60; keepUi(); draw(); scrollTo(0, 0); const e = $(`#top [data-tab=${D.tab}]`), p = $('#top'); p.scrollLeft = e.offsetLeft - p.offsetLeft - 60; return; }
+    if (D.step) return goStep(D.step);
+    if (D.cat !== undefined) { ui.cat = +D.cat; ui.find = $('#q').value = ''; ui.shown = 60; keepUi(); draw(); scrollTo(0, 0); return; }
     if (D.kind) { ui.kind = +D.kind; keepUi(); draw(); return; }
     if (D.who !== undefined) { ui.who = D.who; keepUi(); draw(); return; }
-    if (D.f !== undefined) { ui.f = D.f; ui.shown = 48; keepUi(); draw(); return; }
+    if (D.f !== undefined) { ui.f = D.f; ui.shown = 60; keepUi(); draw(); return; }
     switch (D.a) {
       case 'close': b.closest('dialog').close(); break;
       case 'info': info(i); break;
       case 'count': count(i); break;
-      case 'arrive': { const o = st(i).wait.find(x => x.id === D.e); if (o) count(i, o); break; }
-      case 'gobook': ui.tab = 'book'; ui.sub = 'book'; keepUi(); draw(); break;
-      case 'gonum': ui.tab = 'book'; ui.sub = 'num'; keepUi(); draw(); scrollTo(0, 0); break;
-      case 'more': ui.shown += 96; draw(); break;
+      case 'log': ui.log = ui.log ? 0 : 1; keepUi(); draw(); scrollTo(0, 0); break;
+      case 'kw': if (more.has(i)) more.delete(i); else more.add(i); draw(); break;
+      case 'goset': $('#info').close(); ui.tab = 'list'; ui.step = ''; ui.log = 0; ui.cat = cat(i); ui.find = $('#q').value = ''; keepUi(); draw(); $(`.ed[data-i="${CSS.escape(i)}"]`)?.scrollIntoView({ block: 'center' }); break;
+      case 'more': ui.shown += 120; draw(); break;
+      case 'pick': save(i, { use: !cfgOf(i).use }); draw(); break;
+      case 'all': saveAll(BOOK.filter(c => cat(c.id) === ui.cat && !cfgOf(c.id).use).map(c => c.id), { use: true }); draw(); break;
+      case 'none': if (confirm(`「${M.CATS[ui.cat]}」を、全部 使う品から外しますか？\n記録と数は消えません。もう一度選ぶと戻ります。`)) { saveAll(BOOK.filter(c => cat(c.id) === ui.cat && cfgOf(c.id).use).map(c => c.id), { use: false }); draw(); } break;
+      case 'reskip': ui.skip[ui.step] = []; W.id = ''; keepUi(); draw(); break;
+      case 'w-': case 'w+': if (pm($('#wv'), D.a === 'w+' ? 1 : -1)) { $('#cbad').hidden = true; wlive(); } else cbad($('#wv')); break;
+      case 'wok': wnext(); break;
+      case 'wskip': wnext(true); break;
+      case 'wback': { const h = W.hist.pop(); if (!h) break; const v = ui.step === 'count' ? nowLeft(h.i) : lineOf(h.i); Object.assign(W, { id: h.i, val: v ?? '', prev: h.ev || null, ans: null }); draw(); break; }
+      case 'ty': { const v = +D.v; b.closest('#tq').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); warnP().hidden = true; if (!$('#count').open) { W.ans = v; break; }
+        cur.ans = v; if (cur.base !== null) { cur.calc = cur.base - (v ? 0 : cur.less); $('#ccalc').hidden = false; $('#ccalc').textContent = '画面の計算では ' + Math.max(0, cur.calc); if (!cur.typed) $('#cv').value = Math.max(0, cur.calc); } break; }
       case 'open': {
         // 速い二度押し：受け取ってから 0.7秒は、ボタンが「✓ 記録」に変わり、押しても数えない。元の「開けた」に戻ってから押せば、2つ目として数える
         if (shut[i] > performance.now()) break;
         if (slid(ev)) { b.classList.add('re'); setTimeout(() => obs(i).forEach(x => x.classList.remove('re')), 1500); break; }
-        const n = decI(i), n0 = nowLeft(i), at = b.getBoundingClientRect(); if (n0 === null) { count(i); break; } if (n === null) { count(i, null, true); break; }
-        const low = st(i).stock < n; shut[i] = performance.now() + LOCK; const r = rec({ k: 'open', i, n }); setTimeout(() => obs(i).forEach(x => x.classList.remove('ok')), LOCK);
-        toast(`${esc(C[i].name)}<span class="to">残り <b>${n0}</b> → <b>${nowLeft(i)}</b></span>${low ? `<span class="no">記録しました。画面の数が、棚と合っていません${T.wrong}</span><button type="button" data-a="count" data-i="${esc(i)}">棚の数を 入れる</button>` : T.saved}`, r.id, at); break; }
-      case 'order': { if (qtyOf(i) === null || twice('d' + i)) break; const c = C[i], r = rec({ k: 'order', i, n: qtyOf(i), p: M.priceOf(c), c: cat(i), w: owner(cat(i)), ...(c.tel && { tel: 1 }) }); delete ui.q[i]; if ($('#info').open) $('#info').close(); draw(); toast(`${esc(c.name)}<br>発注した：${r.n}${M.yenOf(r) === null ? '（値段なし）' : '（' + yen(M.yenOf(r)) + '）'}`, r.id); break; }
+        const n = decI(i), n0 = nowLeft(i), at = b.getBoundingClientRect(); if (n0 === null) { count(i); break; } if (n === null) { count(i, true); break; }
+        const low = st(i).stock < n, nd = needs(i); shut[i] = performance.now() + LOCK; if (n0 > 0) popI = { i, t: performance.now() }; const r = rec({ k: 'open', i, n }); setTimeout(() => { obs(i).forEach(x => x.classList.remove('ok')); document.querySelectorAll('.bx i.pop').forEach(x => x.remove()); }, LOCK);
+        toast(`${esc(C[i].name)}<span class="to">残り <b>${n0}</b> → <b>${nowLeft(i)}</b></span>${low ? `<span class="no">記録しました。画面の数が、棚と合っていません${T.wrong}</span><button type="button" data-a="count" data-i="${esc(i)}">棚の数を 入れる</button>` : !nd && needs(i) ? '発注する物に入りました' : T.saved}`, r.id, at); break; }
+      case 'order': if (qtyOf(i) === null || twice('d' + i)) break; send(i); break;
+      case 'adue': { const { i, a } = pend, v = D.v || null; if (twice('u' + i)) break; if (!a.fix) { send(i, { ...a, due: v }); break; } $('#ask').close(); if (v) { const r = rec({ k: 'due', i, r: a.fix, due: v }); toast(`${esc(C[i].name)}<br>${mdw(v)}に届く`, r.id); } break; }
+      case 'padd': case 'plater': { const { i, a } = pend, v = D.a === 'plater' ? null : num($('#pv').value); if (Number.isNaN(v)) { $('#pbad').innerHTML = badT($('#pv').value); $('#pbad').hidden = false; break; } if (D.a === 'padd' && !v || twice('p' + i)) break; if (v) save(i, { per: v }); if (!a.fix) { send(i, { ...a, add: v ? a.n * v : null }); break; } $('#ask').close(); if (v) fillAdd(i, v); draw(); break; }
+      case 'p-': case 'p+': if (pm($('#pv'), D.a === 'p+' ? 1 : -1)) plive(); break;
+      case 'setdue': askDue(i, { fix: D.e }); break;
+      case 'setadd': { const o = st(i).orders.find(x => x.id === D.e); if (o) askAdd(i, { fix: D.e, n: o.n }); break; }
+      case 'miss': { if (twice('m' + D.e) || F.missed.has(D.e)) break; const r = rec({ k: 'miss', i, r: D.e }); toast(`${esc(C[i].name)}<br>来なかった：残りに足しません${needs(i) ? '。発注する物に戻しました' : ''}`, r.id); break; }
       case 'undo': { if (b.closest('#toast') && ev.isTrusted && performance.now() - shown < 400) break;   // 知らせが出た直後の、はねた指
-        const e =Object.values(months).flatMap(M.eventsOf).find(x => x.id === D.e); if (!e || F.dead.has(e.id)) break; rec({ k: 'undo', i: e.i, r: e.id }); document.querySelectorAll('dialog[open]').forEach(d => d.close()); toast(`${esc(C[e.i]?.name || '')}<br>「${kn(e)}」を もどしました${nleft(e.i)}`); break; }
-      case 'q-': case 'q+': { const l = lim(C[i]), q = qtyOf(i); ui.q[i] = q === null ? l.lo : Math.min(l.hi, Math.max(l.lo, q + (D.a === 'q+' ? l.step : -l.step))); if ($('#info').open) { info(i); } else draw(); document.querySelector(($('#info').open ? '#info ' : '') + `[data-a="${D.a}"][data-i="${CSS.escape(i)}"]`)?.focus({ preventScroll: true }); break; }
-      case 'c-': case 'c+': { const v = $('#cv'), n = num(v.value) ?? 0; if (Number.isNaN(n)) { cbad(); break; } $('#cbad').hidden = true; v.value = Math.max(0, n + (D.a === 'c+' ? 1 : -1)); break; }
-      case 'cok': { const v = num($('#cv').value); if (v === null) { $('#cv').focus(); break; } if (Number.isNaN(v)) { cbad(); break; } if (twice('c' + cur.i)) break; const { ord, add, calc, op, n0 } = cur, r = rec(ord ? { k: 'arrive', i: cur.i, r: ord.id, v, ...(add !== null && { n: add }) } : { k: 'count', i: cur.i, v, ...(op && { o: 1 }) }); $('#count').close(); toast(op ? `${esc(C[cur.i].name)}<span class="to">残り <b>${n0}</b> → <b>${v}</b></span>${T.saved}` :`${esc(C[cur.i].name)}<br>残り ${v} に しました${calc !== null && calc !== v ? `（画面より ${v < calc ? '少ない −' : '多い +'}${Math.abs(v - calc)}）` : ''}${T.saved}`, r.id); break; }
-      case 'clater': { if (twice('c')) break; const { ord, add } = cur, r = rec({ k: 'arrive', i: cur.i, r: ord.id, ...(add !== null && { n: add }) }); $('#count').close(); toast(`${esc(C[cur.i].name)}<br>届いた。${add === null ? '棚の数を、あとで入れてください' : '残りに ' + add + ' 足しました'}`, r.id); break; }
-      case 'use': save(i, { use: true }); draw(); if ($('#info').open) info(i); toast(`${esc(C[i].name)}<br>使う品に 入れました`); break;
+        const e = events().find(x => x.id === D.e); if (!e || F.dead.has(e.id)) break; popI = { i: '', t: 0 }; rec({ k: 'undo', i: e.i, r: e.id }); document.querySelectorAll('dialog[open]').forEach(d => d.close()); toast(`${esc(C[e.i]?.name || '')}<br>「${kn(e)}」を もどしました${nleft(e.i)}`); break; }
+      case 'q-': case 'q+': { const l = lim(C[i]), q = qtyOf(i); ui.q[i] = q === null ? l.lo : Math.min(l.hi, Math.max(l.lo, q + (D.a === 'q+' ? l.step : -l.step))); if ($('#info').open) { const y = $('#info').scrollTop; info(i); $('#info').scrollTop = y; } else draw(); document.querySelector(($('#info').open ? '#info ' : '') + `[data-a="${D.a}"][data-i="${CSS.escape(i)}"]`)?.focus({ preventScroll: true }); break; }
+      case 'c-': case 'c+': if (pm($('#cv'), D.a === 'c+' ? 1 : -1)) { warnP().hidden = true; cur.typed = true; } else cbad(); break;
+      case 'cok': { const v = num($('#cv').value); if (v === null) { $('#cv').focus(); break; } if (Number.isNaN(v)) { cbad(); break; } if (cur.q && cur.ans === null) { qbad(); break; } if (twice('c' + cur.i)) break; const { calc, op, n0, ans } = cur, r = rec({ k: 'count', i: cur.i, v, ...zy(cur.i, ans), ...(op && { o: 1 }) }); $('#count').close(); toast(op ? `${esc(C[cur.i].name)}<span class="to">残り <b>${n0}</b> → <b>${nowLeft(cur.i) ?? '空'}</b></span>${T.saved}` : `${esc(C[cur.i].name)}<br>残り ${nowLeft(cur.i) ?? '空'} に しました${calc !== null && calc !== v ? `（画面より ${v < calc ? '少ない −' : '多い +'}${Math.abs(v - calc)}）` : ''}${T.saved}`, r.id); break; }
+      case 'use': save(i, { use: true }); draw(); if ($('#info').open) info(i); toast(`${esc(C[i].name)}<br>使う品に入れました。「数と担当」で残りを入れてください`); break;
       case 'unuse': if (confirm(`「${C[i].name}」を、使う品から外しますか？\n記録と数は消えません。もう一度「使う」を押すと戻ります。`)) { save(i, { use: false }); draw(); if ($('#info').open) $('#info').close(); } break;
+      case 'rday': boss(() => rule({ [D.v]: R[D.v[0]][+D.v[1]] ? 0 : 1 })); break;
       case 'm-': case 'm+': ui.ym = M.addMonth(ui.ym, D.a === 'm+' ? 1 : -1); await Promise.all([-1, 0, 1].map(n => month(M.addMonth(ui.ym, n)))); read(); draw(); break;
       case 'retry': await book(); draw(); break;
-      case 'bookin': parent.hmAskBoss(() => { parent.hmClose(); $('#bookfile').click(); if (!navigator.userActivation?.isActive) $('#bookmsg').textContent = '店長で開きました。もう一度「台帳のファイルを選ぶ」を押してください。'; }); break;
+      case 'bookin': boss(() => { $('#bookfile').click(); if (!navigator.userActivation?.isActive) $('#bookmsg').textContent = '店長で開きました。もう一度「台帳のファイルを選ぶ」を押してください。'; }); break;
     }
   });
   document.addEventListener('change', async ev => {
     const x = ev.target, D = x.dataset;
     if (x.id === 'bookfile') { const f = x.files[0], say = t => { const m = $('#bookmsg'); if (m) m.textContent = t; }; if (!f) return; try { say('読んでいます…'); await M.writeBook(store, JSON.parse(await f.text()), (n, all) => say(`写真を入れています ${n} / ${all}（この画面を閉じないでください）`)); await book(); draw(); toast(`台帳が入りました<br>${BOOK.length}品`); } catch (e) { say('入れられませんでした：' + e.message + '。もう一度選ぶと、最初からやり直します。'); } return; }
+    if (D.r) { const v = D.r === 'lead' ? +x.value : x.value; x.blur(); draw(); boss(() => rule({ [D.r]: v })); return; }   // 店長と分かるまで、前の決まりのまま
     if (x.id === 'plan') { const v = num(x.value.replace(/[,，]/g, '')); if (Number.isNaN(v)) return bad(x); M.setConf(store, sid, 'plan:' + D.ym + (ui.kind ? ':t' : ''), { yen: v }); x.blur(); read(); draw(); return; }
     if (D.own !== undefined) { M.setConf(store, sid, 'own:' + D.own, { n: x.value.trim().slice(0, 30) }); read(); return; }
     if (!D.n) return;
     if (D.n === 'cat') { save(D.i, { cat: +x.value }); x.blur(); draw(); return; }
     if (D.n === 'mode') { save(D.i, { mode: x.value }); x.blur(); draw(); return; }
     if (D.n === 'place') return save(D.i, { place: x.value.trim().slice(0, 40) });
-    const v = num(x.value), done = t => { x.value = x.defaultValue = t ?? ''; }; if (Number.isNaN(v)) return bad(x);
-    if (D.n === 'stock') { if (v !== null && v !== nowLeft(D.i)) { M.put(store, sid, { k: 'count', i: D.i, v }, F.maxS); read(); } return done(nowLeft(D.i)); }
+    const v = num(x.value), done = t => { x.value = x.defaultValue = t ?? ''; x.classList.toggle('need', t == null && /^(stock|line)$/.test(D.n)); }; if (Number.isNaN(v)) return bad(x);
+    if (D.n === 'stock') { if (v !== null && v !== nowLeft(D.i)) { if (T0(D.i)) { x.value = x.defaultValue; return count(D.i, false, v); } put({ k: 'count', i: D.i, v, ...zy(D.i, null) }); } return done(nowLeft(D.i)); }
     if (D.n === 'qty' && v !== null) { const l = lim(C[D.i]); if (v < l.lo || v > l.hi) return bad(x, `発注する数は ${l.lo}〜${l.hi} です（入れた数 ${v}）`); }
-    save(D.i, { [D.n]: v }); done(v);
+    if (/^(days|per|dec)$/.test(D.n) && v === 0) return bad(x, '0 は使えません。1 からの数で入れてください');
+    save(D.i, { [D.n]: v }); if (D.n === 'per' && v) fillAdd(D.i, v); done(v);
   });
   let composing = false, ft = 0;
   document.addEventListener('compositionstart', () => { composing = true; });
-  const search = x => { ui.find = x.value; clearTimeout(ft); ft = setTimeout(() => { if (composing || !$('#find')) return; const p = $('#find').selectionStart; draw(); const n = $('#find'); n.focus({ preventScroll: true }); n.setSelectionRange(p, p); }, 250); };
-  document.addEventListener('compositionend', e => { composing = false; if (e.target.id === 'find') search(e.target); });
-  document.addEventListener('input', e => { if (e.target.id === 'cv') $('#cbad').hidden = true; if (e.target.id === 'find' && !composing) search(e.target); });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { if (e.target.id === 'cv') $('[data-a=cok]').click(); else if (e.target.matches('#app input')) e.target.blur(); } });
+  const search = x => { ui.find = x.value; clearTimeout(ft); ft = setTimeout(() => { if (!composing && live) { ui.shown = 60; draw(); } }, 200); };
+  document.addEventListener('compositionend', e => { composing = false; if (e.target.id === 'q') search(e.target); });
+  document.addEventListener('input', e => { const k = e.target.id; if (k === 'cv') { warnP().hidden = true; cur.typed = true; } if (k === 'wv') { $('#cbad').hidden = true; wlive(); } if (k === 'pv') plive(); if (k === 'q' && !composing) search(e.target); });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { const k = { cv: 'cok', wv: 'wok', pv: 'padd' }[e.target.id]; if (k) $(`[data-a=${k}]`).click(); else if (e.target.matches('#app input')) e.target.blur(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });   // 画面に戻った時
-  // だれも押さなくても、日付（どの画面も）と、締切までの残り時間（発注）を新しくする
+  // だれも押さなくても、日付（どの画面も。届く日の分もここで残りに入る）と、締切までの残り時間を新しくする
   setInterval(() => { if (!document.hidden && mark() !== drawn && (today() !== day || !document.querySelector('dialog[open]'))) later(); }, 5000);
 
   async function book() {
     bookErr = ''; try { BOOK = await M.readBook(store); } catch (e) { BOOK = null; bookErr = e.offline ? 'ネットにつながっていません。つながってから、もう一度読んでください。' : e.message; }
-    for (const c of BOOK || []) { const n = norm(c.name); same[n] = (BOOK.filter(x => norm(x.name) === n)).length; }
     C = Object.fromEntries((BOOK || []).map((c, o) => { c.o = o; return [c.id, c]; }));
   }
   await book(); await load();
-  if (!conf.synced) { app.innerHTML = '<p class="empty">ネットにつながっていないため、まだ読み込めていません。つながると、自動で出ます。</p>'; const off = conf.onChange(async () => { if (!conf.synced) return; off(); if (!BOOK) await book(); await load(); live = true; draw(); }); keep(off); }
+  if (!conf.synced) { plain('<p class="empty">ネットにつながっていないため、まだ読み込めていません。つながると、自動で出ます。</p>'); const off = conf.onChange(async () => { if (!conf.synced) return; off(); if (!BOOK) await book(); await load(); live = true; draw(); }); keep(off); }
   else { live = true; draw(); }
   window.__shomoReady = true;
-})().catch(e => { console.error(e); document.querySelector('#app').innerHTML = '<p class="empty">読み込めませんでした。開き直してください。</p>'; });
+})().catch(e => { console.error(e); document.querySelector('#body').innerHTML = '<p class="empty">読み込めませんでした。開き直してください。</p>'; });
 </script>
 </body>
 </html>
