@@ -5,9 +5,11 @@
      発注の記録に、押した時の due＝届く日 と add＝増える未開封の数 を入れておく（後で日数の設定を変えても、前の発注は動かない）。無い時は、勝手に決めない。
      後から決めた時は 'due'、来なかった時は 'miss' の記録を1件足す。前の版の「届いた」（'arrive'）の記録がある発注は、自動では足さない。
      数えた時（'count'）は、z＝まだ棚に無い発注、y＝もう棚に入っている発注 を一緒に残す。足すのが数える前か後かを、端末の時計ではなくこれで決める。
+     zd＝「まだ」と答えた届く日。その端末がまだ受け取っていなかった、同じ日に届く発注にも「まだ」を当てる。
+     y と z は、後から数えた方の答えが勝つ。答えが無い数え方（その発注をまだ知らない端末）は、届く日が前の日までの分だけ「棚に入っている」と決め、当日の分は次に数える時にまた聞く。
    ・記録は消さない。「もどす」も、前の記録を指す1件として足す。同じ記録を2台がもどしても、1回と同じ。
    入れ物（core.js の上に乗る。1つの店に、設定が1つと、月ごとの記録）
-     shomo~<店>            i:<品>＝その店での設定　own:<分類>＝発注担当　plan:<年-月>＝消耗品の計画の金額（plan:<年-月>:t＝定番）　m:<年-月>＝その月に記録がある印（2＝もっと新しい記録がある時に、後から足された月。時計が遅れた端末など。画面はいつも開いて読む）
+     shomo~<店>            i:<品>＝その店での設定　own:<分類>＝発注担当　plan:<年-月>＝消耗品の計画の金額（plan:<年-月>:t＝定番）　m:<年-月>＝その月に記録がある印（2＝もっと新しい記録がある時に、後から足された月。時計が遅れた端末など。画面はいつも開いて読む）　l:<発注の年-月>:<届く年-月>＝その月の発注に、後の月に届く物がある印
      shomo~<店>~<年-月>    d:<年-月-日>＝その日の記録の束 { 記録の番号: 記録 }
    ・1日ぶんを1文書にするのは、読む回数を増やさないため（1回＝1文書だと、初めて開く端末が全部の回数を読む）。
      同じ日に2台が足しても、core.js の合成（項目ごとに足し合わせる）で両方が残る。
@@ -41,14 +43,24 @@
   // ---------- 記録を足す ----------
   // e＝{k:種類, i:品, …}。t＝押した時刻（費用の日を決める）、s＝並べる順。
   // s は、その端末がもう見た記録より必ず後にする。端末の時計がずれていても、見た物より前に入りこまない（数え直しの後に開けた分が、消えて見えない）
-  function put(store, sid, e, maxS) {
-    const t = e.t || Date.now(), ev = Object.assign({}, e, { t, s: Math.max(t, (maxS || 0) + 1) }), id = newId(), day = dayOf(t), ym = day.slice(0, 7);
-    const conf = open(store, sid), c = open(store, sid, ym), rec = 'd:' + day;
-    const mark = conf.view()['m:' + ym], behind = !!maxS && ym < dayOf(maxS).slice(0, 7);
-    if (!mark || (behind && mark !== '2')) conf.setRecs({ ['m:' + ym]: behind ? '2' : '1' });
-    const cur = JSON.parse(fresh(c)[rec] || '{}'); cur[id] = ev;
-    c.setRecs({ [rec]: JSON.stringify(cur) }, { why: ev.k });
-    return Object.assign({ id }, ev);
+  const put = (store, sid, e, maxS) => putAll(store, sid, [e], maxS)[0];
+  // 何件かを一度に足す（まとめて発注・まとめてもどす）。同じ日の分は1回の書きこみ＝途中で切れて半分だけ入る事が無い
+  function putAll(store, sid, list, maxS) {
+    const conf = open(store, sid), view = conf.view(), marks = {}, days = {}, out = []; let s = maxS || 0, months = null;
+    for (const e of list) {
+      const t = e.t || Date.now(), day = dayOf(t), ym = day.slice(0, 7), behind = !!maxS && ym < dayOf(maxS).slice(0, 7), k = 'm:' + ym, mark = marks[k] || view[k];
+      s = Math.max(t, s + 1); const ev = Object.assign({}, e, { t, s }), id = newId();
+      if (!mark || (behind && mark !== '2')) marks[k] = behind ? '2' : '1';
+      // 発注した月より後の月に届く発注：その印を付ける。後で開く端末が、その月の発注まで読みに行くため（印が先、記録が後）
+      if (ev.due && (ev.k === 'order' || ev.k === 'due')) {
+        if (ev.k === 'due' && !months) { months = {}; const pre = coll(sid) + '~'; for (const n of Object.keys(store.colls)) if (n.startsWith(pre)) eventsOf(store.colls[n]).forEach(o => { if (o.k === 'order') months[o.id] = n.slice(pre.length); }); }
+        const om = ev.k === 'order' ? ym : months[ev.r], l = 'l:' + om + ':' + ev.due.slice(0, 7); if (om && ev.due.slice(0, 7) > om && !view[l]) marks[l] = '1';
+      }
+      (days[day] = days[day] || {})[id] = ev; out.push(Object.assign({ id }, ev));
+    }
+    if (Object.keys(marks).length) conf.setRecs(marks);
+    for (const [day, add] of Object.entries(days)) { const c = open(store, sid, day.slice(0, 7)), rec = 'd:' + day, cur = JSON.parse(fresh(c)[rec] || '{}'); c.setRecs({ [rec]: JSON.stringify(Object.assign(cur, add)) }, { why: Object.values(add)[0].k }); }
+    return out;
   }
   // 開き終わる前に一度見た中身を使い回さない（端末の控えが後から入っても、core.js の view は作り直されないため）
   const fresh = c => { c._view = null; return c.view(); };
@@ -70,10 +82,19 @@
     const at = i => items[i] || (items[i] = { stock: null, based: false, recount: false, counted: 0, opens: [], orders: [], gaps: [] });
     const live = events.filter(e => e.k !== 'undo' && !dead.has(e.id)).sort(order);
     const missed = new Set(live.filter(e => e.k === 'miss').map(e => e.r)), old = new Set(live.filter(e => e.k === 'arrive').map(e => e.r)), late = {}, plan = {};
-    for (const e of live) if (e.k === 'due') plan[e.r] = Object.assign(plan[e.r] || {}, e.due && { due: e.due }, isNum(e.add) && { add: e.add });
-    // 発注ごとの届く日と数。届いた分（due がきょうまで）を late に入れ、数え直しの前か後かを決めながら足す
-    for (const o of live) if (o.k === 'order' && !missed.has(o.id) && !old.has(o.id)) { const v = Object.assign({}, o, plan[o.id]); if (v.due && v.due <= today) (late[o.i] = late[o.i] || []).push(v); }
-    const inside = (o, c) => c.z && c.z.includes(o.id) ? false : c.y && c.y.includes(o.id) ? true : order(o, c) > 0 ? false : o.due <= dayOf(c.t);
+    for (const e of live) if (e.k === 'due') plan[e.r] = Object.assign(plan[e.r] || {}, e.due && { due: e.due, ds: e.s }, isNum(e.add) && { add: e.add });
+    // 発注ごとの届く日と数。数え直しのたびに、棚に入っていた物（on）かを決める。y＝人が「入っている」と答えた（sure）
+    for (const o of live) if (o.k === 'order' && !missed.has(o.id) && !old.has(o.id)) (late[o.i] = late[o.i] || []).push(Object.assign({}, o, plan[o.id]));
+    function tally(o, c) {
+      const day = dayOf(c.t);
+      // 数えた後で、届く日を「数えた日より前」に直した発注：数えた時には、もう棚にあった
+      if (c.z && c.z.includes(o.id)) { o.sure = o.on = o.ds > c.s && o.due < day; }
+      else if (c.y && c.y.includes(o.id)) { o.on = o.sure = true; }
+      else if (o.sure) return;
+      else if (c.zd && c.zd.includes(o.due)) o.on = false;
+      else o.on = !!o.due && order(o, c) < 0 && o.due <= day;
+      o.counted = o.on && (o.sure || o.due < day) ? 1 : 0;
+    }
     for (const e of live) {
       const x = at(e.i);
       if (e.k === 'open') { x.opens.push(e); if (isNum(e.n)) { if (x.stock !== null) x.stock -= e.n; } else x.recount = true; }   // 減る数が決まっていない品：押した事だけ残し、残りは「分からない」にする
@@ -83,21 +104,53 @@
         if (first) { got.add(e.r); if (x.stock !== null && isNum(e.n)) x.stock += e.n; else if (!isNum(e.v)) x.recount = true; }
         if (e.o) x.opens.push(e);                                              // o＝「開けた」と一緒に入れた棚の数（減る数が空の品）。開けた1回に数え、ずれには数えない
         if (isNum(e.v)) {                                                      // 棚で数えた数。ここから数え直す
-          for (const o of late[e.i] || []) if (!o.on && inside(o, e)) { o.on = 1; o.counted = 1; if (!isNum(o.add)) x.recount = true; else if (x.stock !== null) x.stock += o.add; }
+          for (const o of late[e.i] || []) { const was = o.on; tally(o, e); if (!was && o.on) { if (!isNum(o.add)) x.recount = true; else if (x.stock !== null) x.stock += o.add; } }
           if (!e.o && x.stock !== null &&!x.recount && !(e.k === 'arrive' && !isNum(e.n))) { if (e.v !== x.stock) x.gaps.push({ t: e.t, d: e.v - x.stock }); }
-          x.stock = e.v; x.based = true; x.counted = e.t; x.recount = false;
+          x.stock = e.v; x.based = true; x.counted = e.t; x.recount = false; x.z = e.z || [];
         }
       }
     }
     for (const [i, x] of Object.entries(items)) {
-      x.arr = late[i] || []; for (const o of x.arr) if (!o.on) { if (!isNum(o.add)) x.recount = true; else if (x.stock !== null) x.stock += o.add; }   // 数が分からないまま届く日が過ぎた：残りは「分からない」
-      x.wait = x.orders.filter(o => !got.has(o.id) && !missed.has(o.id)).map(o => Object.assign({}, o, plan[o.id])).filter(o => !o.due || o.due > today);
-      x.today = x.arr.filter(o => o.due === today && !o.counted);              // きょう足した分（まだ棚で数えていない）
+      const A = late[i] || [], come = o => o.on || (!!o.due && o.due <= today);   // on＝届く日の前に、人が「もう棚に入っている」と答えた物も含む
+      x.arr = A.filter(come); for (const o of x.arr) if (!o.on) { if (!isNum(o.add)) x.recount = true; else if (x.stock !== null) x.stock += o.add; }   // 数が分からないまま届く日が過ぎた：残りは「分からない」
+      x.wait = A.filter(o => !come(o));
+      x.today = x.arr.filter(o => o.due === today && !o.on);                   // きょう足した分（まだ棚で数えていない）
     }
-    return { items, maxS, live, dead, missed };
+    return { items, maxS, live, dead, missed, ids: new Set(events.filter(e => e.k === 'order').map(e => e.id)) };
   }
-  const EMPTY = { stock: null, based: false, recount: false, counted: 0, opens: [], orders: [], gaps: [], wait: [], arr: [], today: [] };
+  const EMPTY = { stock: null, based: false, recount: false, counted: 0, opens: [], orders: [], gaps: [], wait: [], arr: [], today: [], z: [] };
   const state = (F, i) => F.items[i] || EMPTY;
+
+  // ---------- 数える時に聞く事 ----------
+  // 「もう棚に入っていますか」と聞く発注を、届く日ごとに。無ければ null
+  //  ・きょう届く日の物　・締めと不可日のずらしをしない日付（押した日＋日数）がもう来ている物＝締めの前に端末で送っていて、画面の届く日より早く届いているかもしれない
+  function asks(x, today) {
+    const raw = o => { const n = +String(o.rule || '').split('/')[2]; return n > 0 ? addDay(dayOf(o.t), n) : null; };
+    const L = x.arr.filter(o => o.due === today && !o.counted).concat(x.wait.filter(o => o.due && raw(o) && raw(o) <= today)), G = {};
+    for (const o of L) (G[o.due] = G[o.due] || { due: o.due, os: [] }).os.push(o);
+    return L.length ? Object.values(G).sort((a, b) => a.due < b.due ? -1 : 1) : null;
+  }
+  // 数えた記録に添える答え。ans＝{届く日: 1（はい）か 0（まだ）}。もう「はい」と答えた物も入れておく（前の数え直しをもどしても、2重にならないように）
+  function answer(x, today, ans) {
+    const Q = asks(x, today) || [], y = Q.filter(q => ans && ans[q.due]).flatMap(q => q.os.map(o => o.id)).concat(x.arr.filter(o => o.counted && o.due >= today).map(o => o.id));
+    // 聞かれていない分（窓を出している間に、ほかの端末から来た発注）は、どちらにも入れない
+    const non = Q.filter(q => !ans || ans[q.due] === undefined).flatMap(q => q.os.map(o => o.id)), z = x.wait.concat(Q.flatMap(q => q.os)).map(o => o.id).filter((id, n, L) => !y.includes(id) && !non.includes(id) && L.indexOf(id) === n), zd = Q.filter(q => ans && ans[q.due] === 0).map(q => q.due);
+    return Object.assign({}, z.length && { z }, y.length && { y }, zd.length && { zd });
+  }
+
+  // ---------- 読む月 ----------
+  // conf＝設定、F＝今の計算、ids＝使う品、have＝開いた月、now＝今月、ok＝開き終わっているか。まだ開いていない、要る月を返す。何も返らなくなるまでくり返す
+  //  ・今月・先月・先々月、開いている一番古い月より後の全部、後から足された印（2）の月
+  //  ・最後に数えた月か、その後に届く発注がある月（印 l:）　・最後に数えた時に「まだ」だった発注が見つからない・まだ1回も数えていない品がある間は、1つずつ前へ
+  function lack(conf, F, ids, have, now, ok) {
+    const all = Object.keys(conf).filter(k => k.startsWith('m:')).map(k => k.slice(2)), low = have.slice().sort()[0] || now, need = [0, -1, -2].map(n => addMonth(now, n)).concat(all.filter(m => m > low || conf['m:' + m] === 2));
+    if (ok) {
+      const X = ids.map(i => state(F, i)), from = X.filter(x => x.based).map(x => dayOf(x.counted).slice(0, 7)).sort()[0];
+      if (from) for (const k of Object.keys(conf)) if (k.startsWith('l:') && k.slice(10) >= from) need.push(k.slice(2, 9));
+      if (X.some(x => !x.based || x.z.some(id => !F.ids.has(id)))) need.push(...all.filter(m => m < low).sort().slice(-1));
+    }
+    return [...new Set(need)].filter(m => !have.includes(m));
+  }
   const known = x => x.stock !== null && !x.recount;                            // 残りが分かっているか
   // 発注の決め方：'auto'＝残りで発注、'man'＝人が決める（日持ちの短い食材。2026-12-30 れんさん「日持ちで分ける」）
   // 初めの決め方は台帳の mode。店ごとに品ごとの切りかえで変えられる。入荷許容の日数からは決めない
@@ -141,6 +194,11 @@
     return { n: R.lead, why: (c && c.lead ? '発注端末は D+0（届く日に使えない）。' : '') + 'ふつうの品：' + R.cut + '締め・' + R.lead + '日後' };
   }
   function dueOf(cfg, c, t, R) { const n = leadOf(cfg, c, R).n, d = n && orderDay(c, t, R); return d ? addDay(d, n) : null; }
+  // 締めを過ぎて押した発注を「締めの前に端末で送った」と直す時の届く日。締めを過ぎていない時は null
+  function earlyDue(cfg, c, t, R) {
+    R = R || ruleOf(); if (cut(c, t, R).k !== 'past') return null; const [h, m] = cutAt(c, R).split(':').map(Number), d = new Date(t); d.setHours(h, m, 0, 0);
+    const due = dueOf(cfg, c, d.getTime(), R); return due && due !== dueOf(cfg, c, t, R) ? due : null;
+  }
   const addOf = (cfg, n) => n * (isNum(cfg.per) && cfg.per > 0 ? cfg.per : 1);   // 1発注で増える未開封の数。空なら1（2026-12-31：品ごとに聞くのは無駄な手数なので、聞かない。ちがう品だけ「くわしく」で直す）
   // 押し忘れの見張り：その品の、これまでの「開けた」の間の日数だけで見る。間が3回ぶん無い物は「まだ分からない」
   function quiet(x, today) {
@@ -220,7 +278,7 @@
     return { w: 117, r: [...b.matchAll(/1+/g)].map(m => [m.index + 11, m[0].length]) };
   }
 
-  g.Shomo = { CATS, TB, KINDS, kindOf, known, modeOf, keep, decOf, cut, jan, coll, spec, put, open, setConf, eventsOf, fold, state, need, lead, leadOf, dueOf, addOf, ruleOf, groupOf, orderDay, dowOf, cutAt, quiet, priceOf, yenOf, orders, sum, between, weeks, planPart,
+  g.Shomo = { CATS, TB, KINDS, kindOf, known, modeOf, keep, decOf, cut, jan, coll, spec, put, putAll, open, setConf, eventsOf, fold, state, asks, answer, lack, need, lead, leadOf, dueOf, earlyDue, addOf, ruleOf, groupOf, orderDay, dowOf, cutAt, quiet, priceOf, yenOf, orders, sum, between, weeks, planPart,
     writeBook, readBook, readPhoto, exportAll, bars, dayOf, addDay, addMonth, lastDay, weekOf, daysBetween, isNum };
   if (typeof module !== 'undefined') module.exports = g.Shomo;
 })(typeof window !== 'undefined' ? window : globalThis);
