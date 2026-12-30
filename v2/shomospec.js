@@ -29,7 +29,7 @@
   const spec = {
     split: st => Object.fromEntries(Object.entries(st || {}).map(([k, v]) => [k, JSON.stringify(v)])),
     join: recs => Object.fromEntries(Object.entries(recs).map(([k, d]) => [k, JSON.parse(d)])),
-    label: k => k.startsWith('d:') ? '消耗品 ' + k.slice(2) + ' の記録' : '消耗品 ' + k
+    label: k => k.startsWith('d:') ? '在庫 ' + k.slice(2) + ' の記録' : '在庫 ' + k
   };
   if (g.V2) g.V2.defineSpec('shomo', spec);
 
@@ -67,8 +67,9 @@
       else if (e.k === 'count' || e.k === 'arrive') {
         const first = e.k === 'arrive' && !got.has(e.r);                       // 同じ発注の「届いた」が2台から来ても、足すのは1回
         if (first) { got.add(e.r); if (x.stock !== null && isNum(e.n)) x.stock += e.n; else if (!isNum(e.v)) x.recount = true; }
+        if (e.o) x.opens.push(e);                                              // o＝「開けた」と一緒に入れた棚の数（減る数が空の品）。開けた1回に数え、ずれには数えない
         if (isNum(e.v)) {                                                      // 棚で数えた数。ここから数え直す
-          if (x.stock !== null && !x.recount && !(e.k === 'arrive' && !isNum(e.n))) { if (e.v !== x.stock) x.gaps.push({ t: e.t, d: e.v - x.stock }); }
+          if (!e.o && x.stock !== null &&!x.recount && !(e.k === 'arrive' && !isNum(e.n))) { if (e.v !== x.stock) x.gaps.push({ t: e.t, d: e.v - x.stock }); }
           x.stock = e.v; x.based = true; x.counted = e.t; x.recount = false;
         }
       }
