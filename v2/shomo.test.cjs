@@ -1,0 +1,212 @@
+// 消耗品と定番（開けた・届いた・数え直し・発注・費用）の試験（2026-12-30）。データは全部作り物。ネットにはつながない。
+//   node v2/shomo.test.cjs            計算と保存（メモリの中の保存先・複数台）→ 本物の Chrome で画面（3台）
+//   node v2/shomo.test.cjs --core     画面を除く（数秒）
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http'), cp = require('node:child_process'), vm = require('node:vm');
+const root = path.resolve(__dirname, '..'), DAY = 864e5, sleep = ms => new Promise(r => setTimeout(r, ms));
+let ng = 0, count = 0; const check = (name, ok, d) => { count++; if (!ok) ng++; console.log((ok ? '○ ' : '× ') + name + (ok ? '' : '　' + JSON.stringify(d))); };
+
+const w = { crypto: globalThis.crypto, TextEncoder, setTimeout, clearTimeout, console }; w.window = w; vm.createContext(w);
+for (const f of ['core.js', 'shomospec.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), w, { filename: f });
+const { V2, Shomo: M } = w;
+// 台帳（作り物）：7分類＋定番4つ、値段なし・電話・端末の印・1個単位・人が決める品を1つずつ以上
+const ITEMS = M.CATS.flatMap((n, k) => [1, 2, 3].map(j => ({ id: 'x' + k + j, code: '9' + String(k).padStart(2, '0') + '00' + j, name: '試し ' + n + ' その' + j, price: 100 * (k + 1) + j, cat: k, min: 1, add: 1, max: 10, desc: '説明', ph: 'h', lead: 'D+2', ...(k >= M.TB && { t: 1, jan: '4900000000009', cut: '12:00', seen: '2026-12-30', use: '○', can: 1 }) })));
+const it = i => ITEMS.find(c => c.id === i);
+it('x02').price = 0; it('x02').name = 'とても 長い 名前の 試し用の 品で 折り返しが 三行 くらいに なる 物 １２３４';
+Object.assign(it('x03'), { tel: '試しの電話先', pnote: '税別。送料は別', code: '', min: undefined, max: undefined }); it('x12').end = 1; it('x13').note = '読めない所がある';
+Object.assign(it('x101'), { cut: '10:00', mode: 'man', nyu: '0-003', min: 6, add: 6, max: 30 }); Object.assign(it('x102'), { cut: '10:00', nyu: '0-015' }); Object.assign(it('x103'), { pc: 1, min: 10, add: 10, max: 30 });
+Object.assign(it('x91'), { cut: '0:00' }); Object.assign(it('x81'), { name: '同じ名前のまん', use: '×', can: 0 }); it('x82').name = '同じ名前のまん'; for (const c of ITEMS) if (c.t) c.ph = '';
+const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const FILE = { v: 'v1', items: ITEMS, photos: Object.fromEntries(ITEMS.filter(c => c.ph).map(c => [c.id, PX])) };
+
+const dev = (cloud, n, kv, backend) => { const be = backend || cloud.device(), s = new V2.Store({ backend: be, space: 'T', device: n, kv: kv || new V2.MemKV(), snapshot: false }); return { s, be, kv: s.kv }; };
+async function mk(cloud, n, sid = 'a', kv) { const d = dev(cloud, n, kv); d.sid = sid; d.ym = M.dayOf(Date.now()).slice(0, 7); await d.s.open(M.coll(sid), 'shomo'); await d.s.open(M.coll(sid, d.ym), 'shomo'); return d; }
+const fold = (d, sid = d.sid) => M.fold(Object.keys(d.s.colls).filter(k => k.startsWith('shomo~' + sid + '~')).flatMap(k => M.eventsOf(d.s.colls[k])));
+const put = (d, e) => M.put(d.s, d.sid, e, fold(d).maxS), left = (d, i) => M.state(fold(d), i).stock;
+const all = async (...D) => { for (let k = 0; k < 3; k++) { for (const d of D) if (d.be.online) await d.s.settle(20000); await sleep(60); } };
+
+async function core() {
+  { // 同時に押す
+    const c = new V2.MemoryCloud(), D = await Promise.all(['A', 'B', 'C'].map(n => mk(c, n)));
+    put(D[0], { k: 'count', i: 'x11', v: 100 }); await all(...D);
+    for (let n = 0; n < 20; n++) { D.forEach(d => put(d, { k: 'open', i: 'x11', n: 1 })); if (n % 5 === 0) await sleep(20); }
+    await all(...D); check('3台が同時に20回ずつ押すと、60回ぜんぶ残り、3台とも同じ数', D.every(d => left(d, 'x11') === 40 && M.state(fold(d), 'x11').opens.length === 60), D.map(d => left(d, 'x11')));
+    const X = await mk(c, 'あとから'); check('後から初めて開いた端末も、同じ数', left(X, 'x11') === 40, left(X, 'x11'));
+    // 電波切れ
+    D[0].be.setOnline(false); D[1].be.setOnline(false);
+    for (let n = 0; n < 5; n++) { put(D[0], { k: 'open', i: 'x11', n: 1 }); put(D[1], { k: 'open', i: 'x11', n: 1 }); } put(D[2], { k: 'open', i: 'x11', n: 1 });
+    await sleep(300); check('電波が無い間も、その端末の画面では、すぐ減る', left(D[0], 'x11') === 35 && left(D[2], 'x11') === 39, [left(D[0], 'x11'), left(D[2], 'x11')]);
+    D[1].be.setOnline(true); await sleep(100); D[0].be.setOnline(true); await all(...D); check('つながると、切れていた2台の10回と、つながっていた1回が、全部1回ずつ入る', D.every(d => left(d, 'x11') === 29), D.map(d => left(d, 'x11')));
+    // もどす
+    const e = put(D[0], { k: 'open', i: 'x11', n: 1 }); await all(...D); put(D[1], { k: 'undo', i: 'x11', r: e.id }); put(D[2], { k: 'undo', i: 'x11', r: e.id }); await all(...D);
+    check('同じ1回を2台が同時にもどしても、もどるのは1回', D.every(d => left(d, 'x11') === 29), D.map(d => left(d, 'x11')));
+    // 発注と届いた
+    const o = put(D[0], { k: 'order', i: 'x11', n: 2, p: 201, c: 1 }); await all(...D); check('発注すると「届くのを待つ」に入る', D.every(d => M.state(fold(d), 'x11').wait.length === 1));
+    put(D[1], { k: 'arrive', i: 'x11', r: o.id, n: 20 }); put(D[2], { k: 'arrive', i: 'x11', r: o.id, n: 20 }); await all(...D);
+    check('同じ発注の「届いた」を2台が同時に押しても、足すのは1回', D.every(d => left(d, 'x11') === 49 && !M.state(fold(d), 'x11').wait.length), D.map(d => left(d, 'x11')));
+    const n0 = Object.keys(c.docs).length; await D[0].s.flush(); check('送り終わった後に、もう一度送っても何も増えない', Object.keys(c.docs).length === n0);
+  }
+  { // 数え直し
+    const c = new V2.MemoryCloud(), A = await mk(c, 'A'), B = await mk(c, 'B'); put(A, { k: 'count', i: 'x11', v: 10 }); await all(A, B);
+    B.be.setOnline(false); await sleep(5); put(B, { k: 'open', i: 'x11', n: 1 }); await sleep(20); put(A, { k: 'count', i: 'x11', v: 9 }); await all(A); B.be.setOnline(true); await all(A, B);
+    check('数え直しの前に開けた分が後から届いても、2重に引かない（棚で数えた数に入っている）', left(A, 'x11') === 9 && left(B, 'x11') === 9, [left(A, 'x11'), left(B, 'x11')]);
+    put(A, { k: 'open', i: 'x11', n: 1 }); put(A, { k: 'count', i: 'x11', v: 5 }); await all(A, B); const g = M.state(fold(B), 'x11').gaps.at(-1);
+    check('数え直すと、画面とのずれ（押し忘れの数）が残る', left(B, 'x11') === 5 && g.d === -3, g);
+    put(B, { k: 'count', i: 'x11', v: 12 }); await all(A, B); check('棚のほうが多い時も、数えた数になる', left(A, 'x11') === 12, left(A, 'x11'));
+    const F = Date.now() + 30 * DAY, r = M.put(A.s, 'a', { k: 'count', i: 'x12', v: 7 }, F); await all(A, B); const s = put(B, { k: 'open', i: 'x12', n: 1 });
+    check('時計が30日進んだ端末が数え直した後でも、ほかの端末の「開けた」が消えない', r.s > F && s.s > r.s && left(B, 'x12') === 6, [r.s, s.s, left(B, 'x12')]);
+  }
+  { // 閉じて開き直す（送る前に閉じた）
+    const c = new V2.MemoryCloud(), kv = new V2.MemKV(), A = await mk(c, 'A', 'a', kv); A.be.setOnline(false); put(A, { k: 'count', i: 'x11', v: 3 }); put(A, { k: 'open', i: 'x11', n: 1 }); await sleep(250);
+    const A2 = dev(c, 'A', kv); await A2.s.open('meta', 'meta'); const q = [...new Set(A2.s.outbox.map(o => o.coll))].filter(n => /^shomo~/.test(n)); for (const n of q) await A2.s.open(n, 'shomo'); await all(A2);
+    const B = await mk(c, 'B'); check('送る前に閉じても、次に開いた時に入口が送る', q.length === 2 && left(B, 'x11') === 2, [q, left(B, 'x11')]);
+    await A2.s.settle(5000); check('送り残しが無くなり、ほかの画面の保存を止めない', A2.s.outbox.length === 0);
+  }
+  { // 店の切りかえ
+    const c = new V2.MemoryCloud(), A = await mk(c, 'A', 'a'), B = await mk(c, 'A', 'b'); put(A, { k: 'count', i: 'x11', v: 3 }); put(B, { k: 'count', i: 'x11', v: 8 }); M.setConf(A.s, 'a', 'i:x11', { use: true, line: 2 }); await all(A, B);
+    check('2つの店の数と設定は混ざらない', left(A, 'x11') === 3 && left(B, 'x11') === 8 && !B.s.colls['shomo~b'].getState()['i:x11']);
+    const A2 = await mk(c, 'A2', 'a'); M.setConf(A.s, 'a', 'i:x11', { line: 4 }); M.setConf(A2.s, 'a', 'i:x11', { place: '裏' }); await all(A, A2); const g = A.s.colls['shomo~a'].getState()['i:x11'];
+    check('同じ品の別の欄を2台が同時に直しても、両方残る', g.line === 4 && g.place === '裏' && g.use === true, g);
+  }
+  { // 発注に出す決まり
+    const st = (stock, x) => ({ stock, recount: false, wait: [], ...x }), u = { use: true, line: 2 }, c = it('x11');
+    check('発注ラインまで減ると出る・上なら出ない・待っている物と数えていない物と空の欄は出ない', M.need(u, st(2), c) && !M.need(u, st(3), c) && !M.need(u, st(1, { wait: [1] }), c) && !M.need(u, st(null), c) && !M.need(u, st(1, { recount: true }), c) && !M.need({ use: true }, st(0), c) && !M.need({ line: 2 }, st(0), c));
+    check('人が決める品は、残りが0でも出ない。品ごとに切りかえられる（入荷許容の日数では決めない）', !M.need(u, st(0), it('x101')) && M.need({ ...u, mode: 'auto' }, st(0), it('x101')) && M.need(u, st(0), it('x102')) && !M.need({ ...u, mode: 'man' }, st(0), it('x102')) && M.modeOf({}, { nyu: '0-002' }) === 'auto' && M.keep(it('x101')) === 3);
+    const F = M.fold([{ id: '1', k: 'count', i: 'z', v: 40, t: 1, s: 1 }, { id: '2', k: 'open', i: 'z', n: null, t: 2, s: 2 }]);
+    check('1個単位の品は、減る数を入れるまで決めない。押すと「残りが分からない」になる', M.decOf({}, it('x103')) === null && M.decOf({ dec: 10 }, it('x103')) === 10 && M.decOf({}, c) === 1 && !M.known(F.items.z) && F.items.z.opens.length === 1);
+    const at = (h, m) => new Date(2026, 11, 30, h, m).getTime(), k = (i, h, m) => M.cut(it(i), at(h, m));
+    check('締時刻：近い順（10:00→12:00→無い→過ぎた）。0:00 は時刻として使わない', k('x102', 9, 30).left === 30 && k('x92', 9, 30).left === 150 && k('x102', 10, 0).k === 'past' && k('x91', 9, 0).k === 'check' && k('x11', 9, 0).k === 'none' && k('x102', 9, 0).o < k('x92', 9, 0).o && k('x92', 9, 0).o < k('x11', 9, 0).o && k('x11', 11, 0).o < k('x102', 11, 0).o);
+  }
+  { // 費用
+    const t = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime(), O = [[t(2026, 11, 30), 1], [t(2026, 12, 1, 0), 2], [t(2026, 12, 28, 23), 4], [t(2026, 12, 29), 8], [t(2026, 12, 31, 23), 16], [t(2027, 1, 1, 0), 32], [t(2027, 1, 4, 23), 64], [t(2027, 1, 5, 0), 128]].map(([x, n], i) => ({ id: 'o' + i, k: 'order', i: 'x11', c: 1, n, p: 10.4, t: x, s: i + 1 }));
+    O.push({ id: 'n', k: 'order', i: 'x02', c: 0, n: 3, p: null, t: t(2026, 12, 10), s: 99 }, { id: 'z', k: 'order', i: 'x11', c: 1, n: 1000, p: 10, t: t(2026, 12, 10), s: 100 }, { id: 'u', k: 'undo', i: 'x11', r: 'z', t: t(2026, 12, 10), s: 101 });
+    const L = M.orders(M.fold(O)), y = (a, b) => M.sum(M.between(L, a, b)), m12 = y('2026-12-01', '2026-12-31'), W = M.weeks('2026-12');
+    check('月の費用：月の始めと終わりの日で分かれる・取り消した発注は入らない・値段なしは0円にせず件数で出す', m12.yen === 21 + 42 + 83 + 166 && m12.none === 1 && m12.n === 5 && M.priceOf(it('x02')) === null && M.priceOf(it('x11')) === 201, m12);
+    check('週は火曜〜月曜。月をまたぐ週は、月の中の分と、週ぜんぶの両方が出る', W.length === 5 && W[4].a === '2026-12-29' && W[4].b === '2026-12-31' && W[4].end === '2027-01-04' && W[4].cross && !W[0].cross && y(W[4].a, W[4].b).yen === 249 && y(W[4].start, W[4].end).yen === 249 + 333 + 666, [W[4], y(W[4].start, W[4].end)]);
+    check('週の足し算＝月の数（1年ぶん）', Array.from({ length: 14 }, (_, i) => M.addMonth('2026-11', i)).every(q => { const V = M.weeks(q); return V[0].a === q + '-01' && V.at(-1).b === M.lastDay(q) && V.reduce((a, x) => a + M.daysBetween(x.a, x.b) + 1, 0) === +M.lastDay(q).slice(8) && V.every(x => new Date(x.start + 'T00:00:00Z').getUTCDay() === 2); }));
+    check('週の計画は、月の計画を日数で割った分。計画が空なら出さない', M.planPart(310000, '2026-12', '2026-12-29', '2026-12-31') === 30000 && M.planPart(undefined, '2026-12', '2026-12-01', '2026-12-07') === null);
+  }
+  { // 押し忘れの見張り
+    const op = D => D.map((d, i) => ({ id: 'e' + i, k: 'open', i: 'q', n: 1, t: Date.parse(d + 'T12:00:00'), s: i + 1 })), q = (D, t) => M.quiet(M.fold(op(D)).items.q, t);
+    check('見張り：これまでの間の最長をこえた時だけ「いつもより長い」。間が3回ぶん無い時は決めない', q(['2026-12-01', '2026-12-03', '2026-12-08', '2026-12-10'], '2026-12-16').long && !q(['2026-12-01', '2026-12-03', '2026-12-08', '2026-12-10'], '2026-12-15').long && !q(['2026-12-01', '2026-12-03'], '2026-12-30').long);
+  }
+  { // 台帳の入れかえ
+    const c = new V2.MemoryCloud(), A = await mk(c, 'A'), B = await mk(c, 'B'); await M.writeBook(A.s, FILE); const b1 = await M.readBook(B.s); check('台帳を入れると、ほかの端末で読める（写真も）', b1.length === ITEMS.length && await M.readPhoto(B.s, it('x11')) === PX);
+    M.setConf(A.s, 'a', 'i:x11', { use: true, line: 2 }); M.setConf(A.s, 'a', 'own:1', { n: '清掃' }); put(A, { k: 'count', i: 'x11', v: 9 }); put(A, { k: 'order', i: 'x11', n: 2, p: 201, c: 1 }); await all(A, B); const before = JSON.stringify([left(B, 'x11'), B.s.colls['shomo~a'].getState()]);
+    const v2 = ITEMS.filter(x => x.id !== 'x12').map(x => x.id === 'x11' ? { ...x, price: 999 } : x).concat({ id: 'new1', code: '900999', name: '足した品', price: 5, cat: 8, t: 1 }); await M.writeBook(A.s, { v: 'v2', items: v2 }); const b2 = await M.readBook(B.s);
+    check('台帳を入れかえても、使う品・残り・記録・担当は消えない。無くなった品も残る', JSON.stringify([left(B, 'x11'), B.s.colls['shomo~a'].getState()]) === before && b2.length === ITEMS.length + 1 && b2.some(x => x.id === 'x12') && b2.find(x => x.id === 'x11').price === 999);
+    check('値段が変わっても、前の発注の金額は押した時の値段のまま', M.sum(M.orders(fold(B))).yen === 402);
+    let n = 0; const tx = A.be.txn.bind(A.be); A.be.txn = (...x) => ++n > 1 ? Promise.reject(Error('切れた')) : tx(...x); await M.writeBook(A.s, { v: 'v3', items: v2, photos: { x11: PX } }).catch(() => {}); A.be.txn = tx; const N = await mk(c, 'N');
+    check('入れている途中で切れても、前の台帳のまま使える', (await M.readBook(N.s)).length === ITEMS.length + 1);
+    for (const bad of [null, {}, { v: 'x', items: [] }, { v: 'x', items: [{ id: 'a', name: 'b', cat: 99 }] }, { v: '../x', items: ITEMS }]) { let m = ''; await M.writeBook(A.s, bad).catch(e => { m = e.message; }); if (!/台帳のファイルでは/.test(m)) { check('台帳でないファイルは入れない', false, bad); } }
+    const r0 = B.be.reads; await M.readBook(B.s); check('版が同じなら、台帳は1文書しか読まない', B.be.reads - r0 === 1, B.be.reads - r0);
+  }
+  { // 読み書きの回数
+    const c = new V2.MemoryCloud(), A = await mk(c, 'A'), B = await mk(c, 'B'); put(A, { k: 'count', i: 'x11', v: 500 }); await all(A, B); const r = c.reads, q = c.writes; for (let i = 0; i < 10; i++) { put(A, { k: 'open', i: 'x11', n: 1 }); await all(A, B); }
+    const R = (c.reads - r) / 10, W = (c.writes - q) / 10; check('1回押すと、書くのは4文書・読むのは7文書まで（2台が開いている時。索引の知らせ2回は、この数に入らない）', W === 4 && R <= 7, [R, W]); console.log('　 1回押した時：書く ' + W + '・読む ' + R + '（ほかの1台が受け取る分を含む）');
+    const Y = await mk(c, 'Y'); for (let d = 1; d <= 365; d++) for (let k = 0; k < 3; k++) M.put(Y.s, 'a', { k: 'open', i: 'x' + (k + 1) + '1', n: 1, t: Date.now() - d * DAY }, 0); await Y.s.settle(60000);
+    const months = Object.keys(Y.s.colls).filter(k => /~a~/.test(k)), big = Math.max(...Object.values(c.docs).map(d => JSON.stringify(d).length)), Z = dev(c, 'Z'); let z = Z.be.reads; await Z.s.open('shomo~a', 'shomo'); const ym = M.dayOf(Date.now()).slice(0, 7); for (const m of [0, -1, -2]) await Z.s.open(M.coll('a', M.addMonth(ym, m)), 'shomo'); z = Z.be.reads - z;
+    check('1年ぶん（365日）たまっても、初めて開く端末が読むのは110文書まで。いちばん大きい文書も1MBより十分小さい', z <= 110 && big < 1e5, [z, big]); console.log('　 1年ぶんの後：初めて開く端末が読む ' + z + '文書・月の入れ物 ' + months.length + '・いちばん大きい文書 ' + Math.round(big / 1024) + 'KB');
+  }
+  { // 保存先の量：1日30回 押した日
+    const c = new V2.MemoryCloud(), be = c.device(), s = new V2.Store({ backend: be, space: 'T', device: 'A', kv: new V2.MemKV(), snapshot: true }); await M.open(s, 'a').ready; await M.open(s, 'a', M.dayOf(Date.now()).slice(0, 7)).ready;
+    for (let i = 0; i < 30; i++) { M.put(s, 'a', { k: 'open', i: 'x11', n: 1 }, 0); await s.settle(); } await sleep(50); const kb = Object.entries(c.docs).reduce((a, [k, d]) => a + Buffer.byteLength(k + JSON.stringify(d)), 0) / 1024;
+    check('1日30回 押した日の、保存先に増える量は 150KB まで。月の記録は、毎日の全体の写しを作らない', kb < 150 && !Object.keys(c.docs).some(k => /~s~shomo%7Ea%7E/.test(k)), kb); console.log('　 1日30回で ' + Math.round(kb) + 'KB（1店・1年で約 ' + Math.round(kb * 365 / 1024) + 'MB）');
+  }
+  { // でたらめな順：4台・切れたりつながったり・時計もずれる。どの端末も同じ数になり、押した回数と合う
+    let bad = 0, runs = 0; for (let seed = 1; seed <= 60; seed++) {
+      let r = seed * 7919; const rnd = n => (r = (r * 1103515245 + 12345) % 2147483648) % n, c = new V2.MemoryCloud(), D = await Promise.all([0, 1, 2, 3].map(n => mk(c, 'D' + n))); let n = 0; const made = [];
+      for (let k = 0; k < 40; k++) { const d = D[rnd(4)], q = rnd(12); if (q === 0) d.be.setOnline(!d.be.online); else if (q === 1) await sleep(rnd(12)); else if (q === 2 && made.length) put(d, { k: 'undo', i: 'x11', r: made[rnd(made.length)] }); else { made.push(put(d, { k: q === 3 ? 'count' : q === 4 ? 'order' : 'open', i: 'x11', ...(q === 3 ? { v: rnd(30) } : { n: 1 }), t: Date.now() + (rnd(3) - 1) * 6e4 }).id); n++; } }
+      D.forEach(d => d.be.setOnline(true)); await all(...D); const S = D.map(d => { const F = fold(d); return JSON.stringify([F.items.x11, F.live.length, F.dead.size]); }), F0 = fold(D[0]), N = await mk(c, 'N'); runs++;
+      if (new Set(S).size !== 1 || new Set([...F0.live.map(e => e.id), ...F0.dead]).size !== n || JSON.stringify([fold(N).items.x11, fold(N).live.length, fold(N).dead.size]) !== S[0]) { bad++; if (bad < 3) console.log('　 種 ' + seed, n, F0.live.length, F0.dead.size, S.map(x => x.slice(0, 60))); }
+    } check('でたらめな順（4台×40回×' + runs + '通り）で、1回も消えず・2重にならず・全部の端末が同じ', !bad, bad);
+  }
+  { // バーコード：描いた線を、別の道で読み直す
+    const bits = b => { const a = Array(b.w).fill(0); b.r.forEach(([x, n]) => a.fill(1, x, x + n)); return a.join('').replace(/^0+|0+$/g, ''); };
+    const n7 = c => bits(M.bars(c)).replace(/111/g, 'W').replace(/000/g, 'S').replace(/1/g, 'n').replace(/0/g, 's');
+    const want = { 0: 'nsnsnSW', 1: 'nsnsWSn', 2: 'nsnSnsW', 3: 'WSnsnsn', 4: 'nsWsnSn', 5: 'WsnsnSn', 6: 'nSnsnsW', 7: 'nSnsWsn', 8: 'nSWsnsn', 9: 'WsnSnsn', A: 'nsWSnSn' };
+    check('NW-7：前後に A、数字6桁が決まりの太さで並ぶ', ['012345', '678990'].every(c => n7(c) === ['A', ...c, 'A'].map(x => want[x]).join('s')) && M.bars('A28984') === null, n7('012345'));
+    const L = '0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011'.split(' '), P = 'LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL'.split(' '), neg = s => s.replace(/./g, x => 1 - x), rev = s => [...s].reverse().join('');
+    const read = b => { let o = '', p = ''; for (let i = 0; i < 6; i++) { const s = b.substr(3 + i * 7, 7), k = L.indexOf(s); if (k >= 0) { o += k; p += 'L'; } else { o += L.indexOf(rev(neg(s))); p += 'G'; } } for (let i = 0; i < 6; i++) o += L.indexOf(neg(b.substr(50 + i * 7, 7))); return P.indexOf(p) + o; };
+    check('JAN：描いた線を読み直すと、元の13桁になる。検査の数が合わない物は出さない', ['4901234567894', '4006381333931', '9780201379624'].every(d => bits(M.jan(d)).length === 95 && read(bits(M.jan(d))) === d) && M.jan('4901234567890') === null && M.jan('123') === null);
+  }
+  const src = ['shomospec.js', 'shomo/index.html'].map(f => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('');
+  check('倉庫の画面と部品に、台帳の番号・JAN が書かれていない', !/(?<![\d.#])\d{6}(?!\d)/.test(src.replace(/#[0-9a-fA-F]{3,8}|'[01]{7}'|[01 ]{20,}|\d+000(?!\d)/g, '')) && !/\b4\d{12}\b/.test(src));
+}
+
+// ---------- 画面：本物の Chrome。3台（同じ保存先を見る3つの入口） ----------
+async function screen() {
+  const HOST = `<!DOCTYPE html><meta charset="utf-8"><script src="/v2/core.js"></script><script>window.cloud=new V2.MemoryCloud();window.B={}</script>`;
+  const MEM = `<script>localStorage.setItem('v2_pass','試験');{const D=Date;window.__D=D}V2.connect=async()=>{const n=new URLSearchParams(location.search).get('n');top.B[n]=top.B[n]||top.cloud.device();return new V2.Store({backend:top.B[n],space:'T',device:n,kv:new V2.IdbKV('shomo_t_'+n),snapshot:true})};</script>`;
+  const server = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]).slice(1); r.setHeader('Cache-Control', 'no-store'); r.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'"); r.setHeader('Content-Type', u.endsWith('.js') ? 'text/javascript; charset=utf-8' : u.endsWith('.jpg') ? 'image/jpeg' : 'text/html; charset=utf-8'); if (u === 'host') return r.end(HOST); try { const f = path.resolve(root, u); if (!f.startsWith(root + path.sep)) throw 0; let b = fs.readFileSync(f); if (u === 'v2/index.html') b = b.toString('utf8').replace(/<script src="https:\/\/www\.gstatic[^>]*><\/script>/g, '').replace(/(<script id="core-script"[^>]*><\/script>)/, m => m + MEM); r.end(b); } catch (_) { r.statusCode = 404; r.end(); } });
+  await new Promise(r => server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + server.address().port;
+  const profile = path.join(os.tmpdir(), 'shomo-test', 'p' + Date.now()), pf = path.join(profile, 'DevToolsActivePort'); fs.mkdirSync(profile, { recursive: true });
+  const br = cp.spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--disable-background-networking', '--disable-component-update', '--disable-sync', 'about:blank'], { stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 150 && !fs.existsSync(pf); i++) await sleep(100); await sleep(300); const [port, ep] = fs.readFileSync(pf, 'utf8').trim().split(/\r?\n/), ws = new WebSocket('ws://127.0.0.1:' + port + ep), pend = new Map(), errs = []; let seq = 0, sid; await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; });
+    const cmd = (method, params = {}, s = sid) => new Promise((res, rej) => { const id = ++seq; pend.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, ...(s && { sessionId: s }) })); });
+    ws.onmessage = e => { const m = JSON.parse(e.data), p = pend.get(m.id); if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errs.push(m.params.args.map(a => a.description || a.value).join(' ')); if (m.method === 'Page.javascriptDialogOpening') cmd('Page.handleJavaScriptDialog', { accept: true }); if (p) { pend.delete(m.id); m.error ? p.rej(Error(m.error.message)) : p.res(m.result); } };
+    const { targetId } = await cmd('Target.createTarget', { url: 'about:blank' }, null); sid = (await cmd('Target.attachToTarget', { targetId, flatten: true }, null)).sessionId; await cmd('Page.enable'); await cmd('Runtime.enable'); await cmd('Emulation.setDeviceMetricsOverride', { width: 970, height: 1335, deviceScaleFactor: 1, mobile: false }); await cmd('Page.navigate', { url: base + '/host' }); await sleep(500);
+    const ev = async x => { const r = await cmd('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw Error(x.slice(0, 200) + ' → ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
+    const until = async (x, ms = 12000) => { for (let t = 0; t < ms; t += 60) { if (await ev(x).catch(() => false)) return true; await sleep(60); } return false; };
+    const P = n => `F_${n}.contentWindow.document.querySelector('iframe[src*="shomo"]').contentWindow`, q = (n, s) => `${P(n)}.document.querySelector(${JSON.stringify(s)})`, tap = (n, s) => ev(`(()=>{const b=${q(n, s)};if(!b)throw Error('無い');b.click();return 1})()`), text = (n, s = '#app') => ev(`(${q(n, s)}||{}).innerText||''`);
+    const raw = (n, s) => ev(`(${q(n, s)}||{}).textContent||''`);   // 画面の外の札は innerText が空になる
+    const type = (n, s, v) => ev(`(()=>{const b=${q(n, s)};b.value=${JSON.stringify(v)};b.dispatchEvent(new (${P(n)}).Event('change',{bubbles:true}));return 1})()`), closeT = n => ev(`(${P(n)}.document.querySelectorAll('dialog[open]').forEach(d=>d.close()),1)`);
+    const openF = async n => { await ev(`(()=>{const o=document.getElementById('F_${n}');if(o)o.remove();const f=document.createElement('iframe');f.id='F_${n}';f.style='width:970px;height:1300px;border:0;position:absolute;left:0;top:0';f.src='/v2/index.html?sys=shomo&n=${n}';document.body.append(f);return 1})()`); };
+    await ev(`(async()=>{const s=new V2.Store({backend:cloud.device(),space:'T',device:'x',kv:new V2.MemKV(),snapshot:false}),m=await s.open('meta','meta');m.setState({stores:[{id:'a',name:'試しの店A',createdAt:1},{id:'b',name:'試しの店B',createdAt:1}]});await s.settle();return 1})()`);
+    const seed = (f, x = '') => ev(`(async()=>{if(!window.Shomo)await new Promise(r=>{const s=document.createElement('script');s.src='/v2/shomospec.js';s.onload=r;document.head.append(s)});window.S0=window.S0||new V2.Store({backend:cloud.device(),space:'T',device:'x',kv:new V2.MemKV(),snapshot:false});${x}await Shomo.writeBook(S0,${JSON.stringify(f)});return 1})()`);
+
+    // --- 空 ---
+    await openF('A'); check('台帳がまだ無い時：入れ方が出て、壊れない', await until(`/台帳がまだ入っていません/.test(${P('A')}.document.body.innerText)`), await ev('document.body.innerHTML.slice(0,300)'));
+    await seed(FILE); for (const n of ['A', 'B', 'C']) await openF(n); check('3台とも開く', (await Promise.all(['A', 'B', 'C'].map(n => until(`${P(n)}.__shomoReady`)))).every(Boolean), errs);
+    check('空の状態：使う品を選ぶ道が出る。仮の数は出ない', /使う品がまだ選ばれていません/.test(await text('A')) && !/\d+円/.test(await text('A')));
+    await tap('A', '[data-tab=cost]'); check('空の費用：計画は「まだ空」（0円の計画にしない）', /まだ空/.test(await text('A')) && /計画を入れると出ます/.test(await text('A')));
+    // --- 選ぶ・数を入れる ---
+    await tap('A', '[data-tab=book]'); check('台帳から選ぶ：分類が「消耗品」と「定番」の2段', await ev(`[...${P('A')}.document.querySelectorAll('.cats')].map(e=>e.children.length).join()`) === '8,5', await text('A', '.cats'));
+    for (const g of ['g0', 'g1']) { await tap('A', `[data-cat=${g}]`); for (const i of g === 'g0' ? ['x01', 'x02', 'x03', 'x11', 'x12', 'x21', 'x31', 'x41', 'x51', 'x61'] : ['x71', 'x81', 'x82', 'x91', 'x101', 'x102', 'x103']) await tap('A', `[data-a=use][data-i=${i}]`); }
+    await tap('A', '[data-sub=num]'); await tap('A', '[data-cat=g0]'); await type('A', '[data-n=stock][data-i=x11]', '5'); await type('A', '[data-n=line][data-i=x11]', '３'); await type('A', '[data-own="1"]', '商品発注・店内厨房');
+    check('数と担当：全角の数字も入る。人が決める品には、発注ラインの欄が無い', await ev(`${q('A', '[data-n=line][data-i=x11]')}.value`) === '3' && (await tap('A', '[data-cat=g1]'), await ev(`!${q('A', '[data-n=line][data-i=x101]')}&&!!${q('A', '[data-n=line][data-i=x102]')}`)));
+    await type('A', '[data-n=stock][data-i=x101]', '0'); await type('A', '[data-n=stock][data-i=x102]', '1'); await type('A', '[data-n=line][data-i=x102]', '1'); await type('A', '[data-n=stock][data-i=x103]', '40'); await type('A', '[data-n=line][data-i=x103]', '10');
+    const lt = (n, i) => ev(`(${q(n, `[data-a=sheet][data-i=${i}] .left`)}||{}).textContent||''`);
+    check('A で入れた数が、開いたままの B・C の「開けた」に出る', await until(`/残り\\s*5/.test((${q('B', '[data-a=sheet][data-i=x11] .left')}||{}).textContent)&&/残り\\s*5/.test((${q('C', '[data-a=sheet][data-i=x11] .left')}||{}).textContent)`), [await lt('B', 'x11'), await lt('C', 'x11')]);
+    // --- 開けた ---
+    await tap('A', '[data-tab=open]'); await Promise.all(['A', 'B', 'C'].map(async n => { await tap(n, '[data-a=sheet][data-i=x11]'); await tap(n, '#sheet [data-a=open]'); }));
+    check('3台が同時に「1つ 開けた」：5 → 2', await until(['A', 'B', 'C'].map(n => `/残り\\s*2/.test(${q(n, '[data-a=sheet][data-i=x11] .left')}.textContent)`).join('&&')), await Promise.all(['A', 'B', 'C'].map(n => lt(n, 'x11'))));
+    await tap('B', '[data-a=sheet][data-i=x11]'); check('ついさっき押された品は、別の物かを確かめる字と「もどす」が出る', /もう1つ 開けた/.test(await text('B', '#sheet')) && /もどす/.test(await text('B', '#sheet')));
+    await sleep(800); await ev(`(()=>{const b=${q('B', '#sheet [data-a=open]')};b.click();b.click();b.click();return 1})()`); check('続けて3回当たっても、1回だけ', await until(`/残り\\s*1/.test(${q('C', '[data-a=sheet][data-i=x11] .left')}.textContent)`) && (await sleep(400), /残り\s*1/.test(await lt('C', 'x11'))), await lt('C', 'x11'));
+    await tap('B', '#toast [data-a=undo]'); check('すぐ「もどす」：1 → 2', await until(`/残り\\s*2/.test(${q('A', '[data-a=sheet][data-i=x11] .left')}.textContent)`), await lt('A', 'x11'));
+    // --- 電波切れ・閉じて開き直す ---
+    await ev(`(B.A.setOnline(false),1)`); await tap('A', '[data-a=sheet][data-i=x11]'); await tap('A', '#sheet [data-a=open]'); check('電波が無くても押せて、その端末ではすぐ減る', await until(`/残り\\s*1/.test(${q('A', '[data-a=sheet][data-i=x11] .left')}.textContent)`) && /残り\s*2/.test(await lt('B', 'x11')));
+    await sleep(300); await ev(`(document.getElementById('F_A').remove(),B.A.setOnline(true),1)`); await openF('A'); check('送る前に閉じても、開き直すと送られて、ほかの端末に出る', await until(`/残り\\s*1/.test(${q('B', '[data-a=sheet][data-i=x11] .left')}.textContent)`), await lt('B', 'x11')); await until(`${P('A')}.__shomoReady`);
+    // --- 1個単位 ---
+    await tap('A', '[data-tab=open]'); await tap('A', '[data-cat=g1]'); check('同じ品名の2つは、番号と取扱の印で見分けられる', /番号 90800[12]/.test(await raw('A', '[data-i=x81]')) && /取扱 ×/.test(await raw('A', '[data-i=x81]')) && /12\/30に見た時/.test(await raw('A', '[data-i=x81]')) && !/取扱 ×/.test(await raw('A', '[data-i=x82]')));
+    check('写真の無い品は「写真なし」と、品名が大きく出る', /写真なし/.test(await raw('A', '[data-i=x71]')) && await ev(`parseFloat(getComputedStyle(${q('A', '[data-i=x71] .ph.no>b')}).fontSize)`) >= 18);
+    await tap('A', '[data-a=sheet][data-i=x103]'); await tap('A', '#sheet [data-a=open]'); check('減る数が空の品：押すと数を決めずに、棚の数を聞く', await ev(`${q('A', '#count')}.open`) && await ev(`${q('A', '#cv')}.value`) === '' && /？/.test(await lt('A', 'x103')), await lt('A', 'x103')); await ev(`(${q('A', '#cv')}.value='30',1)`); await tap('A', '[data-a=cok]'); check('棚の数を入れると、その数になる', /残り\s*30/.test(await lt('A', 'x103')), await lt('A', 'x103'));
+    // --- 発注 ---
+    await tap('A', '[data-tab=order]'); const od = c => ev(`[...${P('A')}.document.querySelectorAll('.od${c}')].map(e=>e.querySelector('[data-a=order]').dataset.i).join()`);
+    check('発注する物に、発注ラインまで減った2品だけ。人が決める物は別に並び、赤い数字に入らない', (await od(':not(.man)')).split(',').sort().join() === 'x102,x11' && await od('.man') === 'x101' && await text('A', '#top i') === '2', [await od(':not(.man)'), await od('.man'), await text('A', '#top i')]);
+    check('人が決める物：残り・締切・入荷許容が出て、数の案は出ない（選ぶまで押せない）', /残り 0/.test(await text('A', '.od.man')) && /10:00/.test(await text('A', '.od.man')) && /入荷許容 3日/.test(await text('A', '.od.man')) && await text('A', '.od.man .stp b') === '—' && await ev(`${q('A', '.od.man [data-a=order]')}.disabled`), await text('A', '.od.man'));
+    await tap('A', '.od.man [data-a="q+"]'); check('＋を押すと、最低の数から始まる', await text('A', '.od.man .stp b') === '6'); await tap('A', '.od.man [data-a=order]');
+    await tap('A', '.od:not(.man) [data-a=order][data-i=x11]'); check('発注した物は「届くのを待つ」へ移る（ほかの端末でも）', await until(`${q('B', '#top i')}&&${q('B', '#top i')}.innerText==='1'`) && (await tap('B', '[data-tab=order]'), await ev(`${P('B')}.document.querySelectorAll('.wt').length`)) === 2, await text('B'));
+    await tap('B', '[data-a=arrive][data-i=x11]'); await ev(`(${q('B', '#cv')}.value='14',1)`); await tap('B', '[data-a=cok]'); await tap('B', '[data-tab=open]'); check('届いた：棚の数を入れると、残りがその数になる', /残り\s*14/.test(await lt('B', 'x11')), await lt('B', 'x11'));
+    // --- 費用 ---
+    await tap('A', '[data-tab=cost]'); await tap('A', '[data-kind="0"]'); const y11 = it('x11').price, y101 = it('x101').price * 6, f = v => v.toLocaleString('ja-JP') + '円';
+    check('費用：消耗品と定番に分かれ、人が決めた発注も入る', (await text('A', '[data-kind="0"]')).includes(f(y11)) && (await text('A', '[data-kind="1"]')).includes(f(y101)), await text('A', '.kinds'));
+    await type('A', '#plan', '10,000'); await tap('A', '[data-kind="1"]'); check('計画は別々に入る（片方に入れても、もう片方は空のまま）', /計画 10,000円/.test(await text('A', '[data-kind="0"]')) && /まだ空/.test(await text('A', '[data-kind="1"]')));
+    await tap('A', '[data-tab=open]'); await tap('A', '[data-tab=book]'); await tap('A', '[data-sub=book]'); await tap('A', '[data-cat="0"]'); await tap('A', '.card [data-a=info][data-i=x02]'); await tap('A', '#info [data-a=order]'); await tap('A', '[data-tab=cost]'); await tap('A', '[data-kind="0"]'); check('値段なしの品は「値段なし」。金額に入れず、件数を出す', /値段なしの発注が 1件/.test(await text('A')) && (await text('A', '[data-kind="0"]')).includes(f(y11)), await text('A', '.kinds'));
+    await tap('A', `[data-who="商品発注・店内厨房"]`); check('発注担当で切り替えると、その担当の分類だけになる', /商品発注・店内厨房 の発注/.test(await text('A', '.big')) && (await text('A', '.big')).includes(f(y11)) && /1回/.test(await text('A', '.big')), await text('A', '.big'));
+    // --- 詳細 ---
+    await tap('A', '[data-tab=book]'); await tap('A', '[data-cat="0"]'); await tap('A', '.card [data-a=info][data-i=x03]'); check('電話の品：バーコードを出さず、注文先と「番号なし」', !await ev(`!!${q('A', '#info svg')}`) && /試しの電話先/.test(await text('A', '#info')) && /番号なし/.test(await text('A', '#info'))); await closeT('A');
+    // --- 記録からもどす ---
+    await tap('A', '[data-sub=log]'); const lg = await ev(`${P('A')}.document.querySelectorAll('.log').length`); await tap('A', '.log [data-a=undo]'); check('記録からもどしても、記録は消えずに「もどした」と残る', await ev(`${P('A')}.document.querySelectorAll('.log').length`) === lg && /もどした/.test(await text('A', '.log.off')));
+    // --- 台帳の入れかえ ---
+    await sleep(1200); const before = await ev(`JSON.stringify(Object.entries(cloud.docs).filter(([k])=>/~r~shomo/.test(k)).map(([k,d])=>[k,d.d]))`); await seed({ v: 'v2', items: ITEMS.concat([1, 2, 3].map(n => ({ id: 'add' + n, code: '90099' + n, name: '後から足した品' + n, price: 50, cat: 8, t: 1 }))) }); await openF('C'); await until(`${P('C')}.__shomoReady`); await tap('C', '[data-tab=book]'); await tap('C', '[data-sub=book]');
+    check('台帳を入れかえた後：品が増え、使う品・残り・記録・担当はそのまま', new RegExp('台帳 ' + (ITEMS.length + 3) + '品のうち、使う品 17品').test(await text('C')) && await ev(`JSON.stringify(Object.entries(cloud.docs).filter(([k])=>/~r~shomo/.test(k)).map(([k,d])=>[k,d.d]))`) === before, (await text('C')).slice(0, 80)); await tap('C', '[data-tab=open]'); check('残りも前のまま', /残り\s*14/.test(await lt('C', 'x11')), await lt('C', 'x11'));
+    // --- 店の切りかえ・ほかの画面 ---
+    await ev(`(F_C.contentWindow.setCurrent('b'),1)`); check('店を切りかえると、もう片方の店は空から（混ざらない）', await until(`${P('C')}.__shomoReady&&/使う品がまだ/.test(${P('C')}.document.body.innerText)`)); await ev(`(F_C.contentWindow.setCurrent('a'),1)`); check('戻すと、元の店の数が出る', await until(`/残り\\s*14/.test(${q('C', '[data-a=sheet][data-i=x11] .left')}.textContent)`));
+    check('ほかの画面の入れ物には、何も書いていない', await ev(`!Object.keys(cloud.docs).some(k=>/~[a-z]~(ff|ws|cal|uriba)%7E/.test(k))`), await ev(`[...new Set(Object.keys(cloud.docs).map(k=>k.split('~').slice(1,3).join('~')))].join()`));
+    const ex = await ev(`(async()=>{const w=F_C.contentWindow,x=await w.Shomo.exportAll(w.V2APP.store(),'a');return [Object.keys(x.conf).filter(k=>k.startsWith('i:')).length,Object.keys(x.months).length,/試しの電話先|説明/.test(JSON.stringify(x))]})()`); check('控えの書き出しに、設定と記録が入る（台帳は入らない）', ex[0] === 17 && ex[1] === 1 && ex[2] === false, ex);
+    check('届いた字は、字として出る（HTML にしない）', await ev(`${P('C')}.document.querySelectorAll('#app script').length`) === 0);
+    check('画面のエラーが無い', !errs.length, errs.slice(0, 4)); ws.close();
+  } finally { br.kill(); server.close(); }
+}
+(async () => { try { await core(); if (!process.argv.includes('--core')) await screen(); } catch (e) { ng++; console.log('× 止まった', e); } console.log(`${count}件・× ${ng}件`); process.exitCode = ng ? 1 : 0; setTimeout(() => process.exit(), 500); })();

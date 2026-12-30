@@ -146,6 +146,7 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 <script src="ffspec.js?v=bfd4862d"></script>
 <script src="wsspec.js?v=e18d49d3"></script>
 <script src="tana.js?v=4419be9b"></script>
+<script src="shomospec.js?v=ba7ae206"></script>
 <template id="uriba-loader"><script src="uribaspec.js?v=a63770e4"></script></template>
 <style>
 /* ===== ホーム（線画・2026-10-26 店長「これで作ろう」）。見本帳：白い地・青 #1f5fbf・線 1.5px #d6e2f2・面 #f5f8fd・角 32/16/10px・字 BIZ UDPゴシック ===== */
@@ -207,6 +208,9 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 @media (min-width:521px) and (max-width:900px){ body.ws-compact .tab{padding:0 8px;font-size:12px;gap:4px} body.ws-compact .tab .emoji{font-size:14px} body.ws-compact .store-switcher{max-width:190px} body.ws-compact .sync span.txt{display:none} body.ws-compact .sync{padding:0 8px;min-width:40px;justify-content:center}
   body.ws-compact .sync[data-short]:not(.has):not(.err)::after{display:none}
 }   /* ホーム（10/27）：744〜810 幅で「👤 名前」が 保存の印の下に 隠れない */
+/* 2026-12-30：タブが7つになった。店の iPad の縦（970）と、744〜900 で、7つとも横に入れる（900 までは絵を出さず、字だけ） */
+@media (min-width:901px) and (max-width:1099px){ body.ws-compact .tab{padding:0 8px;font-size:12px;gap:4px} body.ws-compact .tab .emoji{font-size:14px} }
+@media (min-width:641px) and (max-width:900px){ body.ws-compact .tab{padding:0 7px} body.ws-compact .tab .emoji{display:none} }
 .sync.err.shelf-error{flex-shrink:0;background:#fff;border-color:#b42318;color:#b42318}
 .sync.err.shelf-error .dot{background:currentColor}
 @media (min-width:700px){
@@ -265,6 +269,7 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
   <button class="tab" data-sys="ws"><span class="emoji">📋</span>ワークスケジュール</button>
   <button class="tab" data-sys="cal"><span class="emoji">📅</span>カレンダー</button>
   <button class="tab" id="uriba-tab" data-sys="uriba" hidden style="display:none"><span class="emoji">🗺</span>売場直し</button>
+  <button class="tab" id="shomo-tab" data-sys="shomo"><span class="emoji">📦</span>消耗品</button><!-- 2026-12-30：消耗品と定番の、残り・発注・費用 -->
   <button class="tab" data-sys="names"><span class="emoji">👤</span>名前</button><!-- 5.27：ワークスケジュールの 画面の「名前の 窓」を 開く（合言葉つき） -->
   <span class="tab-note">ほかの画面は、順番に入ります</span>
 </nav>
@@ -321,6 +326,10 @@ const URIBA_CLEAN_ENABLED=true;
 const URIBA_SHELF_ENABLED=true;
 const SYSTEMS={ ff:{url:'./ff/index.html',label:'FF管理',spec:'ff'}, ws:{url:'./ws/index.html',label:'ワークスケジュール',spec:'ws'}, cal:{url:'./cal/index.html',label:'カレンダー',spec:'cal'}, uriba:{url:'./uriba/index.html',label:'売場直し',spec:'uriba'} };
 const VIEWS={ yosoku:{url:'./yosoku/index.html',label:'予測'} };   // 2026-12-29：見るだけの画面（保存する物が無い＝履歴・控えの書き出し・戻すの対象にしない）
+// 2026-12-30 消耗品。SYSTEMS に入れない理由：⚙ の「履歴・前の状態に戻す」は1日の束を丸ごと戻すので、ほかの端末が足した記録まで消える。もどすのは画面の中の「記録」から1件ずつ
+// 止める時は false にする（タブだけ消える）。下の「送り残し」を開く行は消さない（消すと、その端末の FF・WS の送信まで止まる）
+const SHOMO_ENABLED=true;
+if(SHOMO_ENABLED) VIEWS.shomo={url:'./shomo/index.html',label:'消耗品'};
 const BUILD=Date.now();
 const frames={};
 let shelfSaveState='';
@@ -795,6 +804,7 @@ function showSystem(sys, fromCleaning=false){
   if(sys==='uriba'&&!shelfAvailable()&&!fromCleaning&&!frames.uriba?.classList.contains('active')) sys=activeSys='home';
   window.dispatchEvent(new Event('uriba-visibilitychange'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.sys===sys));
+  { const n=$('tabs'), t=n.querySelector('.tab.active'); if(t&&n.scrollWidth>n.clientWidth) n.scrollLeft=t.offsetLeft-n.offsetLeft-(n.clientWidth-t.offsetWidth)/2; }   // スマホの幅では 横に送る：開いているタブを 見える所へ
   Object.values(frames).forEach(f=>f.classList.remove('active'));
   if(store)renderStatus(store.status());
   const hb=$('home'); if(hb) hb.classList.toggle('on',sys==='home');   // ホーム：中の画面は 消さずに 隠すだけ
@@ -887,6 +897,8 @@ async function start(pass){
     script.onload=script.onerror=resolve;
     document.head.appendChild(script);
   }) : Promise.resolve();
+  // 消耗品の送り残し：前に閉じた時に送れなかった分があれば、入れ物を開いて送る（開かないと、後ろに並ぶ FF・WS の分も送られない）
+  if(window.Shomo) new Set(store.outbox.map(op=>op.coll).filter(n=>/^shomo~/.test(n))).forEach(n=>{ const [,sid,ym]=n.split('~'); Shomo.open(store,sid,ym); });
   // 店舗の一覧がまだ無ければ、この端末の いまのアプリの一覧（名前だけ）を写す。いまのアプリ側は読むだけ
   if(meta.synced&&!stores().length){
     let old=[]; try{ old=JSON.parse(ls('global_stores')||'[]')||[]; }catch(_){}
@@ -977,6 +989,7 @@ async function onHistoryClick(ev){
 async function doExport(){
   const out={app:'店舗運営管理システム v2',savedAt:new Date().toISOString(),storeId:curStore,stores:stores(),data:{}};
   for(const sys of Object.keys(SYSTEMS)){ if(sys==='uriba'&&!uribaAvailable())continue; const c=await window.V2APP.open(sys); out.data[sys]=c.getState(); }
+  if(SHOMO_ENABLED&&window.Shomo) out.data.shomo=await Shomo.exportAll(store,curStore);   // 台帳と写真は入れない（社外の人に見せない物）
   if(out.data.uriba && uribaAvailable()){
     const initial=Uriba.initialMap(stores().find(item=>item.id===out.storeId)?.name);
     const cells=[...(initial?.cells ?? []), ...(out.data.ws?.amMap?.cells ?? [])]
@@ -992,6 +1005,7 @@ async function doExport(){
 }
 
 document.addEventListener('DOMContentLoaded',()=>{
+  if(!SHOMO_ENABLED) $('shomo-tab').remove();
   $('tabs').addEventListener('click',e=>{ const t=e.target.closest('.tab'); if(!t) return; if(t.dataset.sys==='names') return openNames(); showSystem(t.dataset.sys); });
   $('home').addEventListener('click',hmClick); $('hm-ov').addEventListener('click',hmOvClick);
   setInterval(()=>{ if(activeSys==='home'&&!document.hidden) hmRender(); },20000);
