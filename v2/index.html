@@ -989,7 +989,7 @@ async function onHistoryClick(ev){
 async function doExport(){
   const out={app:'店舗運営管理システム v2',savedAt:new Date().toISOString(),storeId:curStore,stores:stores(),data:{}};
   for(const sys of Object.keys(SYSTEMS)){ if(sys==='uriba'&&!uribaAvailable())continue; const c=await window.V2APP.open(sys); out.data[sys]=c.getState(); }
-  if(SHOMO_ENABLED&&window.Shomo) out.data.shomo=await Shomo.exportAll(store,curStore);   // 台帳と写真は入れない（社外の人に見せない物）
+  if(SHOMO_ENABLED&&window.Shomo){ const x=await Shomo.exportAll(store,curStore); if(Object.keys(x.conf).length) out.data.shomo=x; }   // 使い始めた店だけ。台帳と写真は入れない（社外の人に見せない物）
   if(out.data.uriba && uribaAvailable()){
     const initial=Uriba.initialMap(stores().find(item=>item.id===out.storeId)?.name);
     const cells=[...(initial?.cells ?? []), ...(out.data.ws?.amMap?.cells ?? [])]
