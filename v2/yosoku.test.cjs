@@ -108,14 +108,14 @@ const kinds=()=>sent.map(s=>s.id.slice(64)).join();
   // --- ホーム ---
   const row=()=>ev(`JSON.stringify([...document.querySelectorAll('.hm-ic')].map(e=>{const r=e.getBoundingClientRect();return [e.dataset.hm,Math.round(r.top),r.left>=0&&r.right<=innerWidth]}))`).then(JSON.parse);
   const r1=await row();
-  check('今までの並びはそのまま・後ろに「予測」「在庫」',r1.map(x=>x[0]).join()==='ws,ff,cal,crew,kit,yosoku,shomo'&&await ev(`document.querySelector('[data-hm=yosoku]').textContent.trim()`)==='予測',r1);
+  check('厨房は外れ、予定は「カレンダー」に・ほかの並びはそのまま（2026-12-31 れんさん）',r1.map(x=>x[0]).join()==='ws,ff,cal,crew,yosoku,shomo'&&await ev(`document.querySelector('[data-hm=cal]').textContent.trim()`)==='カレンダー'&&await ev(`document.querySelector('[data-hm=yosoku]').textContent.trim()`)==='予測',r1);
   const fits=[];for(const [w,h] of [[1100,800],[1143,787],[1407,898]]){await size(w,h);const r=await row();fits.push(r.every(x=>x[1]===r[0][1]&&x[2]));}
   check('横の画面では、7つが横1列に収まる',fits.every(Boolean),fits);
   // 2026-12-31 れんさん「ここにアイコンが欲しい在庫の」「予測はタブにも欲しい」
   const nara=[];for(const boss of [0,1])for(const [w,h] of [[390,844],[744,1133],[820,1180],[970,1335],[1024,768],[1143,787],[1407,898]]){await ev(`_hmBossUntil=${boss?'Date.now()+600e3':0};hmRender();{const u=document.getElementById('uriba-tab');u.hidden=false;u.style.display='';}1`);await size(w,h);if(!boss)await shot('0b_8つのタブ',w,h);
     nara.push([boss,w,...await ev(`JSON.stringify((()=>{const R=[...document.querySelectorAll('.hm-ic')].map(e=>e.getBoundingClientRect()),n=document.getElementById('tabs'),N=n.getBoundingClientRect(),T=[...n.querySelectorAll('.tab')].filter(t=>t.offsetWidth).map(t=>t.getBoundingClientRect());let kasanari=0;R.forEach((a,i)=>R.forEach((b,k)=>{if(k>i&&a.right>b.left+1&&b.right>a.left+1&&a.bottom>b.top+1&&b.bottom>a.top+1)kasanari++;}));return [R.length,R.every(r=>r.left>=0&&r.right<=innerWidth),kasanari,T.length,T.every(r=>r.left>=N.left-1&&r.right<=N.right+1),document.documentElement.scrollWidth<=innerWidth]})())`).then(JSON.parse)]);}
   await ev('_hmBossUntil=0;hmRender();1');await size(1143,787);
-  check('ホームのアイコン（クルー7・店長9）が、7つの大きさで重ならず・はみ出さない',nara.every(x=>x[2]===(x[0]?9:7)&&x[3]&&x[4]===0&&x[7]),nara);
+  check('ホームのアイコン（クルー6・店長8）が、7つの大きさで重ならず・はみ出さない',nara.every(x=>x[2]===(x[0]?8:6)&&x[3]&&x[4]===0&&x[7]),nara);
   check('上の並びが、744 の幅から全部見える',nara.filter(x=>x[1]>=744).every(x=>x[5]===8&&x[6]),nara);
   check('ホームの「在庫」で在庫が開き、上の並びも「在庫」が選ばれる',await ev(`document.querySelector('[data-hm=shomo]').click();1`)&&await until(`activeSys==='shomo'&&frames.shomo.classList.contains('active')&&document.querySelector('.tab.active').id==='shomo-tab'`));
   check('上の並びの「予測」で予測が開く。ホームに戻れる',await ev(`document.querySelector('.tab[data-sys=yosoku]').click();1`)&&await until(`activeSys==='yosoku'&&frames.yosoku.classList.contains('active')&&!frames.shomo.classList.contains('active')&&document.querySelector('.tab.active').dataset.sys==='yosoku'`)&&await ev(`document.querySelector('.tab[data-sys=home]').click();activeSys==='home'`));

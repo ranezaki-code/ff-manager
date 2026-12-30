@@ -440,7 +440,9 @@ const HM_ICON={
  shomo:'<path d="M8 17l16-8 16 8v16l-16 8-16-8z"/><path d="M8 17l16 8 16-8M24 25v16"/><path d="M16 13l16 8v6"/>',
  set:'<path d="M8 14h32M8 24h32M8 34h32"/><circle cx="17" cy="14" r="4" fill="#f5f8fd"/><circle cx="31" cy="24" r="4" fill="#f5f8fd"/><circle cx="21" cy="34" r="4" fill="#f5f8fd"/>'};
 // 初期の並び（店の設定が無い店）。boss＝店長の時だけ出す
-const HM_DEFAULT=[{k:'ws',name:'やること',badge:'late',on:1},{k:'ff',name:'FF',badge:'ffnext',on:1},{k:'cal',name:'予定',badge:'none',on:1},{k:'crew',name:'クルー',badge:'none',on:1},{k:'kit',name:'厨房',badge:'none',on:1},{k:'adm',name:'管理',badge:'none',on:1,boss:1},{k:'set',name:'設定',badge:'none',on:1,boss:1},{k:'yosoku',name:'予測',badge:'none',on:1},{k:'shomo',name:'在庫',badge:'none',on:1}];   // 予測は 2026-12-29。今ある並びを変えないよう いちばん後ろ
+const HM_DEFAULT=[{k:'ws',name:'やること',badge:'late',on:1},{k:'ff',name:'FF',badge:'ffnext',on:1},{k:'cal',name:'カレンダー',badge:'none',on:1},{k:'crew',name:'クルー',badge:'none',on:1},{k:'kit',name:'厨房',badge:'none',on:0},{k:'adm',name:'管理',badge:'none',on:1,boss:1},{k:'set',name:'設定',badge:'none',on:1,boss:1},{k:'yosoku',name:'予測',badge:'none',on:1},{k:'shomo',name:'在庫',badge:'none',on:1}];   // 予測は 2026-12-29。今ある並びを変えないよう いちばん後ろ
+// 2026-12-31 れんさん「厨房のアイコン消していいよ。カレンダーのアイコンがないかな」。これより前に保存した店の並びにも 効かせる（この後に 店長が 設定で 選び直したら、そちらを 守る）
+const HM_1231=Date.parse('2026-12-31T05:53:00+09:00');
 const HM_BADGES={none:'出さない',late:'おくれの数',ffnext:'FF の次の時間帯',left:'のこりの作業の数'};
 const HM_FF_SLOTS=[6,10,14,17];   // FF の時間帯の始まり（ff/index.html の checkCurrentSlot と同じ）
 let _hmBossUntil=0; const _hmWsEmpty={};
@@ -449,7 +451,7 @@ function hmBoss(){ const b=Date.now()<_hmBossUntil; if(!b&&_hmPw) _hmPw=''; retu
 function hmSvg(k,w){ return `<svg viewBox="0 0 48 48" fill="none" stroke="#1f5fbf" stroke-width="${w||2.4}" stroke-linecap="round" stroke-linejoin="round">${HM_ICON[k]||HM_ICON.set}</svg>`; }
 function hmCfg(){   // 店の設定（無ければ 初期の並び）。足りない物は 初期の並びから 補う
   const m=meta?meta.getState():{}, c=m['home_'+curStore], got=(c&&Array.isArray(c.icons))?c.icons.filter(x=>x&&HM_ICON[x.k]):[];
-  const ks=got.map(x=>x.k), out=got.map(x=>Object.assign({},HM_DEFAULT.find(d=>d.k===x.k)||{},x));
+  const ks=got.map(x=>x.k), old=!(c&&c.at>=HM_1231), out=got.map(x=>Object.assign({},HM_DEFAULT.find(d=>d.k===x.k)||{},x,old&&x.k==='kit'?{on:0}:{},old&&x.k==='cal'&&x.name==='予定'?{name:'カレンダー'}:{}));
   HM_DEFAULT.forEach(d=>{ if(ks.indexOf(d.k)<0) out.push(Object.assign({},d)); });
   return SHOMO_ENABLED?out:out.filter(x=>x.k!=='shomo');
 }
@@ -574,7 +576,7 @@ function hmSetDraw(){
   ${e.icons.map((x,i)=>`<div class="hm-srow${x.on?'':' off'}"><span class="hm-mv"><button data-o="up" data-i="${i}" type="button">▲</button><button data-o="dn" data-i="${i}" type="button">▼</button></span><span class="hm-sti">${hmSvg(x.k,2.6)}</span>
    <input type="text" data-f="name" data-i="${i}" value="${escapeHtml(x.name)}" maxlength="12"><select data-f="badge" data-i="${i}">${Object.keys(HM_BADGES).map(b=>`<option value="${b}"${b===x.badge?' selected':''}>${HM_BADGES[b]}</option>`).join('')}</select>
    <button class="hm-sw${x.on?'':' o'}" data-o="tg" data-i="${i}" type="button" aria-label="出す" ${x.k==='set'?'disabled title="設定は 消せません"':''}></button></div>`).join('')}
-  <p>${'設定'}・${'管理'} は 店長のホームだけに 出ます。厨房の無い店は 厨房を「出さない」に。</p>
+  <p>${'設定'}・${'管理'} は 店長のホームだけに 出ます。厨房は 使う店だけ「出す」に。</p>
   <div class="hm-foot"><div class="hm-msg" id="hm-msg"></div><div class="hm-row2"><button class="hm-btn p" data-o="save" type="button">保存する</button><button class="hm-btn" data-o="x" type="button">やめる</button></div></div>`);
   $('hm-box').oninput=ev=>{ const t=ev.target, i=+t.dataset.i; if(t.dataset.f==='name') _hmEdit.icons[i].name=t.value; else if(t.dataset.f==='badge') _hmEdit.icons[i].badge=t.value; else if(t.dataset.f==='sname') _hmEdit.name=t.value; };
   $('hm-box').onchange=$('hm-box').oninput;
