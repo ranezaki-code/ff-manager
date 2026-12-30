@@ -199,8 +199,9 @@ dialog{border:0;border-radius:16px;padding:0;width:min(94vw,560px);max-height:92
     if (!BOOK) { app.innerHTML = noBook(); return; }
     app.innerHTML = { open: vOpen, order: vOrder, cost: vCost, book: vBook }[ui.tab](); look();
   }
+  const bookIn = '<input type="file" id="bookfile" accept=".json" hidden><p id="bookmsg" role="status"></p>';
   const noBook = () => bookErr ? `<div class="empty"><h2>台帳を読み込めませんでした</h2><p>${esc(bookErr)}</p><button type="button" class="sub" data-a="retry">もう一度 読む</button></div>`
-    : `<div class="empty"><h2>台帳がまだ入っていません</h2><p>店長が、台帳のファイルを1回だけ入れると使えます。入れた台帳は、同じ合言葉の端末だけで見られます。</p><button type="button" class="main" data-a="bookin">台帳のファイルを選ぶ（店長）</button><input type="file" id="bookfile" accept=".json" hidden><p id="bookmsg" role="status"></p></div>`;
+    : `<div class="empty"><h2>台帳がまだ入っていません</h2><p>店長が、台帳のファイルを1回だけ入れると使えます。入れた台帳は、同じ合言葉の端末だけで見られます。</p><button type="button" class="main" data-a="bookin">台帳のファイルを選ぶ（店長）</button>${bookIn}</div>`;
 
   // 開けた（クルーが押す画面）
   const leftT = i => { const n = nowLeft(i); return n === null ? `<b>？</b><span>${st(i).stock === null ? 'まだ 数えていません' : '数え直してください'}</span>` : `<b class="${n ? '' : 'r'}">${n}</b>`; };
@@ -288,7 +289,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(94vw,560px);max-height:92
   const hit = c => { const q = norm(ui.find); return !q || norm(c.name + ' ' + c.code + ' ' + (c.jan || '')).includes(q); };
   function sBook() {
     const B = BOOK.filter(c => (!ui.f || (ui.f === 'using' ? cfgOf(c.id).use : ui.f === 'bad' ? c.seen && c.use !== '○' : c[ui.f])) && hit(c)), R = B.filter(c => inCat(cat(c.id)));
-    return `<h2 style="margin-bottom:10px">台帳 ${BOOK.length}品のうち、使う品 ${used().length}品</h2>${finder()}<div class="pick">${FL.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${ui.f === k}">${n}</button>`).join('')}</div>${catBar(q => B.filter(c => q(cat(c.id))).length)}<div class="grid">${R.slice(0, ui.shown).map(c => { const u = cfgOf(c.id).use; return `<article class="card">${photo(c.id, c.end ? '<span class="fuda r">無くなり次第カット</span>' : '')}<div class="bd"><div class="nm">${esc(c.name)}</div><div class="code">${esc(c.code || '番号なし')}${c.tel ? '・電話で注文' : ''}</div>${c.note ? '<span class="fuda">読み取り確認</span>' : ''}${seen(c)}<div class="price">${priceT(c)}<span class="note">${esc(c.pack || '')}</span></div><button type="button" class="${u ? '' : 'sub'}" data-a="${u ? 'unuse' : 'use'}" data-i="${esc(c.id)}" aria-pressed="${!!u}">${u ? '✓ 使う' : '使う'}</button></div></article>`; }).join('') || '<p class="empty">見つかりません。</p>'}</div>${R.length > ui.shown ? `<button type="button" class="sub" style="width:100%;margin-top:12px" data-a="more">つづきを出す（あと ${R.length - ui.shown}品）</button>` : ''}`;
+    return `<h2 style="margin-bottom:10px">台帳 ${BOOK.length}品のうち、使う品 ${used().length}品</h2>${finder()}<div class="pick">${FL.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${ui.f === k}">${n}</button>`).join('')}</div>${catBar(q => B.filter(c => q(cat(c.id))).length)}<div class="grid">${R.slice(0, ui.shown).map(c => { const u = cfgOf(c.id).use; return `<article class="card">${photo(c.id, c.end ? '<span class="fuda r">無くなり次第カット</span>' : '')}<div class="bd"><div class="nm">${esc(c.name)}</div><div class="code">${esc(c.code || '番号なし')}${c.tel ? '・電話で注文' : ''}</div>${c.note ? '<span class="fuda">読み取り確認</span>' : ''}${seen(c)}<div class="price">${priceT(c)}<span class="note">${esc(c.pack || '')}</span></div><button type="button" class="${u ? '' : 'sub'}" data-a="${u ? 'unuse' : 'use'}" data-i="${esc(c.id)}" aria-pressed="${!!u}">${u ? '✓ 使う' : '使う'}</button></div></article>`; }).join('') || '<p class="empty">見つかりません。</p>'}</div>${R.length > ui.shown ? `<button type="button" class="sub" style="width:100%;margin-top:12px" data-a="more">つづきを出す（あと ${R.length - ui.shown}品）</button>` : ''}<div class="sec"><button type="button" data-a="bookin">台帳のファイルを選ぶ（店長・品を足す時）</button>${bookIn}<p class="note">入れかえても、使う品・残り・記録・担当は変わりません。</p></div>`;
   }
   function sNum() {
     const L = used().filter(i => hit(C[i])), f = (i, k, n, v, num = true, w = '', ph = '空') => `<label class="${w}">${n}<input ${num ? 'class="n" inputmode="numeric"' : ''} data-n="${k}" data-i="${esc(i)}" value="${esc(v ?? '')}" placeholder="${ph}"></label>`;
@@ -355,7 +356,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(94vw,560px);max-height:92
   });
   document.addEventListener('change', async ev => {
     const x = ev.target, D = x.dataset;
-    if (x.id === 'bookfile') { const f = x.files[0], m = $('#bookmsg'); if (!f) return; try { m.textContent = '読んでいます…'; await M.writeBook(store, JSON.parse(await f.text()), (n, all) => { m.textContent = `写真を入れています ${n} / ${all}（この画面を閉じないでください）`; }); await book(); draw(); } catch (e) { m.textContent = '入れられませんでした：' + e.message + '。もう一度選ぶと、最初からやり直します。'; } return; }
+    if (x.id === 'bookfile') { const f = x.files[0], say = t => { const m = $('#bookmsg'); if (m) m.textContent = t; }; if (!f) return; try { say('読んでいます…'); await M.writeBook(store, JSON.parse(await f.text()), (n, all) => say(`写真を入れています ${n} / ${all}（この画面を閉じないでください）`)); await book(); draw(); toast(`台帳が入りました<br>${BOOK.length}品`); } catch (e) { say('入れられませんでした：' + e.message + '。もう一度選ぶと、最初からやり直します。'); } return; }
     if (x.id === 'plan') { const v = num(x.value); M.setConf(store, sid, 'plan:' + ui.ym + (ui.kind ? ':t' : ''), { yen: v }); x.blur(); read(); draw(); return; }
     if (D.own !== undefined) { M.setConf(store, sid, 'own:' + D.own, { n: x.value.trim().slice(0, 30) }); read(); return; }
     if (!D.n) return;
