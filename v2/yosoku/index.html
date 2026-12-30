@@ -111,6 +111,10 @@ h1{font-size:21px;line-height:1.35;margin:4px 0 8px}h1 small{font-size:16px;marg
 }
 /* 縦の iPad：地図を幅いっぱいにして、その時間の事は下に2列で大きく出す（2026-12-30 れんさん「縦画面だと下の余白がすごい」） */
 @media(orientation:portrait) and (min-width:700px){.day1{grid-template-columns:minmax(0,1fr);gap:14px}.side{columns:2;column-gap:32px;border-top:2px solid var(--line);padding-top:12px}.side>*{break-inside:avoid}.side h2{font-size:18px;margin-top:0;padding-top:4px}.side li{font-size:17px;padding:7px 0 7px 28px}.n1 strong{font-size:58px}.n1 strong i{font-size:22px}.n1 em{font-size:18px}.side small{font-size:15.5px}.n2 svg{width:60px;height:50px}.n2 b{font-size:20px}.n4{font-size:17px}.n3 strong{font-size:34px}.n3 em{font-size:17px}.mh dd{font-size:23px}.mh dt{font-size:14px}.pin{max-width:186px;font-size:14px}.pin b{font-size:15.5px}.pin .dia{font-size:13.5px}.pin.me strong{font-size:21px}h1{font-size:23px}}
+/* 英語：日本語のじゃまをしない、小さく薄い字（2026-12-30 れんさん「邪魔にならない程度にちっちゃく薄く英語も」） */
+.en{display:block;font-size:12px;line-height:1.3;font-weight:400;color:#7586a0;letter-spacing:0}.en.i{display:inline;margin-left:5px}
+.dsel .en{font-size:11px;margin-left:3px}.go .en{font-size:11px;line-height:1.1}h1 .en{font-size:13px}.side h2 .en,.side .n2 .en{font-size:12.5px}.pin .en{font-size:10.5px}.pin.off .en{color:#d5dce5}.pin.me .en{color:#cfe2f7;line-height:1.1}.mada .en{font-size:14px;margin-top:2px}
+@media(max-width:620px){.en{font-size:11px}.dsel .en{display:block;margin:0;font-size:10px;line-height:1.1}.pin:not(.me) .en{display:none}.pin.me .en{font-size:9px}}
 /* スマホの日のボタンは幅が足りないので、計画との差は下の表だけに出す */
 @media(max-width:620px){.dsel button u+u{display:none}}
 @media(prefers-reduced-motion:reduce){.fr,.ln.car,.fl{animation:none!important}.kd,#y-yoru{transition:none}}
@@ -203,7 +207,12 @@ function redraw(){
 const sora=k=>{ if(!k)return ''; const y=/雪/.test(k),a=/雨/.test(k),h=/晴/.test(k),c=/曇|くもり/.test(k); return '<svg viewBox="0 0 48 40" aria-hidden="true">'+(h?'<circle cx="'+(c||y||a?16:24)+'" cy="16" r="9" fill="#f0a400"/>':'')+(c||y||a?'<path d="M14 28a8 8 0 0 1 1-16 11 11 0 0 1 21 3 7 7 0 0 1 0 13z" fill="#8fa3ba"/>':'')+(y?'<g fill="#3f8fd6"><circle cx="17" cy="35" r="2.6"/><circle cx="25" cy="35" r="2.6"/><circle cx="33" cy="35" r="2.6"/></g>':a?'<path d="M18 31l-3 7M26 31l-3 7M34 31l-3 7" stroke="#0b5fb5" stroke-width="2.6"/>':'')+'</svg>'; };
 const tS=v=>{ const m=Math.round(v*60); return Math.floor(m/60)+':'+p2(m%60); };
 const DR=x=>x.dir==='up'?'kin':x.dir==='down'?(x.kind==='競合'?'kout':'knon'):'kmix', YA=x=>x.dir==='up'?'↑':x.dir==='down'?'↓':'？';
-const goBtn=t=>'<button class="go" type="button" data-go="1"'+(busy?' disabled':'')+'>'+(busy?'受け取っています…':t)+'</button>';
+// 英語（画面の決まった言葉だけ。出来事の名前は日本語のまま、種類と「増える・減る」を英語で添える）
+const en=(t,i)=>t?'<bdi class="en'+(i?' i':'')+'" lang="en">'+esc(t)+'</bdi>':'', dowE=s=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(s+'T00:00:00Z').getUTCDay()];
+const KE={'学校・会社':'School / work','競合':'Other shops','交通':'Transport','お金':'Money','行事':'Event','天気':'Weather','テレビ':'TV','観光':'Tourism','宿':'Hotel','健康':'Health','働く人':'Workers','突発':'Emergency','本部の促進':'Promotion','本部の販促':'Promotion'};
+const dekiE=x=>(KE[x.kind]?KE[x.kind]+': ':'')+(x.dir==='up'?'more customers':x.dir==='down'?'fewer customers':'could go either way');
+const soraE=k=>{ if(!k)return ''; const t=String(k).replace('時々やむ',' on and off').replace(/のち/g,', then ').replace(/時々|一時/g,', at times ').replace(/くもり|曇り|曇/g,'cloudy').replace(/晴れ|晴/g,'sunny').replace(/大雪/g,'heavy snow').replace(/大雨/g,'heavy rain').replace(/雪/g,'snow').replace(/雨/g,'rain').replace(/か(?=snow|rain)/g,' or '); return /[^\x00-\x7f]/.test(t)?'':t[0].toUpperCase()+t.slice(1); };
+const goBtn=t=>'<button class="go" type="button" data-go="1"'+(busy?' disabled':'')+'>'+(busy?'受け取っています…':t+en('Update'))+'</button>';
 function status(){
   const w=W[week], late=pc&&Date.now()-pc.t>2*3600e3, L=[];
   if(err)L.push('<span class="w">'+esc(err)+'</span>'); else if(note)L.push('<b>'+esc(note)+'</b>');
@@ -221,14 +230,14 @@ function draw(keep){
   if(!s){ app.innerHTML='<div class="mada"><h1>この店の予測は、ありません</h1><p>予測があるのは、松本新村店と信濃大町駅前店です。</p></div>'; return; }
   if(!B){
     const none=!busy&&!err&&!weeks().length;
-    app.innerHTML='<div class="mada" role="status"><h1>'+(busy?'予測を受け取っています…':err?esc(err):'まだ届いていません')+'</h1>'
+    app.innerHTML='<div class="mada" role="status"><h1>'+(busy?'予測を受け取っています…'+en('Loading…'):err?esc(err)+en('Could not load. Please try again.'):'まだ届いていません'+en('Not ready yet'))+'</h1>'
       +(none?'<p>PC がついていれば、10分ごとに届きます。</p>'+(pc?'<p>PC が最後に確かめた時刻：'+ji(pc.t)+(pc.bad&&Object.keys(pc.bad).length?'<br>PC で予測を準備しているところです。':'')+'</p>':'<p>まだ、PC から1回も届いていません。</p>'):err?'<p>つながる所で、もう一度押してください。</p>':'')
       +(weeks().length>1?'<div class="wk" style="justify-content:center;margin-top:12px">'+wkBtns()+'</div>':'')+goBtn('今すぐ更新')+'</div>'; return;
   }
   const d=B.days.find(q=>q.date===day)||B.days[0], S=mode&&M[week]&&M[week].j.moto===W[week].sha&&M[week].j.stores[s]||null, U=S?S.days:[];
   app.innerHTML='<div class="bar"><div class="wk" role="group" aria-label="週を選ぶ">'+wkBtns()+'</div><div class="st" role="status">'+status()+'</div>'+goBtn('今すぐ更新')+'</div>'
-    +'<div class="dsel" role="group" aria-label="日を選ぶ">'+B.days.map(q=>{ const k=q.by.map(z=>z.sky), sky=k.find(z=>/雪/.test(z))||k.find(z=>/雨/.test(z))||k[1]||q.sky; return '<button type="button" data-d="'+esc(q.date)+'" aria-pressed="'+(q===d)+'">'+sora(sky)+'<span><b>'+md(q.date)+'</b>'+dow(q.date)+(q.date===T?'<em>今日</em>':'')+'<strong>'+yen(q.k)+'<i>人</i></strong>'+uri1(U.find(z=>z.date===q.date))+'</span></button>'; }).join('')+'</div>'
-    +'<h1>'+md(d.date)+'（'+dow(d.date)+'）の人の流れ'+(d.one?'<small>'+esc(d.one)+'</small>':'')+'</h1>'
+    +'<div class="dsel" role="group" aria-label="日を選ぶ">'+B.days.map(q=>{ const k=q.by.map(z=>z.sky), sky=k.find(z=>/雪/.test(z))||k.find(z=>/雨/.test(z))||k[1]||q.sky; return '<button type="button" data-d="'+esc(q.date)+'" aria-pressed="'+(q===d)+'">'+sora(sky)+'<span><b>'+md(q.date)+'</b>'+dow(q.date)+en(dowE(q.date),1)+(q.date===T?'<em>今日</em>':'')+'<strong>'+yen(q.k)+'<i>人</i></strong>'+uri1(U.find(z=>z.date===q.date))+'</span></button>'; }).join('')+'</div>'
+    +'<h1>'+md(d.date)+'（'+dow(d.date)+'）の人の流れ'+(d.one?'<small>'+esc(d.one)+'</small>':'')+en('Customer flow on '+dowE(d.date)+' '+md(d.date))+'</h1>'
     +'<section class="day1"><div>'+chizu(B,d)+'</div><div class="side" id="y-side"></div></section>'+(mode?'<section class="hyo" id="y-hyo"></section>':'');
   X={B,d,m:U.find(z=>z.date===d.date)||null}; hyo(); move(); window.scrollTo(0,y);
 }
@@ -268,7 +277,7 @@ function chizu(B,d){
     +C.labels.map(q=>'<text class="lb'+(q[3]==='river'?' river':'')+'" x="'+N(q[1])+'" y="'+N(q[2])+'">'+esc(q[0])+'</text>').join('')
     +B.places.filter(p=>p.px).map(p=>'<path d="M'+N(p.px)+' '+N(p.py)+'L'+N(p.x)+' '+N(p.y)+'" stroke="#5f7189" stroke-width="2"/><circle cx="'+N(p.px)+'" cy="'+N(p.py)+'" r="6" fill="#5f7189"/>').join('')
     +'<rect id="y-yoru" width="'+w+'" height="'+h+'" fill="#0c1f45" opacity="0"/><g id="y-fl"></g><g id="y-dot">'+dots+'</g></svg><div class="fr" id="y-fr"></div><div id="y-pin"></div><small class="cr">'+esc(C.credit)+'</small></div>'
-    +'<p class="lg"><span><i></i>店に来る</span><span><i class="kout"></i>ほかへ流れる</span><span><i class="kmix"></i>どちらとも言えない</span><span><u></u>点1つ＝客1人（来る方向は分かりません）</span>'+(B.road?'<span>道の点＝'+esc(B.road.name)+'の車の数（2021年の平日）</span>':'')+'</p>';
+    +'<p class="lg"><span><i></i>店に来る'+en('To our store',1)+'</span><span><i class="kout"></i>ほかへ流れる'+en('To other shops',1)+'</span><span><i class="kmix"></i>どちらとも言えない'+en('Either way',1)+'</span><span><u></u>点1つ＝客1人（来る方向は分かりません）'+en('1 dot = 1 customer',1)+'</span>'+(B.road?'<span>道の点＝'+esc(B.road.name)+'の車の数（2021年の国の調査。予測の計算には使っていません）'+en('Cars on the road',1)+'</span>':'')+'</p>';
 }
 // つまみが動くたびに、変わった所だけ直す
 function move(){
@@ -288,15 +297,15 @@ function move(){
   const ac=d.p.map((p,i)=>p.f.map(j=>d.f[j]).filter(x=>x&&now.includes(x)&&!(op[i]==='x'&&!p.ak.length&&/休み/.test(x.name))));   // 「休み」の札が出ている店に、同じ事を2回書かない
   $('y-fl').innerHTML=P.map((p,i)=>{ const m={}; ac[i].forEach(x=>{ const kd=DR(x); if(kd!=='knon')m[kd]=Math.max(m[kd]||0,x.conf||1); }); if(op[i]==='x')delete m.kout; const e=Object.entries(m); return e.map(([kd,c],j)=>ar(p,kd,j,e.length,c)).join(''); }).join('');
   $('y-pin').innerHTML=P.map((p,i)=>{ const {hr,ak}=d.p[i], o=op[i], ds=p.id==='eki'?nx.map(a=>'<span class="dia'+(Math.abs(a[0]-v)<=.17?' now':'')+'">'+esc(a[1])+' '+esc(a[2])+'</span>').join(''):'';
-    const st=!hr?'':o==='o'?'<i>開いている（</i>'+tS(ak[1])+'まで<i>）</i>':o==='x'?(ak.length?(v<ak[0]?'閉店中（'+tS(ak[0])+'から）':'閉店'):'休み'):esc(hr);
+    const st=!hr?'':o==='o'?'<i>開いている（</i>'+tS(ak[1])+'まで<i>）</i>':o==='x'?(ak.length?(v<ak[0]?'閉店中（'+tS(ak[0])+'から）'+en('Closed',1):'閉店'+en('Closed',1)):'休み'+en('Closed',1)):esc(hr);
     return '<div class="pin'+(p.id==='eki'?' eki':'')+(o==='x'?' off':'')+(ac[i].length||hr||ds?'':' q')+(p.far?' far':'')+'" style="left:clamp(var(--cx),'+p.x/B.map.w*100+'%,calc(100% - var(--cx)));top:clamp(var(--cy),'+p.y/B.map.h*100+'%,calc(100% - var(--cy)))"><b>'+esc(p.name)+'</b>'+(st?'<em'+(o==='x'?'':' class="o"')+'>'+st+'</em>':'')+(p.far?'<small>'+N(p.km)+'km</small>':'')+ac[i].slice(0,ds?1:2).map(x=>'<span class="'+DR(x)+'">'+esc(x.name)+'</span>').join('')+ds+'</div>'; }).join('')
-    +'<div class="pin me" style="left:'+me.x/B.map.w*100+'%;top:'+me.y/B.map.h*100+'%"><b>うちの店</b><strong>'+N(q[0])+'人</strong></div>';
+    +'<div class="pin me" style="left:'+me.x/B.map.w*100+'%;top:'+me.y/B.map.h*100+'%"><b>うちの店'+en('Our store')+'</b><strong>'+N(q[0])+'人</strong></div>';
   const df=q[0]-q[1], ru=d.H.slice(0,h).reduce((a,z)=>a+z[0],0), w=dow(d.date), hb=Math.floor(h/6)*6;
-  $('y-side').innerHTML='<div class="n1"><small>'+h+'時台の客数（予測）</small><strong>'+N(q[0])+'<i>人</i></strong><em class="'+(df<0?'n':df>0?'p':'')+'">'+(df?'ふだんの'+w+'曜より '+(df>0?'+':'−')+Math.abs(df)+'人':'ふだんの'+w+'曜と同じ')+'</em><small>'+h+'時までの合計 '+yen(ru)+'人／1日 '+yen(d.k)+'人</small></div>'+uriSide(h)
-    +'<div class="n2">'+sora(b.sky)+'<p><b>'+esc(b.sky||'予報なし')+'</b><small>'+(b.pop==null?'':'降る確率 '+N(b.pop)+'%')+(sn>=1?'　雪 '+sn+'cm':mm>0?'　雨 '+mm+'mm':'')+'（'+hb+'〜'+(hb+6)+'時）</small></p></div>'
-    +(n?'<p class="n4">'+esc(B.road.name)+' <b>'+yen(n)+'台</b>／1時間</p>':'')
-    +'<h2>いま起きている事</h2>'+(now.length?'<ul>'+now.slice().sort((a,z)=>(z.conf||1)-(a.conf||1)).map(x=>'<li class="'+DR(x)+'"><i>'+YA(x)+'</i>'+esc(x.name)+'</li>').join('')+'</ul>':'<p class="n4">この時刻に、調べた出来事はありません。</p>')
-    +(nx.length?'<div class="sp"><h2>次の列車・バス</h2><ul>'+nx.map(a=>'<li><i>・</i>'+esc(a[1])+' '+esc(a[2])+'</li>').join('')+'</ul></div>':'');
+  $('y-side').innerHTML='<div class="n1"><small>'+h+'時台の客数（予測）'+en('Customers '+h+':00–'+(h+1)+':00 (forecast)')+'</small><strong>'+N(q[0])+'<i>人</i></strong><em class="'+(df<0?'n':df>0?'p':'')+'">'+(df?'ふだんの'+w+'曜より '+(df>0?'+':'−')+Math.abs(df)+'人':'ふだんの'+w+'曜と同じ')+en(df?Math.abs(df)+(df>0?' more':' fewer')+' than a usual '+dowE(d.date):'Same as a usual '+dowE(d.date))+'</em><small>'+h+'時までの合計 '+yen(ru)+'人／1日 '+yen(d.k)+'人'+en(yen(ru)+' before '+h+':00 / '+yen(d.k)+' all day')+'</small></div>'+uriSide(h)
+    +'<div class="n2">'+sora(b.sky)+'<p><b>'+esc(b.sky||'予報なし')+en(soraE(b.sky),1)+'</b><small>'+(b.pop==null?'':'降る確率 '+N(b.pop)+'%')+(sn>=1?'　雪 '+sn+'cm':mm>0?'　雨 '+mm+'mm':'')+'（'+hb+'〜'+(hb+6)+'時）'+en(b.pop==null?'':N(b.pop)+'% chance of rain or snow')+'</small></p></div>'
+    +(n?'<p class="n4">'+esc(B.road.name)+' <b>'+yen(n)+'台</b>／1時間'+en('Cars per hour',1)+'</p>':'')
+    +'<h2>いま起きている事'+en('Happening now',1)+'</h2>'+(now.length?'<ul>'+now.slice().sort((a,z)=>(z.conf||1)-(a.conf||1)).map(x=>'<li class="'+DR(x)+'"><i>'+YA(x)+'</i>'+esc(x.name)+en(dekiE(x))+'</li>').join('')+'</ul>':'<p class="n4">この時刻に、調べた出来事はありません。'+en('Nothing special at this time.')+'</p>')
+    +(nx.length?'<div class="sp"><h2>次の列車・バス'+en('Next trains and buses',1)+'</h2><ul>'+nx.map(a=>'<li><i>・</i>'+esc(a[1])+' '+esc(a[2])+'</li>').join('')+'</ul></div>':'');
 }
 function stop(){ clearInterval(timer); timer=0; }
 function play(){
