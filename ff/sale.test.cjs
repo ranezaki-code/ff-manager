@@ -98,7 +98,9 @@ function spec(src){
   return result;
 }
 // 部屋分け（ffspec）は変えない：sales は g:（週ごとの③）の中に入ったまま往復する
-eq(read('v2/ffspec.js').replace(/\r/g,''),head('v2/ffspec.js').replace(/\r/g,''));
+// 2台の中身の合わせ方（mergeBase）だけは 2026-12-30 に直した。そこを外した残りは、1文字も変わらない
+const parts=s=>{const a=s.replace(/\r/g,'').split(/^    mergeBase: /m);eq(a.length,2);const i=a[1].indexOf('\n    label: ');eq(i>0,true);return a[0]+a[1].slice(i);};
+eq(parts(read('v2/ffspec.js')),parts(head('v2/ffspec.js')));
 const v=spec(read('v2/ffspec.js')),k='2027.4.6',row={wx:[1],sales:[{id:'x'}],saleOff:{x:true}};
 const back=v.join(v.split({gaibu:{[k]:row}},{}));
 eq(JSON.stringify(back.gaibu[k]),JSON.stringify(row));
