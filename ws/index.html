@@ -3288,6 +3288,9 @@ html.embedded-in-hub #sync-indicator{padding:3px 8px!important;margin-left:0!imp
 .nxa.ph .nxa-trb .ex{width:32px;height:32px;font-size:20px}
 .nxa .nxa-ho{display:inline-block;font-size:13px;font-weight:800;line-height:1.2;padding:1px 8px;border:2px solid #D9A300;border-radius:999px;background:#FFF3CF;color:#5C4300;white-space:nowrap;vertical-align:middle}
 .nxa .nxa-it .nm small.nxa-ho{display:inline-block;opacity:1;color:#5C4300;margin:0 6px;font-size:13px}
+.nxa .nxa-it .nm small.nxa-ys{display:block;opacity:1;color:#0B5FB5;margin:3px 0 0;font-size:13px;font-weight:700;line-height:1.3}
+.nxa .nxa-ys b{display:inline-block;border:1.5px solid #0B5FB5;border-radius:5px;background:#fff;padding:0 6px;margin-right:6px;font-size:13px}
+.nxa .nxa-ys bdi{display:inline-block;font-size:12px;font-weight:400;color:#7586a0}
 .nxa .nxa-stk{position:sticky;top:0;z-index:4;display:flex;flex-direction:column;gap:6px;flex:none;background:#EDF0F4;padding-bottom:6px;margin-bottom:-6px;box-shadow:0 6px 6px -6px rgba(19,41,75,.35)}
 .nxa .nxa-hob{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;min-height:48px;padding:6px 12px;border-radius:8px;background:var(--ink);color:#fff;width:100%;flex:none}
 .nxa .nxa-hob .hb{flex:1;min-width:0;display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap}
@@ -6870,7 +6873,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.96.0';
+const APP_VERSION = '5.97.0';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -19098,6 +19101,36 @@ function amNxRunSchedule(r,now,panel=false){
   return `<small class="nx547-window">${escapeHtml(text)}${amNxScheduleTr(text)}</small>`;
 }
 function amNxNext(now){ now=now||Date.now(); return amNxShown(amNxQueue(now,true),now,null); }   // 5.25 の 名前（試験・道具が 呼ぶ）。中身は 急ぐ順 そのもの
+/* 5.97 優先タスク（れんさん 12/30「優先的にはこういうことをした方がいいですよ」「印だけつけよう」）：混む前に済ませると楽になる作業に、2つまで印を付ける。読むだけ＝順番・時刻・割り当て・記録は変えない・何も保存しない。
+   ・客数の予測は入口（V2APP.yosokuKyou）から受け取る。届いていない・きょうの物でない・読めない時は 印なし（今までと同じ画面）。
+   ・混む時間＝24時間の平均より多い時間だけで もう1回平均を取り、それ以上の時間（1回目で夜中と昼を分け、2回目で昼の中の多い時間を分ける。決めた割合は使わない）。
+   ・選ぶ作業：客が棚から取って減る物（下の種類）で、いま始められて、しめきりが混み始めより後の物だけ。おくれは もう一番上に出ているので付けない。
+     時刻をずらせない物は選ばない＝1つの時刻の作業（10:00〜12:00 のような幅のある物は、幅の中なら いつでもよいので選ぶ）・数字を入れる物（温度など）・厨房・鮮度・あとの作業や再チェックの出る物・名前が下の言葉の物 */
+const AM_YS_KIND=['品出し','補充','前陳'], AM_YS_NG=/温度|鮮度|期限|廃棄|値引|納品|検品|精算|現金|両替|金庫|釣銭|つり銭/;
+function amYsH(now){
+  try{ const a=window.__EMBEDDED&&parent!==window&&parent.V2APP, y=a&&a.yosokuKyou&&a.yosokuKyou(), d=new Date(now);
+    return y&&y.date===d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')&&Array.isArray(y.H)&&y.H.length===24&&y.H.every(Number.isFinite)?y.H:null; }catch(_){ return null; }
+}
+/* h時のいまから見て、次に混み始める時（無い・いま混んでいる＝null） */
+function amYsCrowd(H,h){
+  const av=a=>a.reduce((p,q)=>p+q,0)/a.length, a=av(H), up=H.filter(v=>v>a); if(!up.length) return null;
+  const b=av(up); if(H[h]>=b) return null; const i=H.findIndex((v,k)=>k>h&&v>=b); return i<0?null:i;
+}
+function amYsCan(w){
+  if(!w||amKcIs(w)||amIsFreshLegacy(w)||amVals(w).length||w.after||+w.recheck||am539Restricted(w)||AM_YS_NG.test(String(w.name||''))) return false;
+  const k=String(w.kind==null?'':w.kind); return AM_YS_KIND.includes(k)||AM_YS_KIND.includes(amKindName(k));
+}
+function amYsMark(rows,now){
+  try{
+    const H=amYsH(now), h=H?amYsCrowd(H,new Date(now).getHours()):null; if(h==null) return [];
+    const t=new Date(now).setHours(h,0,0,0);
+    const can=rows.filter(x=>{ if(x.lock||x.af||x.re||x.handoverRun||(x.k!=='soon'&&x.k!=='todo')||!amYsCan(x.w)) return false;
+      const v=amNxSlot(x,now); if(!v||!(v.s<=now)||!Number.isFinite(x.due)||x.due<=t||now+(amMhOne(x.w).min||0)*60000>t) return false;
+      return !amIsTimed(x.w)||!!x.w.win?.[amHM(v.s).padStart(5,'0')]; });
+    return amNxListQueue(can,now).slice(0,2).map(x=>{ x.ys=h; return x; });
+  }catch(e){ console.warn('優先タスク',e&&e.message); return []; }
+}
+function amYusen(){ if(!amNxOn()) return []; const now=Date.now(); return amYsMark(amNxNext(now),now).map(x=>({name:x.name,en:String(x.w.en||''),h:x.ys})); }   // 入口の「予測」が読む（同じ選び方・記録はできない）
 /* 行の 右の 字：おくれ＝◯分 おくれ（持ち越し）／もうすぐ＝あと◯分（60分より 先は ◯時まで）／これから＝◯時まで／時刻の 前＝◯時から */
 /* 5.27（店長 10/26「遅れの表記が設定した時間から計算されてない気がする」）：時刻の 作業（売場の 時刻・売場以外の 時刻・再チェック・あとの作業）の 決めた 時刻。
    時間帯の 作業（◯時〜◯時に ◯回）は 無し（その 枠の 終わりが 期限＝今まで どおり） */
@@ -19466,7 +19499,7 @@ function amNxLongX(r,now){
 }
 function amNxRowHtml(x,rk,now,ph,isSel,wide=false,first=rk===1,list=false){
   const cls=x.lock?'lock':x.k==='fire'?'late':x.k==='soon'?'soon':'later';
-  const mk=(x.handover?'<small class="nxa-ho" data-ho-pin>🤝 '+x.handover+'</small>':'')+(x.ho?`<small class="nxa-ho">${x.ho}</small>`:'')+(x.af?'<small>➡ あとの作業</small>':'')+(x.re?'<small>🔁 再チェック</small>':'')+(x.rep?`<small>${escapeHtml(amRepTag(x.w))}</small>`:'');
+  const mk=(x.handover?'<small class="nxa-ho" data-ho-pin>🤝 '+x.handover+'</small>':'')+(x.ho?`<small class="nxa-ho">${x.ho}</small>`:'')+(x.af?'<small>➡ あとの作業</small>':'')+(x.re?'<small>🔁 再チェック</small>':'')+(x.rep?`<small>${escapeHtml(amRepTag(x.w))}</small>`:'')+(x.ys?`<small class="nxa-ys"><b>優先</b>${x.ys}時から混みそう <bdi lang="en">Suggested first</bdi></small>`:'');
   const dm=amNxDormOfId(x.id,now), cn=(!x.af&&amCkOn(x.w))?amCkNow(x.w,now):null, sub=dm.length?`<span class="sb">⏸ ${escapeHtml(dm.map(r=>r.by||'名前なし').join('・'))} の 印が 残っています${(cn&&cn.n)?`・✓ ${cn.n}／${cn.keys.length}`:''}</span>`:'', shb=cn&&amShOn(x.w)?`<span class="sh-row">${amShBar(cn)}</span>`:'';   // 5.36.5：だれでもに 戻った 印が 残っている 作業：その 人と ✓ の 数
 
   const wn=amNxWhen2(x,now), future=x.lock||amNxSlot(x,now)?.s>now;
@@ -19765,6 +19798,7 @@ function amNxRenderBody(view){
   if(isAdmin) h+=`<div class="nxa-ad"><button type="button" class="am-cfgbtn nxa-trbad${T.band.length?' on':''}" id="nxt-open" onclick="amNxTrbList()">⚠ 困った ${T.band.length}</button><button type="button" class="am-cfgbtn nxa-trbad${NA.some(x=>x.y==='out'||x.y==='dz'||x.y==='exp')?' on':''}" id="nxn-open" onclick="amNumAlertList()">🔔 知らせ ${NA.length}</button>${amLcBandBtn(now)}<button type="button" class="am-cfgbtn" onclick="setView('dashboard')">管理をひらく</button>${amMhCutBar(now)}</div>`;   // 5.29：管理者の 帯は 1行（↕ やる順 は 🧰 の 中）   // 5.28：🔔 知らせ（範囲の 外・ずれ・入れ直し・気に なる 答え方。押すと 一覧）   // 5.27：⚠ 困った（店長 待ちの 数。押すと 一覧）
   const {total,done}=amDayDone(now);
   const visibleRows=kcv?[]:amNxColumnRows(cq,now,hoRead,act.concat(lgA));
+  amYsMark(visibleRows,now);   // 5.97：優先の印（並びは変えない）
   const jump=(label,cls,n)=>n?`<button class="nxb nx547-jump ${cls}" onclick="if(_amNx.ck)amNxShut();document.querySelector('#nxa-col .${cls}')?.scrollIntoView({block:'start'})">${label} ${n}</button>`:'';
   h+=`<div class="nxa-top"><div class="nxa-clk num">${amHM(now)}</div><button type="button" class="nxb nxa-dn" onclick="amNxDoneList()" aria-label="きょう 終わった">きょう ${total}件のうち <b>${done}件 済</b><progress max="${total||1}" value="${done}"></progress></button>${jump("おくれ","nxa-late",visibleRows.filter(x=>x.k==="fire"&&!x.lock).length)}${jump("いま","nx547-now",visibleRows.filter(x=>!amNxColumnFirst(x)&&!(amNxSlot(x,now)?.s>now)).length)}${amKcOn()?`<button type="button" class="nxb nxa-kc${kcv?' on':''}" id="nxa-kc" aria-pressed="${kcv}" aria-label="厨房スケジュール" onclick="amKcToggle()">${ph?'🍳':'🍳 厨房'}</button>`:''}</div>`;   // 5.29（店長 10/26「上が ごちゃごちゃ」）：「同じ急ぎなら（種類の 順）」は 上に 出さない（並びは 今までどおり。管理者は 🧰 の ↕ やる順）。厨房の 作業が ある 店だけ「🍳 厨房」
   h+=keyHtml+`<div class="nxa-body" id="nxa-body" style="height:${bodyH}px">`;

@@ -117,6 +117,12 @@ h1{font-size:21px;line-height:1.35;margin:4px 0 8px}h1 small{font-size:16px;marg
 @media(max-width:620px){.en{font-size:11px}.dsel .en{display:block;margin:0;font-size:10px;line-height:1.1}.pin:not(.me) .en{display:none}.pin.me .en{font-size:9px}}
 /* スマホの日のボタンは幅が足りないので、計画との差は下の表だけに出す */
 @media(max-width:620px){.dsel button u+u{display:none}}
+/* 優先タスク：地図の上に1段。地図はその分だけ低くする（--h） */
+.ys{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:2px 20px;align-items:center;border:1.5px solid var(--blue);border-radius:10px;padding:8px 14px;margin:0 0 10px}.ys[hidden]{display:none}body.ys-on{--h:447px}
+.ys h2{font-size:17px;line-height:1.3;color:var(--blue)}.ys p{font-size:15px;line-height:1.4}.ys p.o{font-size:13px;color:var(--sub)}.ys p.o .en{display:inline;margin-left:6px}
+.ys ul{list-style:none;grid-column:2;grid-row:1/3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-self:stretch}.ys li{background:var(--wash);border-radius:8px;padding:7px 12px;font-size:17px;font-weight:700;line-height:1.3;overflow-wrap:anywhere;align-content:center}.ys p.o{grid-column:2}
+@media(max-width:1100px){.ys{grid-template-columns:auto minmax(0,1fr);gap:4px 20px}.ys p.o{grid-column:2;grid-row:1;text-align:right}.ys p:not(.o),.ys ul{grid-column:1/-1;grid-row:auto}.ys li{padding:9px 12px}}
+@media(max-width:760px){.ys{grid-template-columns:minmax(0,1fr);gap:6px}.ys p.o{grid-column:1;grid-row:auto;text-align:left}.ys p.o .en{display:block;margin:0}.ys ul{grid-template-columns:minmax(0,1fr);gap:6px}}
 @media(prefers-reduced-motion:reduce){.fr,.ln.car,.fl{animation:none!important}.kd,#y-yoru{transition:none}}
 </style>
 </head>
@@ -136,7 +142,7 @@ const ji=t=>{ const d=new Date(N(t)), h=d.getHours()+':'+p2(d.getMinutes()); ret
 const V=(()=>{ try{ return window.parent!==window&&window.parent.V2APP||null; }catch(_){ return null; } })();
 const calm=window.matchMedia('(prefers-reduced-motion: reduce)');
 
-let pc=null, W={}, week='', day='', tj=17, timer=0, busy=false, note='', err='', last=0, chosen=false, X=null, key='', keys=null, kaita='', hi='';
+let pc=null, W={}, week='', day='', tj=17, timer=0, busy=false, note='', err='', last=0, mae=0, chosen=false, X=null, key='', keys=null, kaita='', hi='';
 // 店長だけの物（売上と MH）。店長の時だけ受け取り、店長が終わったら（10分・「店長（押すと戻る）」・画面を閉じた時）メモリからも画面からも消す
 //   文書： <箱>~m~<週の開始日>（別の暗号）。だれでも見る束と印（moto）が合う時だけ、並べて出す
 let M={}, mode=false;
@@ -170,7 +176,7 @@ function ima(){ if(day===today()){ const n=new Date(); tj=n.getHours()+Math.floo
 // 日付が変わっていたら、受け取れない時でも、選んだ日を外して「今日」を選び直す
 function hizuke(){ const t=today(); if(hi===t)return false; const f=!!hi; hi=t; if(!f)return false; stop(); chosen=false; pick(); ima(); return true; }
 async function update(hand){
-  if(busy)return; busy=true; note=''; err=''; hizuke(); redraw();
+  if(busy)return; busy=true; mae=Date.now(); note=''; err=''; hizuke(); redraw();
   let to, dead=false; const first=!Object.keys(W).length;
   try{
     const limit=new Promise((_,ng)=>{ to=setTimeout(()=>{ dead=true; ng(Object.assign(Error('timeout'),{offline:true})); },25000); });
@@ -184,7 +190,7 @@ async function update(hand){
         try{
           if(!W[w]||W[w].t!==pc.w[w]){ const g=await st.be.get(k.id+'~y~'+w); if(dead)return ''; if(!g)throw Error('届いていない'); W[w]=await open(g,k,w,'y'); }
         }catch(e){ if(dead)return ''; if(w===week)throw e; continue; }
-        if(tencho()&&pc.m&&pc.m[w]&&(!M[w]||M[w].t!==pc.m[w])){   // 店長だけの束。受け取れなくても、ほかはそのまま出す
+        if(tencho()&&onTop()&&pc.m&&pc.m[w]&&(!M[w]||M[w].t!==pc.m[w])){   // 店長だけの束（この画面を見ている時だけ）。受け取れなくても、ほかはそのまま出す
           try{ const g=await st.be.get(k.id+'~m~'+w), m=g&&tencho()?await open(g,k,w,'m'):null; if(dead)return ''; if(m&&tencho())M[w]=m; }catch(e){ console.warn('予測（店長）',e&&e.message); }
         }
       }
@@ -238,8 +244,14 @@ function draw(keep){
   app.innerHTML='<div class="bar"><div class="wk" role="group" aria-label="週を選ぶ">'+wkBtns()+'</div><div class="st" role="status">'+status()+'</div>'+goBtn('今すぐ更新')+'</div>'
     +'<div class="dsel" role="group" aria-label="日を選ぶ">'+B.days.map(q=>{ const k=q.by.map(z=>z.sky), sky=k.find(z=>/雪/.test(z))||k.find(z=>/雨/.test(z))||k[1]||q.sky; return '<button type="button" data-d="'+esc(q.date)+'" aria-pressed="'+(q===d)+'">'+sora(sky)+'<span><b>'+md(q.date)+'</b>'+dow(q.date)+en(dowE(q.date),1)+(q.date===T?'<em>今日</em>':'')+'<strong>'+yen(q.k)+'<i>人</i></strong>'+uri1(U.find(z=>z.date===q.date))+'</span></button>'; }).join('')+'</div>'
     +'<h1>'+md(d.date)+'（'+dow(d.date)+'）の人の流れ'+(d.one?'<small>'+esc(d.one)+'</small>':'')+en('Customer flow on '+dowE(d.date)+' '+md(d.date))+'</h1>'
-    +'<section class="day1"><div>'+chizu(B,d)+'</div><div class="side" id="y-side"></div></section>'+(mode?'<section class="hyo" id="y-hyo"></section>':'');
-  X={B,d,m:U.find(z=>z.date===d.date)||null}; hyo(); move(); window.scrollTo(0,y);
+    +'<section class="ys" id="y-ys" hidden></section><section class="day1"><div>'+chizu(B,d)+'</div><div class="side" id="y-side"></div></section>'+(mode?'<section class="hyo" id="y-hyo"></section>':'');
+  X={B,d,m:U.find(z=>z.date===d.date)||null}; yusen(); hyo(); move(); window.scrollTo(0,y);
+}
+// 優先タスク（2026-12-30 れんさん「優先タスクっていう名前がいいかも」）：選ぶのはワークスケジュール（amYusen）。ここは今日の画面に名前と理由を出すだけ。押す所は作らない
+function yusen(){
+  const e=$('y-ys'); if(!e||!X)return; const L=X.d.date===today()&&V.yusen?V.yusen():[], h=L.length?N(L[0].h):0;
+  const t=!L.length?'':'<h2>優先タスク'+en('Suggested first',1)+'</h2><p>'+h+'時から混みそうです。先に済ませておくと、混んだ時に楽になります。'+en('It may get busy from '+h+':00. Doing these first will make it easier.')+'</p><ul>'+L.map(x=>'<li>'+esc(x.name)+en(x.en)+'</li>').join('')+'</ul><p class="o">終わったら、ワークスケジュールで押してください。'+en('When done, tap it in the work schedule.')+'</p>';
+  document.body.classList.toggle('ys-on',!!t); e.hidden=!t; if(e.dataset.t!==t){ e.dataset.t=t; e.innerHTML=t; }
 }
 // ---------- 店長だけ：売上と MH（オフィスの「予測」と同じ数。ここでするのは引き算だけ） ----------
 const sg=v=>(v<0?'−':v>0?'+':'±')+yen(Math.abs(N(v))), f1=v=>v==null?'—':(v<0?'−':'')+Math.abs(N(v)).toFixed(1), s1=v=>{ const x=Math.round(v*10)/10; return x?(x<0?'−':'+')+Math.abs(x).toFixed(1):'±0'; }, cl=v=>v<0?'n':v>0?'p':'';
@@ -324,6 +336,13 @@ app.addEventListener('input',e=>{ if(e.target.id!=='y-r')return; stop(); tj=Numb
 // ホームのアイコンから開き直した時：今日・今の時刻に戻し、新しい物を見にいく
 window.yosokuShow=()=>{ stop(); hi=today(); chosen=false; note=''; pick(); ima(); draw(); if(Date.now()-last>60e3||tencho()&&!M[week])update(); };
 window.yosokuBoss=kirikae;   // ホームで店長を終わりにした時、すぐ消す
+// 優先タスク：ワークスケジュールに渡す、きょうの時間ごとの客数の予測（売上と MH は渡さない）。隠れている間は、1時間に1回（まだ無い時は10分に1回）だけ見にいく
+window.yosokuKyou=()=>{
+  const t=today(), w=weeks().find(q=>q<=t&&t<=add(q,6)), g=w&&W[w], s=g&&sid(), d=s&&g.j.stores[s]&&g.j.stores[s].days.find(q=>q.date===t);
+  if(!busy&&!document.hidden&&!onTop()&&Date.now()-mae>(d?3600e3:600e3)){ chosen=false; pick(); update(); }
+  return d?{date:t,H:d.H.map(q=>q[0])}:null;
+};
+setInterval(()=>{ if(onTop())yusen(); },10e3);
 setInterval(()=>{ if(mode!==tencho())kirikae(); },1000);   // 10分たった時
 let haba=0; window.addEventListener('resize',()=>{ clearTimeout(haba); haba=setTimeout(hyo,150); });
 const miru=()=>{ if(V&&onTop()&&hizuke())draw(); };   // 開いたまま日付が変わった時

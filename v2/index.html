@@ -335,6 +335,8 @@ function ls(k,v){ try{ if(v===undefined)return localStorage.getItem(k); if(v===n
 window.V2APP={
   storeId:()=>curStore,
   boss:()=>hmBoss(),   // 2026-12-30：今 店長の時だけ true（「予測」の 売上と MH）。10分で 切れる
+  yosokuKyou:()=>{ yoOpen(); try{ return frames.yosoku.contentWindow.yosokuKyou(); }catch(_){ return null; } },   // 2026-12-30 優先タスク：WS が読む きょうの客数の予測 {date,H}。受け取るのは「予測」の画面だけ（同じ箱を2回読まない）
+  yusen:()=>{ try{ const w=frames.ws.contentWindow; return w.__v2ready?w.amYusen():[]; }catch(_){ return []; } },   // 「予測」が読む 優先タスク。選ぶのは WS だけ
   uribaVisible:id=>activeSys==='uriba'&&curStore===id,
   shelfSaveStatus:(doc,id,state)=>{
     if(!store||id!==curStore||frames.uriba?.contentDocument!==doc)return;
@@ -371,6 +373,13 @@ window.V2APP={
   },
   namesDone:()=>{ if(activeSys==='ws') markTab('ws'); }   // 5.27：名前の 窓を 閉じた
 };
+// ワークスケジュールを開いて少したってから、「予測」を見えない所で開いておく（WS の表示の後＝開く速さに響かせない）
+let _yoT=0;
+function yoOpen(){
+  if(frames.yosoku||_yoT||activeSys!=='ws'||!curStore) return;
+  _yoT=setTimeout(()=>{ _yoT=0; if(frames.yosoku||activeSys!=='ws'||!curStore) return;
+    const ifr=document.createElement('iframe'); ifr.className='frame'; ifr.src=sysUrl('yosoku'); $('main').appendChild(ifr); frames.yosoku=ifr; },4000);
+}
 function showShelfFromWs(){
   if(activeSys!=='ws'||!shelfAvailable())return;
   const sid=curStore;
