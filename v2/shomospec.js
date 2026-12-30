@@ -3,7 +3,7 @@
    ・残りの数は、どこにも書かない。「開けた・届いた・数え直し・発注した・もどす」を1回＝記録1件で足し、最後の数え直しからの足し引きで出す。
    ・記録は消さない。「もどす」も、前の記録を指す1件として足す。同じ記録を2台がもどしても、1回と同じ。
    入れ物（core.js の上に乗る。1つの店に、設定が1つと、月ごとの記録）
-     shomo~<店>            i:<品>＝その店での設定　own:<分類>＝発注担当　plan:<年-月>＝消耗品の計画の金額（plan:<年-月>:t＝定番）　m:<年-月>＝その月に記録がある印
+     shomo~<店>            i:<品>＝その店での設定　own:<分類>＝発注担当　plan:<年-月>＝消耗品の計画の金額（plan:<年-月>:t＝定番）　m:<年-月>＝その月に記録がある印（2＝もっと新しい記録がある時に、後から足された月。時計が遅れた端末など。画面はいつも開いて読む）
      shomo~<店>~<年-月>    d:<年-月-日>＝その日の記録の束 { 記録の番号: 記録 }
    ・1日ぶんを1文書にするのは、読む回数を増やさないため（1回＝1文書だと、初めて開く端末が全部の回数を読む）。
      同じ日に2台が足しても、core.js の合成（項目ごとに足し合わせる）で両方が残る。
@@ -39,11 +39,14 @@
   function put(store, sid, e, maxS) {
     const t = e.t || Date.now(), ev = Object.assign({}, e, { t, s: Math.max(t, (maxS || 0) + 1) }), id = newId(), day = dayOf(t), ym = day.slice(0, 7);
     const conf = open(store, sid), c = open(store, sid, ym), rec = 'd:' + day;
-    if (!conf.view()['m:' + ym]) conf.setRecs({ ['m:' + ym]: '1' });
-    const cur = JSON.parse(c.view()[rec] || '{}'); cur[id] = ev;
+    const mark = conf.view()['m:' + ym], behind = !!maxS && ym < dayOf(maxS).slice(0, 7);
+    if (!mark || (behind && mark !== '2')) conf.setRecs({ ['m:' + ym]: behind ? '2' : '1' });
+    const cur = JSON.parse(fresh(c)[rec] || '{}'); cur[id] = ev;
     c.setRecs({ [rec]: JSON.stringify(cur) }, { why: ev.k });
     return Object.assign({ id }, ev);
   }
+  // 開き終わる前に一度見た中身を使い回さない（端末の控えが後から入っても、core.js の view は作り直されないため）
+  const fresh = c => { c._view = null; return c.view(); };
   // 入れ物は、開き終わるのを待たずに使える（電波が無い時に押しても、すぐ端末に残す）
   // 月の記録は、1日1回の全体の写しを作らない（足すだけの記録で、変える前の中身は1件ごとの履歴に残る。写しを毎日作ると、保存先が1年で数百MB増える）
   function open(store, sid, ym) { const n = coll(sid, ym); store.open(n, 'shomo'); const c = store.colls[n]; if (ym) c._maybeSnapshot = () => {}; return c; }
@@ -51,7 +54,7 @@
     const c = open(store, sid), cur = c.view()[key], next = Object.assign(cur ? JSON.parse(cur) : {}, patch);
     return c.setRecs({ [key]: JSON.stringify(next) });
   };
-  const eventsOf = c => Object.keys(c.view()).filter(k => k.startsWith('d:')).flatMap(k => Object.entries(JSON.parse(c.view()[k])).map(([id, e]) => Object.assign({ id }, e)));
+  const eventsOf = c => Object.entries(fresh(c)).filter(([k]) => k.startsWith('d:')).flatMap(([, v]) => Object.entries(JSON.parse(v)).map(([id, e]) => Object.assign({ id }, e)));
 
   // ---------- 記録から、今の数を出す ----------
   const order = (a, b) => a.s - b.s || (a.id < b.id ? -1 : 1);
@@ -153,7 +156,7 @@
 
   // 控えの書き出し（入口の ⚙ →「控えを書き出す」）：設定と、記録がある月の全部
   async function exportAll(store, sid) {
-    const all = async ym => spec.join((await open(store, sid, ym).ready).view()), out = { conf: await all(), months: {} };
+    const all = async ym => spec.join(fresh(await open(store, sid, ym).ready)), out = { conf: await all(), months: {} };
     for (const k of Object.keys(out.conf)) if (k.startsWith('m:')) out.months[k.slice(2)] = await all(k.slice(2));
     return out;
   }
