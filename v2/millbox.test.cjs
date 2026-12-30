@@ -1,4 +1,5 @@
 // FF③「ミルのデータを読み込む」1回押しの試験（2026-12-29）。データは全部作り物。ネットにはつながない。
+// 自動（v2/millauto.test.cjs）を切った店で、ボタンの動きが今までどおりかを見る。
 // 本物の Chrome で FF の画面を2店・3台ぶん開き、PC の道具（tools/mill-send.cjs）は作り物の Firestore REST で動かす。
 //   node v2/millbox.test.cjs            SHOTS=<フォルダ> を付けると画面も撮る
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),cp=require('node:child_process');
@@ -13,7 +14,7 @@ const cust=()=>Array.from({length:7},()=>Array.from({length:24},(_,h)=>h>=6&&h<2
 function data(name){const slots={ah:6,slots:[6,10,14,17]},wk=ws=>({ji:{p1:{teika:60,nebiki:2,haiki:2}},cust:cust(),checks:{},skipped:{},orderChecks:{},soldOuts:{},leftovers:{},weekStart:ws}),cats={},on={};
   for(const c of ['ホットFF','常温FF','中華まん','まちかど厨房'])for(const n of ['','新商品']){cats[c+n]=slots;on[c+n]=true;}
   return {storeName:name,chainName:'',PM:[{id:'p1',name:'見本の商品',category:'ホットFF',cost:70,stdPrice:150,shopPrice:160,disc:15,minCount:1,tags:'',order:1,enabled:true,isNew:false,newDays:0,isInvest:false,timeStart:7,timeEnd:22}],catOn:on,catCfg:cats,
-  ji:{p1:{teika:60,nebiki:2,haiki:2}},prevJi:{},cust:cust(),ext:Array.from({length:7},()=>({weather:'晴れ',temp:20,event:'',correction:0})),rules:[],checks:{},skipped:{},orderChecks:{},soldOuts:{},leftovers:{},budget:{target:0,wasteTarget:0,newProductBudgets:{},investBudgets:{},newProductCounts:{},investCounts:{},investDays:{}},discHist:[],discountSchedule:{},施策:[],gaibu:{},booklets:{},bookletDisplayMonths:[],weekStart:'2026-12-29',weeks:{'2026.12.22':wk('2026-12-22'),'2026.12.29':wk('2026-12-29'),'2027.1.5':wk('2027-01-05')},activeWeek:'2026.12.29'};}
+  ji:{p1:{teika:60,nebiki:2,haiki:2}},prevJi:{},cust:cust(),ext:Array.from({length:7},()=>({weather:'晴れ',temp:20,event:'',correction:0})),rules:[],checks:{},skipped:{},orderChecks:{},soldOuts:{},leftovers:{},budget:{millAuto:false,target:0,wasteTarget:0,newProductBudgets:{},investBudgets:{},newProductCounts:{},investCounts:{},investDays:{}},discHist:[],discountSchedule:{},施策:[],gaibu:{},booklets:{},bookletDisplayMonths:[],weekStart:'2026-12-29',weeks:{'2026.12.22':wk('2026-12-22'),'2026.12.29':wk('2026-12-29'),'2027.1.5':wk('2027-01-05')},activeWeek:'2026.12.29'};}
 const stores=[{id:'t1',name:'試験の新村',createdAt:1},{id:'t2',name:'試験の大町',createdAt:1}];
 async function mk(fid,name,cur,seed){const be=cloud.device(),store=new V2.Store({backend:be,space:'T',device:name,kv:new V2.MemKV(),snapshot:false}),f=document.getElementById(fid);
   await new Promise(r=>{f.onload=r;f.src='ff/index.html?embedded=1&mem=1&wait=1&t='+Math.random()});const win=f.contentWindow;win.alert=m=>{(win.alerts=win.alerts||[]).push(m)};win.confirm=()=>true;
