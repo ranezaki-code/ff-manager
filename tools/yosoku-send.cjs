@@ -21,7 +21,7 @@ const rd = f => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
 const kyo = now => new Date(now + 9 * 3600e3).toISOString().slice(0, 10);   // 日本の日付
 const kakusu = e => String(e.message).slice(0, 60).replace(/\d/g, '?');      // 記録に店の数字を残さない
 
-const KE1 = () => ({ u: ['s'], w: 's', d: 's', t: ['n'], k: 'b' });   // 売れやすい傾向の1つ：種類・理由・来そうな人・時間・根拠が考え方だけか
+const KE1 = () => ({ u: ['s'], w: 's', d: 's', t: ['n'], k: 'b' , g: 's' });   // 売れやすい傾向の1つ：種類・理由・来そうな人・時間・根拠が考え方だけか
 // 入れてよい項目（これが全部）。n＝数か空、s＝字か空、b＝印、x＝数か字、[k]＝並び、{ any: k }＝時刻などが名前の表
 const KATA = {
   week: 's', stores: { any: {
@@ -89,7 +89,7 @@ function keiko(dir, week, memo) {
   const L = (v, a, b) => Array.isArray(v) && v.length >= a && v.length <= b ? v : no('数の形');
   const toki = t => { L(t, 2, 2); if (!t.every(Number.isInteger) || t[0] < 0 || t[0] >= t[1] || t[1] > 24) no('時間の形'); return [t[0], t[1]]; };
   const shu = v => L(v, 1, 12).map(x => ji(x, 14));
-  const one = q => ({ u: shu(q.up), w: ji(q.why, 60), d: ji(q.who, 50), t: toki(q.time), k: (KON.includes(q.kon) || no('根拠の強さの形')) && q.kon === '考え方だけ' });
+  const one = q => ({ u: shu(q.up), w: ji(q.why, 60), d: ji(q.who, 50), t: toki(q.time), k: (KON.includes(q.kon) || no('根拠の強さの形')) && q.kon === '考え方だけ', g: typeof q.kik === 'string' && q.kik.length <= 40 && !HEN.test(q.kik) && !KAZU.test(q.kik.normalize('NFKC')) && !ng(q.kik) ? q.kik : '' });
   try {
     const x = rd(f);
     if (x.week !== week) no('名前と中身の週がちがう');
