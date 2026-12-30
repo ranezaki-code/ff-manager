@@ -141,7 +141,7 @@
     return { n: R.lead, why: (c && c.lead ? '発注端末は D+0（届く日に使えない）。' : '') + 'ふつうの品：' + R.cut + '締め・' + R.lead + '日後' };
   }
   function dueOf(cfg, c, t, R) { const n = leadOf(cfg, c, R).n, d = n && orderDay(c, t, R); return d ? addDay(d, n) : null; }
-  const addOf = (cfg, n) => isNum(cfg.per) && cfg.per > 0 ? n * cfg.per : null;   // 1発注で増える未開封の数が空なら、決めない
+  const addOf = (cfg, n) => n * (isNum(cfg.per) && cfg.per > 0 ? cfg.per : 1);   // 1発注で増える未開封の数。空なら1（2026-12-31：品ごとに聞くのは無駄な手数なので、聞かない。ちがう品だけ「くわしく」で直す）
   // 押し忘れの見張り：その品の、これまでの「開けた」の間の日数だけで見る。間が3回ぶん無い物は「まだ分からない」
   function quiet(x, today) {
     const d = [...new Set(x.opens.map(e => dayOf(e.t)))].sort(), g2 = d.slice(1).map((v, i) => daysBetween(d[i], v));
