@@ -158,7 +158,7 @@ const kinds=()=>sent.map(s=>s.id.slice(64)).join();
   check('今日（1/3）・今の時刻（14:15）から始まる',/1\/3/.test(await text('.dsel [aria-pressed=true]'))&&await text('#y-t')==='14:15'&&/今週/.test(await text('.wk [aria-pressed=true]')),[await text('#y-t'),await text('.dsel')]);
   const bi14=D.H[14][1];
   check('右に、その時間の客数・ふだんとの差・天気・起きている事',await ev(`${q('.n1 strong')}.textContent`)===D.H[14][0]+'人'&&(await text('.n1')).includes('ふだんの木曜より +'+(D.H[14][0]-bi14)+'人')&&/雪 5cm（12〜18時）/.test(await text('.n2'))&&/見本神社の催し/.test(await text('.side ul'))&&/見本街道 600台/.test(await text('.side')),await text('.side'));
-  check('地図に、休みの店・列車・うちの店の客数',/見本マート休み/.test(await text('#y-pin'))&&/14:20 見本列車 着/.test(await text('.dia.now'))&&new RegExp('うちの店'+D.H[14][0]+'人').test(await text('#y-pin')),await text('#y-pin'));
+  check('地図に、休みの店・列車・うちの店の客数',/見本マート休みClosed/.test(await text('#y-pin'))&&/14:20 見本列車 着/.test(await text('.dia.now'))&&new RegExp('うちの店Our store'+D.H[14][0]+'人').test(await text('#y-pin')),await text('#y-pin'));
   check('届いた字は、そのまま字として出る（HTML にしない）',(await text('.side ul')).includes(EVIL)&&await ev(`!window.__evil&&!${q('.side img,.pin img')}`));
   check('更新した時刻と、PC が確かめた時刻が出る',/更新した時刻 今日 14:20/.test(await text('.st')),await text('.st'));
   check('売上・計画・目標・人件費の字が画面に無い',!/円|売上|計画|目標|人件費|MH|AICO|987,?654/.test(await text('#app')),await text('#app'));
