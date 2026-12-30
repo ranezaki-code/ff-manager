@@ -4,7 +4,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),cp=require('node:child_process'),{webcrypto}=require('node:crypto');
 const mill=require('../tools/mill-send.cjs'),yo=require('../tools/yosoku-send.cjs'),mi=require('../tools/yosoku-mise.cjs');
 const root=path.resolve(__dirname,'..'),tmp=path.join(os.tmpdir(),'ff-yosoku-test'),profile=path.join(tmp,'chrome'),run0=path.join(tmp,'run-'+Date.now()),data=path.join(run0,'data'),home=path.join(run0,'home'),kiban=path.join(run0,'keiei','計画基盤');
-for(const d of [profile,data,home,path.join(run0,'keiei','data'),...['予測','外部','時間','地図'].map(x=>path.join(kiban,x))])fs.mkdirSync(d,{recursive:true});
+for(const d of [profile,data,home,path.join(run0,'keiei','data'),...['予測','外部','時間','地図','傾向'].map(x=>path.join(kiban,x))])fs.mkdirSync(d,{recursive:true});
 
 // ---------- 作り物：今日は 2030-01-03（木）14:20。今週は 1/1 から ----------
 const NOW=Date.parse('2030-01-03T14:20:00+09:00'),W0='2029-12-25',W1='2030-01-01',W2='2030-01-08',W3='2030-01-15';
@@ -251,9 +251,40 @@ const kinds=()=>sent.map(s=>s.id.slice(64)).join();
   check('この画面からは、受け箱に何も書いていない',await ev(`Object.keys(__cloud.docs).filter(k=>/^[0-9a-f]{64}~/.test(k)).length`)===8&&await ev(`__cloud.docs[${JSON.stringify(did)}].d`)===dj,[writes,await ev(`Object.keys(__cloud.docs).map(k=>k.slice(-14))`)]);
   check('控えの書き出し・履歴は、今までの画面だけが対象',await ev(`Object.keys(SYSTEMS).join()==='ff,ws,cal,uriba'&&dataSys()==='ws'`));
 
-  // --- 大きさ・動きを減らす設定 ---
-  const fit=[];for(const [w,h] of [[1143,787],[985,1290],[1407,898],[1024,768],[820,1180],[390,844]]){await size(w,h);fit.push(await ev(`(()=>{const d=${Y},W=frames.yosoku.contentWindow.innerWidth;return [W,d.documentElement.scrollWidth<=W,[...d.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return r.height>=44&&r.width>=44&&r.right<=W+1}),${q('#y-r')}.getBoundingClientRect().height>=44].join()})()`));}
-  check('6つの大きさで、横にはみ出さない・押す所は44px 以上',fit.every(f=>/^\d+,true,true,true$/.test(f)),fit);
+  // --- 売れやすい傾向 ---
+  check('傾向のファイルが無い週は、束にも画面にも傾向の欄が無い（地図の大きさも前のまま）',!/"kei"/.test(S)&&await ev(`!${q('#y-kei')}&&!${Y}.body.classList.contains('kei-on')`));
+  const kt=(up,time,x)=>({up,why:'見本の理由',who:'見本の客',time,kara:'見本神社の催し',kon:'調査の数字あり',src:'SECRET-SRC https://example.invalid/x',...x});
+  const keiF=(f=()=>{},week=W1)=>{const j={week,made:'x',stores:Object.fromEntries(['niimura','omachi'].map(s=>[s,{days:Array.from({length:7},(_,i)=>({date:add(week,i),top:[kt(['カップ麺','ホット飲料'],[14,21]),kt(['弁当'],[6,14],{kon:'考え方だけ',why:'7日の朝に、見本の'+(i+1)+'日目'}),kt(['見本の種類'],[15,24])],down:[{c:['アイス','氷'],why:'見本の寒さ',kara:null,time:[6,13]}],hoka:i===6?[]:[kt(['傘'],[14,15])]}))}]))};f(j.stores.niimura.days[2],j);return j;};
+  const kt1=(f)=>{const L=[];put('傾向/'+W1+'.json',typeof f==='string'?f:keiF(f));const b=yo.taba(kiban,W1,yo.yomu(kiban),x=>L.push(x));return [b.stores.niimura.days[2].kei,L.join(),JSON.stringify(b)];};
+  const [k0,,KS]=kt1();check('束に、種類・理由・来そうな人・時間・考え方の印だけが入る（出どころ・元の出来事の欄は入れない）',JSON.stringify(k0.top[1])===JSON.stringify({u:['弁当'],w:'7日の朝に、見本の3日目',d:'見本の客',t:[6,14],k:true})&&k0.top[0].k===false&&JSON.stringify(k0.down)===JSON.stringify([{u:['アイス','氷'],w:'見本の寒さ',t:[6,13]}])&&k0.hoka.length===1&&!/SECRET|example|https/.test(KS),k0);
+  const nuku=[['個数',d=>{d.top[0].why='１０個は売れる'}],['漢数字の個数',d=>{d.top[0].why='数個は売れる'}],['割合',d=>{d.hoka[0].who='客の5割'}],['％',d=>{d.top[1].why='30％増える'}],['倍',d=>{d.down[0].why='ふだんの半分か2倍'}],['種類に個数',d=>{d.top[0].up=['水 3本']}],['HTML',d=>{d.top[0].why=EVIL}],['URL',d=>{d.top[0].who='https://example.invalid'}],['改行',d=>{d.top[0].why='あ\nい'}],['売上の言葉',d=>{d.top[0].why='売上が増える'}],['空の理由',d=>{d.top[0].why=''}],['長すぎ',d=>{d.top[0].why='あ'.repeat(61)}],['種類が無い',d=>{d.top[0].up=[]}],['時間の逆',d=>{d.top[0].time=[20,6]}],['時間が字',d=>{d.top[0].time=['6',9]}],['25時',d=>{d.down[0].time=[6,25]}],['4つ',d=>{d.top.push(d.top[0])}],['根拠の強さ',d=>{d.top[0].kon='x'}],['並びでない',d=>{d.hoka={}}],['日付',d=>{d.date='2030-01-09'}],['6日',(d,j)=>{j.stores.omachi.days.pop()}],['店が無い',(d,j)=>{delete j.stores.omachi}],['週',(d,j)=>{j.week=W2}],['書きかけ','{"week":'],['null','null']].map(([n,f])=>{const [k,L,s]=kt1(f);return [n,k===undefined&&s===JSON.stringify(yoNashi())&&/傾向だけ抜いて/.test(L)&&!/example|onerror/.test(L)];});
+  function yoNashi(){const b=JSON.parse(KS);for(const s of ['niimura','omachi'])b.stores[s].days.forEach(d=>{delete d.kei});return b;}
+  check('個数・割合が混じる・形がおかしい時は、傾向だけ抜いて、ほかは同じ束（'+nuku.length+'通り）',nuku.every(x=>x[1]),nuku.filter(x=>!x[1]));
+  check('束の形の点検は、傾向の中の知らない項目も止める',[k=>{k.src='x'},k=>{k.top[0].kosu=1},k=>{k.top[0].t=['x']}].every(f=>{const b=JSON.parse(KS);f(b.stores.niimura.days[0].kei);try{yo.tashikame(b,yo.KATA);return false;}catch(e){return true;}}));
+  put('傾向/'+W1+'.json',keiF(d=>{d.top[0].why='10個売れる'}));check('抜いた週も送れて、× で終わらない（予測が止まらない）',await run(NOW+3600e3)===0&&/傾向だけ抜いて/.test(logs.join())&&/~ypc$/.test(kinds()),[kinds(),logs]);
+  put('傾向/'+W1+'.json',keiF());check('傾向のファイルが変わると、その週を送り直す',await run(NOW+3700e3)===0&&kinds()==='~pc,~y~'+W1+',~m~'+W1+',~ypc',[kinds(),logs]);
+  await tap('[data-go]');const KE=()=>text('#y-kei');
+  check('画面に「売れやすい傾向」：種類と英語・理由・来そうな人・時間・考え方の印・注意書き',await until(`!!${q('#y-kei')}`)&&/カップ麺cup noodlesホット飲料hot drinks/.test(await KE())&&/14〜21時/.test(await KE())&&/見本の理由/.test(await KE())&&/来そうな人Who：見本の客/.test(await KE())&&/見本の3日目/.test(await KE())&&/売れにくいSlowerアイス・氷6〜13時。見本の寒さice cream, ice/.test(await KE())&&/この店の実績ではまだ確かめていません。個数は在庫といつもの売れ方で決めてください/.test(await KE())&&await ev(`${Y}.querySelectorAll('.kei .kg').length`)===1,await KE());
+  check('傾向の欄に、個数・割合が無い',!/\d\s*(個|割|倍|%|％)/.test(await KE()),await KE());
+  const on=()=>ev(`[...${Y}.querySelectorAll('.kei li')].map(e=>e.classList.contains('on')&&frames.yosoku.contentWindow.getComputedStyle(e.querySelector('.im')).display!=='none'?1:0).join('')`);
+  const jk=[];for(const v of [5.75,6,13.75,14,15,20.75,21,23.75]){await slide(v);jk.push(await on());}check('「この時間」の印は、始まりの時刻から、終わりの時刻の前まで',jk.join()==='0000,0100,0100,1001,1010,1010,0010,0010',jk);await slide(14.25);
+  const hk=()=>ev(`[${q('[data-hk]')}.getAttribute('aria-expanded'),${q('#y-hoka')}.hidden,${q('[data-hk]')}.getBoundingClientRect().height>=44].join()`);
+  const h0=await hk();await tap('[data-hk]');const h1=await hk();await slide(16);const h2=await hk();await tap('[data-go]');await sleep(400);const h3=await hk();await tap('[data-hk]');const h4=await hk();
+  check('「ほかの傾向を見る」は初めは閉じていて、押すと開き、もう一度で閉じる（つまみ・更新では閉じない）',[h0,h1,h2,h3,h4].join('/')==='false,true,true/true,false,true/true,false,true/true,false,true/false,true,true',[h0,h1,h2,h3,h4]);
+  await tap('[data-hk]');await tap('[data-d="2030-01-04"]');check('日を変えると、その日の傾向になり、「ほか」は閉じる',/見本の4日目/.test(await KE())&&!/見本の3日目/.test(await KE())&&/^false,true/.test(await hk()),await KE());
+  await tap('[data-d="2030-01-07"]');check('ほかの傾向が無い日は、ボタンも無い',await ev(`!${q('[data-hk]')}&&!!${q('#y-kei')}`));
+  await tap(`[data-w="${W2}"]`);await until(`/1\\/8/.test(${q('h1')}.textContent)`);check('傾向の無い週に変えると、欄が消える',await ev(`!${q('#y-kei')}&&!${Y}.body.classList.contains('kei-on')&&!!${q('.map')}`));
+  {const x=JSON.parse(KS),h='<img src=x onerror="window.top.__evil=3">',D=x.stores.niimura.days;D[2].kei={top:[{u:[h,'__proto__'],w:h,d:h,t:[h,9],k:h},{u:[h,'constructor'],w:h,d:h,t:[0,24],k:h},null,{u:'x'}],down:[{u:[h],w:h,t:[0,24]}],hoka:h};D[3].kei='x';D[4].kei={top:5,down:{},hoka:null};
+    const ids=[box+'~y~'+W1,box+'~ypc'],moto=[];for(const i of ids)moto.push(await ev(`__cloud.docs[${JSON.stringify(i)}].d`));const pcx=JSON.parse(moto[1]);pcx.w[W1]=NOW+9e6;
+    await ev(`__cloud.docs[${JSON.stringify(ids[0])}].d=${JSON.stringify(await mill.seal({week:'y|'+W1,n:1,t:NOW+9e6,sha:'x',j:x},pub,code))};__cloud.docs[${JSON.stringify(ids[1])}].d=${JSON.stringify(JSON.stringify(pcx))};frames.yosoku.remove();delete frames.yosoku;showSystem('yosoku');1`);await until(`!!${q('#y-kei')}`);await sleep(300);
+    check('届いた傾向に変な字・変な形が来ても、字のまま出るか、出さない（画面は止まらない）',await ev(`!window.__evil&&!${q('.kei img')}&&${Y}.querySelectorAll('.kei li').length===1&&!${q('[data-hk]')}`)&&!/function|object/i.test((await KE()).replaceAll(h,'')),await KE());
+    const kowa=[];for(const d of ['2030-01-04','2030-01-05']){await tap(`[data-d="${d}"]`);kowa.push(await ev(`!${q('#y-kei')}&&!!${q('.n1')}`));}check('傾向の形が全部こわれていても、欄が出ないだけ',kowa.every(Boolean),kowa);
+    await ev(`__cloud.docs[${JSON.stringify(ids[0])}].d=${JSON.stringify(moto[0])};__cloud.docs[${JSON.stringify(ids[1])}].d=${JSON.stringify(moto[1])};frames.yosoku.remove();delete frames.yosoku;showSystem('yosoku');1`);await until(`!!${q('[data-hk]')}`);await tap('[data-hk]');}
+  await shot('5_傾向',1143,787);await shot('5_傾向',970,1335);await shot('5_傾向',1407,898);await shot('5_傾向',390,844);
+
+  // --- 大きさ・動きを減らす設定（傾向を開いたまま） ---
+  const fit=[];for(const [w,h] of [[1143,787],[985,1290],[1407,898],[1024,768],[820,1180],[970,1335],[390,844]]){await size(w,h);fit.push(await ev(`(()=>{const d=${Y},W=frames.yosoku.contentWindow.innerWidth;return [W,d.documentElement.scrollWidth<=W,[...d.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return r.height>=44&&r.width>=44&&r.right<=W+1}),${q('#y-r')}.getBoundingClientRect().height>=44].join()})()`));}
+  check('7つの大きさで、横にはみ出さない・押す所は44px 以上',fit.every(f=>/^\d+,true,true,true$/.test(f)),fit);
   await size(1143,787);await cmd('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await ev(`frames.yosoku.remove();delete frames.yosoku;showSystem('yosoku');1`);await until(`!!${q('.map')}`);await slide(8);await tap('[data-pl]');await sleep(700);
   check('動きを減らす設定では、自動で動かず、押すと1時間すすむ',await text('#y-t')==='9:00'&&await ev(`frames.yosoku.contentWindow.getComputedStyle(${q('.fr')}).animationName`)==='none',await text('#y-t'));
   check('画面の中のエラーは0',!errs.length,errs);

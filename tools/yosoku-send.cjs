@@ -21,6 +21,7 @@ const rd = f => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
 const kyo = now => new Date(now + 9 * 3600e3).toISOString().slice(0, 10);   // 日本の日付
 const kakusu = e => String(e.message).slice(0, 60).replace(/\d/g, '?');      // 記録に店の数字を残さない
 
+const KE1 = () => ({ u: ['s'], w: 's', d: 's', t: ['n'], k: 'b' });   // 売れやすい傾向の1つ：種類・理由・来そうな人・時間・根拠が考え方だけか
 // 入れてよい項目（これが全部）。n＝数か空、s＝字か空、b＝印、x＝数か字、[k]＝並び、{ any: k }＝時刻などが名前の表
 const KATA = {
   week: 's', stores: { any: {
@@ -33,7 +34,8 @@ const KATA = {
       sky: 's', by: [{ sky: 's', pop: 'n', rain: 'n', snow: 'n' }], sun: ['n'],  // 天気（6時間ごと）・日の出と日の入り
       f: [{ name: 's', dir: 's', kind: 's', conf: 'n', r: [['n']] }],            // 起きる事と、その時間
       p: [{ f: ['n'], hr: 's', ak: ['n'] }],                                     // 場所ごとの、起きる事・開いている時間
-      dia: [['x']]                                                               // 列車・バス
+      dia: [['x']],                                                              // 列車・バス
+      kei: { top: [KE1()], down: [{ u: ['s'], w: 's', t: ['n'] }], hoka: [KE1()] }   // 売れやすい傾向（言葉だけ。個数・割合は無い）
     }]
   } }
 };
@@ -76,12 +78,36 @@ function ireJk(d, J, s) {
   if (j) d.jk = { sh: j.sh.map(v => +v.toFixed(5)), m: j.moto };
 }
 
+// 売れやすい傾向（傾向\<週>.json。手順の 傾向.mjs が作る）。2026-12-30 れんさん「数字の根拠がないのに10個売れるとか、そういうのはやめてほしい」「傾向にあるみたいな、のは…表記してほしい」
+// 無い週は、傾向なしで送る。形がおかしい・個数や割合が混じる・出さない言葉がある時は、その週の傾向だけを全部抜く（予測は今までどおり送る）
+const KAZU = /[\d一二三四五六七八九十百千数何]\s*(個|割|ポイント)|\d\s*(円|本|枚|食|杯|点|台|袋|缶)|倍|%|パーセント/, HEN = /[<>\\\u0000-\u001f]|:\/\/|www\./i, KON = ['調査の数字あり', '専門家の解説', '考え方だけ'];
+function keiko(dir, week, memo) {
+  const f = path.join(dir, '傾向', week + '.json');
+  if (!fs.existsSync(f)) return null;
+  const no = t => { throw new Error(t); };
+  const ji = (v, n) => { if (typeof v !== 'string' || !v.trim() || v.length > n || HEN.test(v)) no('字の形'); if (KAZU.test(v.normalize('NFKC'))) no('個数か割合が入っている'); return v; };
+  const L = (v, a, b) => Array.isArray(v) && v.length >= a && v.length <= b ? v : no('数の形');
+  const toki = t => { L(t, 2, 2); if (!t.every(Number.isInteger) || t[0] < 0 || t[0] >= t[1] || t[1] > 24) no('時間の形'); return [t[0], t[1]]; };
+  const shu = v => L(v, 1, 12).map(x => ji(x, 14));
+  const one = q => ({ u: shu(q.up), w: ji(q.why, 60), d: ji(q.who, 50), t: toki(q.time), k: (KON.includes(q.kon) || no('根拠の強さの形')) && q.kon === '考え方だけ' });
+  try {
+    const x = rd(f);
+    if (x.week !== week) no('名前と中身の週がちがう');
+    const out = Object.fromEntries(SID.map(s => [s, L(x.stores?.[s]?.days, 7, 7).map((d, i) => {
+      if (d.date !== add(week, i)) no('日付の並び');
+      return { top: L(d.top, 0, 3).map(one), down: L(d.down, 0, 1).map(q => ({ u: shu(q.c), w: ji(q.why, 60), t: toki(q.time) })), hoka: L(d.hoka, 0, 30).map(one) };
+    })]));
+    if (ng(JSON.stringify(out))) no('出さない言葉がある');
+    return out;
+  } catch (e) { memo(`× 予測 ${week}週：売れやすい傾向だけ抜いて送ります（${e instanceof SyntaxError ? 'JSON でない' : kakusu(e)}）`); return null; }
+}
+
 // 1週ぶんの束（2店）。src＝{ calc, A, chizu }
 function taba(dir, week, src, memo = () => {}) {
   const jf = path.join(dir, '時間', week + '.json');
   const Y = rd(path.join(dir, '予測', week + '.json')), G = rd(path.join(dir, '外部', week + '.json')), J = fs.existsSync(jf) ? rd(jf) : null;
   if (Y.week !== week || G.week !== week || (J && J.week !== week)) throw new Error('名前と中身の週がちがう');
-  let cut = 0;
+  let cut = 0; const KEI = keiko(dir, week, memo);
   const ok = t => { if (typeof t !== 'string') return ''; if (ng(t)) { cut++; return ''; } return t; };
   const out = { week, stores: {} };
   for (const s of SID) {
@@ -103,7 +129,7 @@ function taba(dir, week, src, memo = () => {}) {
       },
       places: C.places.map(p => ({ id: str(p.id), name: str(p.name), km: num(p.km), far: !!p.far, x: num(p.x), y: num(p.y), px: num(p.px), py: num(p.py) })),
       ...(road && { road: { name: str(road.road), h: Object.fromEntries(Object.entries(road.byHour).map(([h, n]) => [String(Number(h)), num(n)])) } }),
-      days: D.map(d => {
+      days: D.map((d, i) => {
         const H = K.hours(d), g = K.gai(d.date), w = g.weather || {}, key = md(d.date), sum = q => H.reduce((a, x) => a + x[q], 0);
         if (!H || H.length !== 24 || H.some((x, i) => x.h !== i || !(x.ki >= 0) || !(x.bi >= 0)) || sum('ki') !== d.kyaku || sum('bi') !== d.base.kyaku) throw new Error('時間別の客数が、1日の客数と合わない');
         const F = g.factors.filter(x => ok(x.name));
@@ -116,7 +142,8 @@ function taba(dir, week, src, memo = () => {}) {
             const re = p.match && new RegExp(p.match), ht = p.shop && HT.find(q => q.shop === p.shop), hr = ht ? ok(ht[key]) : '';
             return { f: re ? F.flatMap((x, i) => re.test(x.name) ? [i] : []) : [], hr, ak: K.aki(hr) };
           }),
-          dia: (G.dia?.[s] || []).filter(q => (!q[2] || q[2].includes(d.date)) && ok(q[1])).map(q => [K.tjM(q[0]), q[0], q[1]]).sort((a, b) => a[0] - b[0])
+          dia: (G.dia?.[s] || []).filter(q => (!q[2] || q[2].includes(d.date)) && ok(q[1])).map(q => [K.tjM(q[0]), q[0], q[1]]).sort((a, b) => a[0] - b[0]),
+          ...(KEI && { kei: KEI[s][i] })
         };
       })
     };
@@ -154,7 +181,7 @@ function tsukuru(dir, now, log) {
 // 読むファイルの印（大きさと時刻）。前と同じなら、開かずに終わる
 function shirushi(dir, now) {
   const files = [path.join(dir, 'kiban.js'), ...['data/keiei_data.js', ...MISE.KEIEI].map(f => path.join(dir, '..', f)), ...SID.map(s => path.join(dir, '地図', s + '.json')),
-    ...weeksOf(dir, now).flatMap(w => ['予測', '外部', '時間'].map(d => path.join(dir, d, w + '.json')))];
+    ...weeksOf(dir, now).flatMap(w => ['予測', '外部', '時間', '傾向'].map(d => path.join(dir, d, w + '.json')))];
   return sha(fs.readFileSync(__filename)) + sha(fs.readFileSync(require.resolve('./yosoku-mise.cjs'))) + files.map(f => { const s = fs.statSync(f, { throwIfNoEntry: false }); return '|' + (s ? s.size + ':' + Math.round(s.mtimeMs) : '-'); }).join('');
 }
 
