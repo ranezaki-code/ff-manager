@@ -95,6 +95,24 @@
     },
     // 実績の行を2台が初めて作った時：はじめの 0 は「入れた数」ではない。0 を元の数として合わせる（相手が入れた数を 0 で消さない）
     mergeBase: function (rec, b, m, t) {
+      // ③の手で直したマス：「作る値・手の印・その時のミルの提案」はひと組。片方だけが人の直しで、もう片方が自動の反映（ミルの版・元に戻す・手の印の直し）なら、
+      // 時刻に関係なく、人の直しをひと組のまま残す（別々に合わせると、後から動いた自動の値が人の値に勝つ。2026-12-30）
+      if (rec.indexOf('g:') === 0) {
+        var bw = isObj(b) && isObj(b.v) ? b.v : {}, mw = m && m.v, tw = t && t.v; if (!isObj(mw) || !isObj(tw)) return b;
+        var handOf = function (w, k) { return isObj(w.hand) && w.hand[k] != null ? w.hand[k] : null; };
+        var cell = function (o, a) { o = isObj(o) ? o[a[0]] : null; o = isObj(o) ? o[a[1]] : null; return isObj(o) ? o[a[2]] : undefined; };
+        var keep = function (x, y) {   // x＝人が直した側、y＝自動の側（y の値だけを、元に戻す）
+          if (!y.sig) return;          // 自動の反映が入れた週だけ
+          Object.keys(Object.assign({}, isObj(bw.hand) ? bw.hand : {}, isObj(x.hand) ? x.hand : {})).forEach(function (k) {
+            var h0 = handOf(bw, k), a = k.split('|'); if (handOf(x, k) === h0 || handOf(y, k) !== h0) return;
+            var v = cell(y.val, a) || 0, v0 = cell(bw.val, a); if (v !== h0 && v !== (cell(y.sug, a) || 0)) return;   // 手の印を知らない前の版で、人が直した値
+            if (v0 !== undefined) { if (!isObj(y.val)) y.val = {}; if (!isObj(y.val[a[0]])) y.val[a[0]] = {}; if (!isObj(y.val[a[0]][a[1]])) y.val[a[0]][a[1]] = {}; y.val[a[0]][a[1]][a[2]] = v0; }
+            else if (cell(y.val, a) !== undefined) delete y.val[a[0]][a[1]][a[2]];
+            var s0 = isObj(bw.hs) ? bw.hs[k] : undefined; if (s0 !== undefined) { if (!isObj(y.hs)) y.hs = {}; y.hs[k] = s0; } else if (isObj(y.hs)) delete y.hs[k];
+          });
+        };
+        keep(mw, tw); keep(tw, mw); return b;
+      }
       if (rec.indexOf('w:') !== 0) return b;
       var mj = m && m.v && m.v.ji, tj = t && t.v && t.v.ji; if (!isObj(mj) || !isObj(tj)) return b;
       b = isObj(b) ? b : {}; if (!isObj(b.v)) b.v = {}; if (!isObj(b.v.ji)) b.v.ji = {};
