@@ -152,8 +152,8 @@
 
   // 控えの書き出し（入口の ⚙ →「控えを書き出す」）：設定と、記録がある月の全部
   async function exportAll(store, sid) {
-    const c = await store.open(coll(sid), 'shomo'), out = { conf: c.getState(), months: {} };
-    for (const k of Object.keys(out.conf)) if (k.startsWith('m:')) out.months[k.slice(2)] = (await open(store, sid, k.slice(2)).ready).getState();
+    const all = async ym => spec.join((await open(store, sid, ym).ready).view()), out = { conf: await all(), months: {} };
+    for (const k of Object.keys(out.conf)) if (k.startsWith('m:')) out.months[k.slice(2)] = await all(k.slice(2));
     return out;
   }
 
