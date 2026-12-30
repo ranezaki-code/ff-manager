@@ -1762,7 +1762,8 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
       }, { empty: true, other });
     }
   });
-  await test('第4回 1 404で未送信の列と他の保存先を保持する', async () => {
+  // 2026-12-30：前は「売場直しの部品が読めない間は、FF・WS・カレンダーも送らない」だった。いまは、売場直しの分だけを列に残し、ほかは送る（core.js の flush）
+  await test('第4回 1 404で未送信の列を保持し、他の保存先は送る', async () => {
     await withEntry(false, true, async (entry, store, cloud) => {
       const targets = [];
       for (const sys of ['ff', 'ws', 'cal']) {
@@ -1770,10 +1771,10 @@ iframe{width:1180px;height:820px;border:1px solid #c8dcec}
         coll.setRecs({ demo: '{}' });
         targets.push(coll.name);
       }
-      await store.flush();
+      await until(() => targets.every(name => cloud.docs[store.id('i', name)]) && !store.busy).catch(() => {});
       assert(!store.colls['uriba~test-om'] &&
-        same(store.outbox.map(op => op.coll), ['uriba~test-om', ...targets]) &&
-        targets.every(name => !cloud.docs[store.id('i', name)]), '404で列の順か保存先が変わりました');
+        same(store.outbox.map(op => op.coll), ['uriba~test-om']) && !cloud.docs[store.id('r', 'uriba~test-om', 'z:sake')] &&
+        targets.every(name => cloud.docs[store.id('i', name)]), '404で売場直しの列が消えたか、他の保存が止まりました');
     }, { queued: true });
   });
 
