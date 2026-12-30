@@ -173,7 +173,7 @@
   function MemoryCloud() { this.docs = {}; this.watchers = []; this.chain = Promise.resolve(); this.reads = 0; this.writes = 0; }
   MemoryCloud.prototype.device = function () { return new MemoryBackend(this); };
   function MemoryBackend(cloud) { this.cloud = cloud; this.online = true; this.reads = 0; this.writes = 0; this.subs = []; }
-  MemoryBackend.prototype._chk = function () { if (!this.online) { var e = new Error('offline'); e.offline = true; throw e; } };
+  MemoryBackend.prototype._chk = function () { if (!this.online) { var e = new Error('offline'); e.offline = true; e.unsent = true; throw e; } };
   MemoryBackend.prototype.get = function (id) {
     var self = this;
     return Promise.resolve().then(function () { self._chk(); self.reads++; self.cloud.reads++; var d = self.cloud.docs[id]; return d ? clone(d) : null; });
@@ -215,7 +215,7 @@
   };
   FirestoreBackend.prototype.txn = function (readIds, fn) {
     var self = this, col = this.col, out = null, nw = 0;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) { var e0 = new Error('offline'); e0.offline = true; return Promise.reject(e0); }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { var e0 = new Error('offline'); e0.offline = true; e0.unsent = true; return Promise.reject(e0); }
     return this.db.runTransaction(function (tx) {
       return Promise.all(readIds.map(function (id) { return tx.get(col.doc(id)); })).then(function (snaps) {
         var docs = {}; snaps.forEach(function (s, i) { docs[readIds[i]] = s.exists ? strip(s.data()) : null; });
@@ -279,6 +279,7 @@
   function Store(opt) {
     this.be = opt.backend; this.space = opt.space; this.device = opt.device || ('dev_' + rid());
     this.kv = opt.kv || new MemKV(); this.tab = rid(); this.colls = {}; this.outbox = []; this.busy = false;
+    this.sentDays = {};   // 変更の id → 入力した日とちがう日に送った時の「送った日」。閉じた画面の古い控えにだけ残った同じ変更が、後で戻った時に、その日の一覧を見るため
     this.snapshot = opt.snapshot !== false; this.listeners = []; this.error = ''; this.retryT = null; this.loaded = null; this.lastOk = 0;
     this.offline = false;
     var self = this;
@@ -298,18 +299,34 @@
   };
   Store.prototype._emit = function () { var s = this.status(); this.listeners.forEach(function (cb) { try { cb(s); } catch (e) { console.error(e); } }); };
   Store.prototype._loadOutbox = function () {
-    var self = this;
+    var self = this, old = [];
     if (!this.loaded) this.loaded = this.kv.keys().then(function (keys) {
       return Promise.all((keys || []).filter(function (k) { return String(k).indexOf('o:') === 0; }).map(function (k) {
         return self.kv.get(k).then(function (v) {   // 前に送れなかった分（閉じたタブの分も）を引き取る。2重に送っても中身が同じなら書かれない
-          if (v && Array.isArray(v.ops)) v.ops.forEach(function (op) { if (!self.outbox.some(function (x) { return x.id === op.id; })) { op.inflight = false; self.outbox.push(op); } });
-          if (k !== 'o:' + self.tab && (!v || Date.now() - (v.ts || 0) > 120000)) return self.kv.del(k);
+          //   同じ変更（id）が2つの控えにあって中身がちがう時は、あとから入れたほう（t）を使う（前の版は、開き直した後の入力を同じ id に上書きして残す）
+          //   sent＝ほかの控えにも写しがある・送ったかもしれない変更。中身はもう変えず、次の入力は「続きの変更」にする（setRecs）
+          if (v && Array.isArray(v.ops)) v.ops.forEach(function (op) {
+            op.inflight = false; op.sent = true;
+            var i = self.outbox.findIndex(function (x) { return x.id === op.id; });
+            if (i < 0) self.outbox.push(op); else if ((op.t || 0) > (self.outbox[i].t || 0)) self.outbox[i] = op;
+          });
+          if (v && v.days) Object.keys(v.days).forEach(function (id) { (v.days[id] || []).forEach(function (day) { self._sentOn(id, day); }); });
+          if (k !== 'o:' + self.tab && (!v || Date.now() - (v.ts || 0) > 120000)) old.push(k);
         });
       }));
-    }).then(function () { self.outbox.sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); return self._saveOutbox(); }).catch(function (e) { console.warn('v2 outbox load', e); });
+    }).then(function () {
+      Object.keys(self.sentDays).forEach(function (id) { if (!self.outbox.some(function (o) { return o.id === id; })) delete self.sentDays[id]; });   // どの控えにも残っていない変更の分は、もう要らない
+      self.outbox.sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); return self._saveOutbox(); })
+      .then(function (ok) { if (ok) return Promise.all(old.map(function (k) { return self.kv.del(k); })); })   // 自分の控えに入ってから、古い控えを片づける
+      .catch(function (e) { console.warn('v2 outbox load', e); });
     return this.loaded;
   };
-  Store.prototype._saveOutbox = function () { return this.kv.set('o:' + this.tab, { ts: Date.now(), ops: this.outbox.map(function (o) { var c = Object.assign({}, o); delete c.inflight; return c; }) }).catch(function (e) { console.warn('v2 outbox save', e); }); };
+  // 送った日を覚える（新しい3つまで。それより前の日は、次に送る時に「入っていない」と確かめ終わっている）。増えたら true
+  Store.prototype._sentOn = function (id, day) {
+    var a = this.sentDays[id] || []; if (a.indexOf(day) >= 0) return false;
+    this.sentDays[id] = a.concat(day).slice(-3); return true;
+  };
+  Store.prototype._saveOutbox = function () { return this.kv.set('o:' + this.tab, { ts: Date.now(), days: this.sentDays, ops: this.outbox.map(function (o) { var c = Object.assign({}, o); delete c.inflight; delete c.sent; return c; }) }).then(function () { return true; }, function (e) { console.warn('v2 outbox save', e); }); };
 
   // 入れ物を開く。name＝'cal~<店舗>' など、specName＝分け方の名前
   Store.prototype.open = function (name, specName) {
@@ -319,6 +336,7 @@
     this.colls[name] = c;
     c.ready = this._loadOutbox().then(function () { return self.kv.get('c:' + name); }).then(function (saved) {
       if (saved && saved.recs) { c.recs = saved.recs; c.synced = !!saved.synced; }
+      c.loaded = true;
       return new Promise(function (res) {
         var done = false, fin = function () { if (!done) { done = true; res(c); } };
         c.unsub = self.be.watch(self.id('i', name), function (idx) { c._onIndex(idx).then(fin, fin); }, function (e) { self.error = '受信できません（' + ((e && e.code) || e) + '）'; self._emit(); fin(); });
@@ -346,12 +364,13 @@
   Coll.prototype.setState = function (state, why) { return this.setRecs(this.spec.split(state, this.view(), this), { deleteMissing: true, why: why || 'edit' }); };
   // map＝記録の名前 → 文字列（null は消す）。deleteMissing＝map に無い記録を消す
   Coll.prototype.setRecs = function (map, o) {
-    o = o || {}; var self = this, st = this.store, view = this.view(), now = Date.now(), n = 0;
+    o = o || {}; var self = this, st = this.store, view = this.view(), clock = Date.now(), n = 0;
     var put = function (rec, next) {
       var cur = view[rec]; if ((next === null && cur === undefined) || next === cur) return;
       var ops = st.outbox.filter(function (x) { return x.coll === self.name && x.rec === rec; }), lastOp = ops[ops.length - 1];
       var label = ''; try { label = self.spec.label ? self.spec.label(rec, next === null ? (cur || '') : next) : rec; } catch (e) { label = rec; }
-      if (lastOp && !lastOp.inflight) {
+      var now = lastOp ? Math.max(clock, (lastOp.t || 0) + 1) : clock;   // 同じ記録の続きの入力は、必ず前の入力より後の時刻にする（ほかの記録の時刻は動かさない）
+      if (lastOp && !lastOp.inflight && !lastOp.sent) {
         var remote = self.recs[rec], base = lastOp.base;
         // 送った中身が受信で届いていたら、その版を基準に取り消す
         if (remote && (lastOp.next === null ? remote.del : !remote.del && remote.d === lastOp.next) &&
@@ -366,7 +385,8 @@
           st.outbox.splice(st.outbox.indexOf(lastOp), 1);
         }
       } else {
-        var base = lastOp ? { chain: lastOp.id } : (self.recs[rec] ? { rev: self.recs[rec].rev, d: self.recs[rec].d, del: !!self.recs[rec].del } : null);
+        var base = lastOp ? { chain: lastOp.id, d: cur === undefined ? '' : cur, del: cur === undefined } :   // d＝画面が見ていた中身（別のタブが前の変更を直していても、正しく合わせるため）
+           (self.recs[rec] ? { rev: self.recs[rec].rev, d: self.recs[rec].d, del: !!self.recs[rec].del } : null);
         st.outbox.push({ id: rid(), coll: self.name, rec: rec, base: base, next: next, t: now, why: o.why || 'edit', label: label, force: !!o.force });
       }
       n++;
@@ -436,67 +456,93 @@
   };
 
   // たまった変更を送る（入れ物ごとに1回のまとめ書き。途中で切れたら全部が無かったことになり、あとで送り直す）
-  Store.prototype.flush = function () {
-    var self = this;
+  // 開いていない入れ物の分も、分け方が分かれば（名前の ~ の前）送る。分からない物・送れなかった物（skip）は飛ばして列に残し、ほかの入れ物の分を先に送る
+  Store.prototype._specOf = function (name) { var c = this.colls[name]; return c ? (c.loaded ? c.spec || {} : null) : SPECS[name.split('~')[0]]; };
+  Store.prototype.flush = function (skip) {
+    var self = this; skip = skip || {};
     if (this.busy) return Promise.resolve();
-    var first = this.outbox.filter(function (o) { return !o.base || !o.base.chain; })[0];
+    var first = this.outbox.filter(function (o) { return !(o.base && o.base.chain) && !skip[o.coll] && self._specOf(o.coll); })[0];
     if (!first) { this._emit(); return Promise.resolve(); }
-    var cname = first.coll, c = this.colls[cname], seen = {};
+    var cname = first.coll, spec = this._specOf(cname), seen = {};
     var ops = this.outbox.filter(function (o) { if (o.coll !== cname || (o.base && o.base.chain) || seen[o.rec]) return false; seen[o.rec] = 1; return true; }).slice(0, 40);
-    if (!c) { return Promise.resolve(); }
-    ops.forEach(function (o) { o.inflight = true; });
+    var again = ops.filter(function (o) { return o.sent; });   // 前に送ったかもしれない変更：その日・前の日・入力した日の一覧で、もう入っていないかを見る
+    ops.forEach(function (o) { o.inflight = true; o.sent = true; });
     this.busy = true; this._emit();
-    var idxId = this.id('i', cname), logId = this.id('l', cname, dayStr()), results = [];
-    var readIds = [idxId, logId].concat(ops.map(function (o) { return self.id('r', cname, o.rec); }));
+    var idxId = this.id('i', cname), today = dayStr(), logId = this.id('l', cname, today), results = [];
+    var logIds = [logId]; if (again.length) [Date.now() - 86400000].concat(again.map(function (o) { return o.t || 0; })).forEach(function (t) { var x = self.id('l', cname, dayStr(t)); if (logIds.indexOf(x) < 0) logIds.push(x); });
+    again.forEach(function (o) { (self.sentDays[o.id] || []).forEach(function (day) { var x = self.id('l', cname, day); if (logIds.indexOf(x) < 0) logIds.push(x); }); });   // 入力した日とちがう日に送っていたら、その日の一覧も
+    var readIds = [idxId].concat(logIds, ops.map(function (o) { return self.id('r', cname, o.rec); }));
     return this.be.txn(readIds, function (docs) {
       results = [];
-      var idx = docs[idxId] || { recs: {}, dels: {}, seq: 0 }, log = docs[logId] || { e: [] }, w = {}, touched = false;
+      var idx = docs[idxId] || { recs: {}, dels: {}, seq: 0 }, log = docs[logId] || { e: [] }, w = {}, touched = false, noted = false;
       idx.recs = idx.recs || {}; idx.dels = idx.dels || {}; log.e = log.e || [];
+      var past = []; logIds.forEach(function (x) { if (docs[x] && docs[x].e) past = past.concat(docs[x].e); });
       ops.forEach(function (op) {
-        var rId = self.id('r', cname, op.rec), remote = docs[rId], r = resolve(op, remote, c.spec && c.spec.mergeBase);
+        var rId = self.id('r', cname, op.rec), remote = docs[rId], had = log.e.length;
+        // もう入っている変更（返事が届かなかった・ほかのタブが送った・古い控えから戻った）は、2回目を合わせない（消した物が戻る・足した物が2つになるのを防ぐ）
+        var done = past.some(function (e) { return e.id === op.rec && e.t === op.t && (e.x ? e.x === op.id : again.indexOf(op) >= 0 && e.by === self.device); });
+        var r = done ? { noop: true } : resolve(op, remote, spec.mergeBase);
         if (r.write !== undefined) {
           var rev = (remote ? remote.rev : 0) + 1, del = r.write === null, d = del ? (remote ? remote.d : '') : r.write;
           w[rId] = { rev: rev, d: d, del: del, ct: op.t, by: self.device };
           w[self.id('h', cname, op.rec, rev)] = { rev: rev, prev: remote ? { rev: remote.rev, d: remote.d, del: !!remote.del, ct: remote.ct || 0, by: remote.by || '' } : null, by: self.device, ct: op.t, why: op.why || 'edit', lost: r.lost ? S(r.lost) : '' };
           idx.recs[op.rec] = rev; if (del) idx.dels[op.rec] = 1; else delete idx.dels[op.rec];
-          log.e.push({ id: op.rec, rev: rev, op: del ? 'del' : (remote && !remote.del ? 'edit' : 'add'), by: self.device, t: op.t, s: op.label || '', why: op.why || 'edit', lost: r.lost ? 1 : 0 });
+          log.e.push({ id: op.rec, rev: rev, op: del ? 'del' : (remote && !remote.del ? 'edit' : 'add'), by: self.device, t: op.t, s: op.label || '', why: op.why || 'edit', lost: r.lost ? 1 : 0, x: op.id });
           results.push({ op: op, fin: { rev: rev, d: d, del: del, ct: op.t } }); touched = true;
         } else {
           if (r.lost) {   // 負けた側の入力だけを履歴に残す（記録そのものは変えない）
             w[self.id('h', cname, op.rec, (remote ? remote.rev : 0) + '-lost-' + op.id)] = { rev: remote ? remote.rev : 0, lostOnly: true, mine: op.next === null ? '' : op.next, mineDel: op.next === null, by: self.device, ct: op.t, lost: S(r.lost) };
-            log.e.push({ id: op.rec, rev: remote ? remote.rev : 0, op: 'lost', by: self.device, t: op.t, s: op.label || '', why: op.why || 'edit', lost: 1, h: (remote ? remote.rev : 0) + '-lost-' + op.id });
+            log.e.push({ id: op.rec, rev: remote ? remote.rev : 0, op: 'lost', by: self.device, t: op.t, s: op.label || '', why: op.why || 'edit', lost: 1, x: op.id, h: (remote ? remote.rev : 0) + '-lost-' + op.id });
+            w[logId] = log;
+          } else if (op.force && !done) {   // 「戻す」が保存先ともう同じだった：入った事だけを残す（後で古い控えから戻っても、2回目を書かない）。履歴の画面には出さない
+            log.e.push({ id: op.rec, rev: remote ? remote.rev : 0, op: 'same', by: self.device, t: op.t, s: op.label || '', why: op.why || 'edit', lost: 0, x: op.id, h: 'same' });
             w[logId] = log;
           }
           results.push({ op: op, fin: remote ? { rev: remote.rev, d: remote.d, del: !!remote.del, ct: remote.ct || 0 } : null });
         }
+        if (log.e.length > had && dayStr(op.t || 0) !== today && self._sentOn(op.id, today)) noted = true;
       });
       if (touched) { idx.seq = (idx.seq || 0) + 1; w[idxId] = { recs: idx.recs, dels: idx.dels, seq: idx.seq }; if (log.e.length > 1500) log.e = log.e.slice(-1500); w[logId] = { e: log.e }; }
+      if (noted) self._saveOutbox();   // 保存先へ書く前に、端末の控えへ（送った直後に閉じても残る）
       return { writes: w };
     }).then(function () {
+      var c = self.colls[cname]; if (c && !c.loaded) c = null;
+      if (!c) self._cacheFin(cname, results);
       results.forEach(function (r) {
-        if (r.fin && (!c.recs[r.op.rec] || c.recs[r.op.rec].rev <= r.fin.rev)) c.recs[r.op.rec] = r.fin;
+        if (c && r.fin && (!c.recs[r.op.rec] || c.recs[r.op.rec].rev <= r.fin.rev)) c.recs[r.op.rec] = r.fin;
         var i = self.outbox.indexOf(r.op); if (i >= 0) self.outbox.splice(i, 1);
         // 続きの変更（送っている途中に、同じ記録へ足した物）の基準を付けかえる。続きの変更は「送った中身」（画面が見ていた中身）の上に作ってある。
         // ・送った中身のまま保存先に入った時：今までどおり、入った版を基準にする（そのまま書ける）
         // ・ほかの端末の分と合わさった・負けた・相手が消していた時（入った中身が送った中身とちがう）：送った中身を基準にして、
         //   次の送りで保存先の中身と合わせる（rev -1＝保存先のどの版とも同じにならない）。入った版を基準にすると、合わせずにそのまま書いて、ほかの端末の分を消す
-        var sent = r.op.next, asSent = r.fin ? (r.fin.del ? sent === null : (sent !== null && r.fin.d === sent)) : sent === null;
+        var asSent = function (sent) { return r.fin ? (r.fin.del ? sent === null : (sent !== null && r.fin.d === sent)) : sent === null; };
         self.outbox.forEach(function (o) {
           if (!(o.base && o.base.chain === r.op.id)) return;
-          o.base = asSent ? (r.fin ? { rev: r.fin.rev, d: r.fin.d, del: r.fin.del } : null) : { rev: -1, d: sent === null ? '' : sent, del: sent === null };
+          var sent = o.base.d === undefined ? r.op.next : (o.base.del ? null : o.base.d);
+          o.base = asSent(sent) ? (r.fin ? { rev: r.fin.rev, d: r.fin.d, del: r.fin.del } : null) : { rev: -1, d: sent === null ? '' : sent, del: sent === null };
         });
       });
-      self.busy = false; self.error = ''; self.offline = false; self.lastOk = Date.now(); self.backoff = 0;
-      c._changed(true); self._saveOutbox(); self._emit();
-      return self.flush();
+      self.busy = false; if (!Object.keys(skip).length) self.error = ''; self.offline = false; self.lastOk = Date.now(); self.backoff = 0;
+      if (c) c._changed(true); self._saveOutbox(); self._emit();
+      return self.flush(skip);
     }).catch(function (e) {
-      ops.forEach(function (o) { o.inflight = false; });
+      ops.forEach(function (o) { o.inflight = false; if (e && e.unsent && again.indexOf(o) < 0) o.sent = false; });
       self.busy = false;
       if (e && e.offline) self.offline = true; else { self.error = '保存できません（' + ((e && (e.code || e.message)) || e) + '）'; console.error('v2 flush', e); }
       self._emit();
       clearTimeout(self.retryT); self.backoff = Math.min(30000, (self.backoff || 1000) * 2);
       if (!(self.be instanceof MemoryBackend)) self.retryT = setTimeout(function () { self.offline = false; self.flush(); }, self.backoff);
+      if (!(e && e.offline)) { skip[cname] = 1; return self.flush(skip); }   // この入れ物だけが送れない → ほかの入れ物の分は送る
     });
+  };
+  // 開いていない入れ物の分を送った時：端末の控えにも入れておく（次に電波の無い所で開いても、送った分が見える）
+  Store.prototype._cacheFin = function (name, results) {
+    var kv = this.kv;
+    return kv.get('c:' + name).then(function (v) {
+      if (!v || !v.recs) return;
+      results.forEach(function (r) { if (r.fin && (!v.recs[r.op.rec] || v.recs[r.op.rec].rev < r.fin.rev)) v.recs[r.op.rec] = r.fin; });
+      return kv.set('c:' + name, v);
+    }).catch(function (e) { console.warn('v2 cache save', e); });
   };
   // 送り終わるまで待つ（試験・写す道具用）
   Store.prototype.settle = function (ms) {
@@ -515,7 +561,7 @@
   // 直近 days 日ぶんの「変更の一覧」（新しい順）
   Coll.prototype.changes = function (days) {
     var self = this, st = this.store, out = [], ps = [];
-    for (var i = 0; i < (days || 7); i++) (function (i) { ps.push(st.be.get(st.id('l', self.name, dayStr(Date.now() - i * 86400000))).then(function (d) { if (d && d.e) d.e.forEach(function (x) { out.push(x); }); })); })(i);
+    for (var i = 0; i < (days || 7); i++) (function (i) { ps.push(st.be.get(st.id('l', self.name, dayStr(Date.now() - i * 86400000))).then(function (d) { if (d && d.e) d.e.forEach(function (x) { if (x.op !== 'same') out.push(x); }); })); })(i);
     return Promise.all(ps).then(function () { return out.sort(function (a, b) { return (b.t || 0) - (a.t || 0); }); });
   };
   Coll.prototype.historyOf = function (rec, revOrKey) { return this.store.be.get(this.store.id('h', this.name, rec, revOrKey)); };

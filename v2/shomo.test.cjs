@@ -64,7 +64,7 @@ async function core() {
   { // 閉じて開き直す（送る前に閉じた）
     const c = new V2.MemoryCloud(), kv = new V2.MemKV(), A = await mk(c, 'A', 'a', kv); A.be.setOnline(false); put(A, { k: 'count', i: 'x11', v: 3 }); put(A, { k: 'open', i: 'x11', n: 1 }); await sleep(250);
     const A2 = dev(c, 'A', kv); await A2.s.open('meta', 'meta'); const q = [...new Set(A2.s.outbox.map(o => o.coll))].filter(n => /^shomo~/.test(n)); for (const n of q) await A2.s.open(n, 'shomo'); await all(A2);
-    const B = await mk(c, 'B'); check('送る前に閉じても、次に開いた時に入口が送る', q.length === 2 && left(B, 'x11') === 2, [q, left(B, 'x11')]);
+    const B = await mk(c, 'B'); check('送る前に閉じても、次に開いた時に入口が送る', q.length <= 2 && !A2.s.outbox.length && left(B, 'x11') === 2, [q, left(B, 'x11')]);
     await A2.s.settle(5000); check('送り残しが無くなり、ほかの画面の保存を止めない', A2.s.outbox.length === 0);
   }
   { // 店の切りかえ
