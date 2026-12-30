@@ -279,6 +279,7 @@
   function Store(opt) {
     this.be = opt.backend; this.space = opt.space; this.device = opt.device || ('dev_' + rid());
     this.kv = opt.kv || new MemKV(); this.tab = rid(); this.colls = {}; this.outbox = []; this.busy = false;
+    this.sentDays = {};   // 変更の id → 入力した日とちがう日に送った時の「送った日」。閉じた画面の古い控えにだけ残った同じ変更が、後で戻った時に、その日の一覧を見るため
     this.snapshot = opt.snapshot !== false; this.listeners = []; this.error = ''; this.retryT = null; this.loaded = null; this.lastOk = 0;
     this.offline = false;
     var self = this;
@@ -309,15 +310,23 @@
             var i = self.outbox.findIndex(function (x) { return x.id === op.id; });
             if (i < 0) self.outbox.push(op); else if ((op.t || 0) > (self.outbox[i].t || 0)) self.outbox[i] = op;
           });
+          if (v && v.days) Object.keys(v.days).forEach(function (id) { (v.days[id] || []).forEach(function (day) { self._sentOn(id, day); }); });
           if (k !== 'o:' + self.tab && (!v || Date.now() - (v.ts || 0) > 120000)) old.push(k);
         });
       }));
-    }).then(function () { self.outbox.sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); return self._saveOutbox(); })
+    }).then(function () {
+      Object.keys(self.sentDays).forEach(function (id) { if (!self.outbox.some(function (o) { return o.id === id; })) delete self.sentDays[id]; });   // どの控えにも残っていない変更の分は、もう要らない
+      self.outbox.sort(function (a, b) { return (a.t || 0) - (b.t || 0); }); return self._saveOutbox(); })
       .then(function (ok) { if (ok) return Promise.all(old.map(function (k) { return self.kv.del(k); })); })   // 自分の控えに入ってから、古い控えを片づける
       .catch(function (e) { console.warn('v2 outbox load', e); });
     return this.loaded;
   };
-  Store.prototype._saveOutbox = function () { return this.kv.set('o:' + this.tab, { ts: Date.now(), ops: this.outbox.map(function (o) { var c = Object.assign({}, o); delete c.inflight; delete c.sent; return c; }) }).then(function () { return true; }, function (e) { console.warn('v2 outbox save', e); }); };
+  // 送った日を覚える（新しい3つまで。それより前の日は、次に送る時に「入っていない」と確かめ終わっている）。増えたら true
+  Store.prototype._sentOn = function (id, day) {
+    var a = this.sentDays[id] || []; if (a.indexOf(day) >= 0) return false;
+    this.sentDays[id] = a.concat(day).slice(-3); return true;
+  };
+  Store.prototype._saveOutbox = function () { return this.kv.set('o:' + this.tab, { ts: Date.now(), days: this.sentDays, ops: this.outbox.map(function (o) { var c = Object.assign({}, o); delete c.inflight; delete c.sent; return c; }) }).then(function () { return true; }, function (e) { console.warn('v2 outbox save', e); }); };
 
   // 入れ物を開く。name＝'cal~<店舗>' など、specName＝分け方の名前
   Store.prototype.open = function (name, specName) {
@@ -355,12 +364,12 @@
   Coll.prototype.setState = function (state, why) { return this.setRecs(this.spec.split(state, this.view(), this), { deleteMissing: true, why: why || 'edit' }); };
   // map＝記録の名前 → 文字列（null は消す）。deleteMissing＝map に無い記録を消す
   Coll.prototype.setRecs = function (map, o) {
-    o = o || {}; var self = this, st = this.store, view = this.view(), now = Date.now(), n = 0;
+    o = o || {}; var self = this, st = this.store, view = this.view(), clock = Date.now(), n = 0;
     var put = function (rec, next) {
       var cur = view[rec]; if ((next === null && cur === undefined) || next === cur) return;
       var ops = st.outbox.filter(function (x) { return x.coll === self.name && x.rec === rec; }), lastOp = ops[ops.length - 1];
       var label = ''; try { label = self.spec.label ? self.spec.label(rec, next === null ? (cur || '') : next) : rec; } catch (e) { label = rec; }
-      if (lastOp) now = Math.max(now, (lastOp.t || 0) + 1);   // 同じ記録の続きの入力は、必ず前の入力より後の時刻にする
+      var now = lastOp ? Math.max(clock, (lastOp.t || 0) + 1) : clock;   // 同じ記録の続きの入力は、必ず前の入力より後の時刻にする（ほかの記録の時刻は動かさない）
       if (lastOp && !lastOp.inflight && !lastOp.sent) {
         var remote = self.recs[rec], base = lastOp.base;
         // 送った中身が受信で届いていたら、その版を基準に取り消す
@@ -459,16 +468,17 @@
     var again = ops.filter(function (o) { return o.sent; });   // 前に送ったかもしれない変更：その日・前の日・入力した日の一覧で、もう入っていないかを見る
     ops.forEach(function (o) { o.inflight = true; o.sent = true; });
     this.busy = true; this._emit();
-    var idxId = this.id('i', cname), logId = this.id('l', cname, dayStr()), results = [];
+    var idxId = this.id('i', cname), today = dayStr(), logId = this.id('l', cname, today), results = [];
     var logIds = [logId]; if (again.length) [Date.now() - 86400000].concat(again.map(function (o) { return o.t || 0; })).forEach(function (t) { var x = self.id('l', cname, dayStr(t)); if (logIds.indexOf(x) < 0) logIds.push(x); });
+    again.forEach(function (o) { (self.sentDays[o.id] || []).forEach(function (day) { var x = self.id('l', cname, day); if (logIds.indexOf(x) < 0) logIds.push(x); }); });   // 入力した日とちがう日に送っていたら、その日の一覧も
     var readIds = [idxId].concat(logIds, ops.map(function (o) { return self.id('r', cname, o.rec); }));
     return this.be.txn(readIds, function (docs) {
       results = [];
-      var idx = docs[idxId] || { recs: {}, dels: {}, seq: 0 }, log = docs[logId] || { e: [] }, w = {}, touched = false;
+      var idx = docs[idxId] || { recs: {}, dels: {}, seq: 0 }, log = docs[logId] || { e: [] }, w = {}, touched = false, noted = false;
       idx.recs = idx.recs || {}; idx.dels = idx.dels || {}; log.e = log.e || [];
       var past = []; logIds.forEach(function (x) { if (docs[x] && docs[x].e) past = past.concat(docs[x].e); });
       ops.forEach(function (op) {
-        var rId = self.id('r', cname, op.rec), remote = docs[rId];
+        var rId = self.id('r', cname, op.rec), remote = docs[rId], had = log.e.length;
         // もう入っている変更（返事が届かなかった・ほかのタブが送った・古い控えから戻った）は、2回目を合わせない（消した物が戻る・足した物が2つになるのを防ぐ）
         var done = past.some(function (e) { return e.id === op.rec && e.t === op.t && (e.x ? e.x === op.id : again.indexOf(op) >= 0 && e.by === self.device); });
         var r = done ? { noop: true } : resolve(op, remote, spec.mergeBase);
@@ -484,11 +494,16 @@
             w[self.id('h', cname, op.rec, (remote ? remote.rev : 0) + '-lost-' + op.id)] = { rev: remote ? remote.rev : 0, lostOnly: true, mine: op.next === null ? '' : op.next, mineDel: op.next === null, by: self.device, ct: op.t, lost: S(r.lost) };
             log.e.push({ id: op.rec, rev: remote ? remote.rev : 0, op: 'lost', by: self.device, t: op.t, s: op.label || '', why: op.why || 'edit', lost: 1, x: op.id, h: (remote ? remote.rev : 0) + '-lost-' + op.id });
             w[logId] = log;
+          } else if (op.force && !done) {   // 「戻す」が保存先ともう同じだった：入った事だけを残す（後で古い控えから戻っても、2回目を書かない）。履歴の画面には出さない
+            log.e.push({ id: op.rec, rev: remote ? remote.rev : 0, op: 'same', by: self.device, t: op.t, s: op.label || '', why: op.why || 'edit', lost: 0, x: op.id, h: 'same' });
+            w[logId] = log;
           }
           results.push({ op: op, fin: remote ? { rev: remote.rev, d: remote.d, del: !!remote.del, ct: remote.ct || 0 } : null });
         }
+        if (log.e.length > had && dayStr(op.t || 0) !== today && self._sentOn(op.id, today)) noted = true;
       });
       if (touched) { idx.seq = (idx.seq || 0) + 1; w[idxId] = { recs: idx.recs, dels: idx.dels, seq: idx.seq }; if (log.e.length > 1500) log.e = log.e.slice(-1500); w[logId] = { e: log.e }; }
+      if (noted) self._saveOutbox();   // 保存先へ書く前に、端末の控えへ（送った直後に閉じても残る）
       return { writes: w };
     }).then(function () {
       var c = self.colls[cname]; if (c && !c.loaded) c = null;
@@ -546,7 +561,7 @@
   // 直近 days 日ぶんの「変更の一覧」（新しい順）
   Coll.prototype.changes = function (days) {
     var self = this, st = this.store, out = [], ps = [];
-    for (var i = 0; i < (days || 7); i++) (function (i) { ps.push(st.be.get(st.id('l', self.name, dayStr(Date.now() - i * 86400000))).then(function (d) { if (d && d.e) d.e.forEach(function (x) { out.push(x); }); })); })(i);
+    for (var i = 0; i < (days || 7); i++) (function (i) { ps.push(st.be.get(st.id('l', self.name, dayStr(Date.now() - i * 86400000))).then(function (d) { if (d && d.e) d.e.forEach(function (x) { if (x.op !== 'same') out.push(x); }); })); })(i);
     return Promise.all(ps).then(function () { return out.sort(function (a, b) { return (b.t || 0) - (a.t || 0); }); });
   };
   Coll.prototype.historyOf = function (rec, revOrKey) { return this.store.be.get(this.store.id('h', this.name, rec, revOrKey)); };

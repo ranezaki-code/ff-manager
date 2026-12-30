@@ -106,6 +106,45 @@ test('2つのタブ：後から開いたタブが引き取った後に、両方�
   const C = await W.open('A', box, L); await C.s.settle(); assert.deepEqual(W.saved('ws~a', a).v.map(x => x.at).sort(), [0, 1, 2, 3]);
 });
 
+// ---------- ①の残り3つ（2026-12-31 テスの点検） ----------
+test('履歴から戻した中身が保存先ともう同じでも、その後に入れた物は、開き直しで消えない（同じ日・3日後）', async () => {
+  for (const later of [5000, 3 * 86400000]) {
+    const W = world(), box = W.kv(), L = [['box~a', 'box']]; let p = await W.open('A', box, L), c = p.c['box~a']; c.setRecs({ r: J({ n: 1 }) }, {}); await p.s.settle();
+    p.be.setOnline(false); c.setRecs({ r: J({ n: 2 }) }, {}); c.setRecs({ r: J({ n: 1 }) }, { force: true, why: 'restore' }); await close(p); W.clock.off += 60000;   // 送る前に閉じて、2分以内に開き直す
+    p = await W.open('A', box, L); await p.s.settle(); const rev = W.shared.docs['T~r~box%7Ea~r'].rev; assert.equal(rev, 1, '同じ中身なら記録は書かない');
+    assert.equal((await p.c['box~a'].changes(1)).map(x => x.op).join(), 'add', '履歴の画面には出さない');
+    p.c['box~a'].setRecs({ r: J({ n: 1, 後から: 1 }) }, {}); await p.s.settle(); await close(p); W.clock.off += later;
+    p = await W.open('A', box, L); await p.s.settle(); assert.deepEqual(W.saved('box~a', 'r'), { n: 1, 後から: 1 });
+  }
+});
+
+test('進んでいた時計を直した直後の保存：前に入れた記録は続きの時刻、ほかの記録は今の時刻になる', async () => {
+  const W = world(), p = await W.open('A', W.kv(), [['box~a', 'box']]), q = await W.open('B', W.kv(), [['box~a', 'box']]), c = p.c['box~a']; c.setRecs({ r1: J({ n: 0 }), r2: J({ n: 0 }), r3: J({ n: 0 }) }, {}); await p.s.settle(); await sleep(20);
+  p.be.setOnline(false); W.clock.off = 86400000; c.setRecs({ r1: J({ n: 1 }) }, {}); W.clock.off = 0; c.setRecs({ r2: J({ n: 'A' }), r1: J({ n: 2 }), r3: J({ n: 'A' }) }, {});
+  const t = r => p.s.outbox.find(o => o.rec === r).t, now = Date.now(); assert.ok(t('r1') > now + 86000000, '前の入力より後'); assert.ok(t('r2') <= now && t('r3') <= now, 'ほかの記録まで先の時刻になった');
+  W.clock.off = 60000; q.c['box~a'].setRecs({ r3: J({ n: 'Bが後' }) }, {}); await q.s.settle(); p.be.setOnline(true); await p.s.settle(); assert.deepEqual([W.saved('box~a', 'r1'), W.saved('box~a', 'r2'), W.saved('box~a', 'r3')], [{ n: 2 }, { n: 'A' }, { n: 'Bが後' }]);
+});
+
+test('23:50 に入れて、開き直して、0時を過ぎて送って消した物は、何日あけて開いても戻らない（途中で返事が無くても・前の版の控えの形でも読める）', async () => {
+  for (const gap of [1, 2, 3, 7]) for (const noAck of [false, true]) {
+    const W = world(), box = W.kv(), L = [['ws~a', 'ws']], d = 'd:x', D = 86400000, n = new Date(), at = new Date(n.getFullYear(), n.getMonth(), n.getDate(), 23, 50).getTime(); W.clock.off = at - n.getTime();
+    let p = await W.open('A', box, L); p.c['ws~a'].setRecs({ [d]: J({ v: [] }) }, {}); await p.s.settle(); p.be.setOnline(false);
+    edit(p.c['ws~a'], d, o => o.v.push({ id: 't1' })); await close(p); W.clock.off += 60000;
+    p = await W.open('A', box, L, { on: false }); W.clock.off += 15 * 60000; const tx = p.be.txn; let hit = 0; if (noAck) p.be.txn = function (r, f) { return tx.call(this, r, f).then(() => { hit++; throw Object.assign(Error('返事なし'), { offline: true }); }); };
+    p.be.setOnline(true); if (noAck) { while (!hit) await sleep(5); await close(p); const q = await W.open('B', W.kv(), L); edit(q.c['ws~a'], d, o => { assert.equal(o.v.length, 1); o.v = []; }); await q.s.settle(); await close(q); }
+    else { await p.s.settle(); edit(p.c['ws~a'], d, o => { assert.equal(o.v.length, 1); o.v = []; }); await p.s.settle(); await close(p); }
+    for (const k in box.m) if (k.startsWith('o:')) assert.ok(Array.isArray(box.m[k].ops) && box.m[k].ops.every(o => o.id && o.coll && !('days' in o)), '控えの形');
+    W.clock.off += gap * D; p = await W.open('A', box, L); await p.s.settle(); assert.deepEqual(W.saved('ws~a', d).v, [], gap + '日後' + (noAck ? '・返事なし' : ''));
+    await close(p); W.clock.off += 200000; p = await W.open('A', box, L); assert.ok(Object.values(box.m).every(v => !v.days || !Object.keys(v.days).length), '覚えた日は、要らなくなったら片づく');
+  }
+});
+
+test('送る時の読み書きの回数：ふつうの保存・次の日に送る時は、前と同じ', async () => {
+  const W = world(), p = await W.open('A', W.kv(), [['box~a', 'box']]), n = async f => { const a = [p.be.reads, p.be.writes], g = p.be.txn; let r = 0; p.be.txn = function (ids, fn) { r += ids.length; return g.call(this, ids, fn); }; f(); await p.s.settle(); p.be.txn = g; return [r, p.be.writes - a[1]]; };
+  p.c['box~a'].setRecs({ r: '1' }, {}); await p.s.settle(); assert.deepEqual(await n(() => p.c['box~a'].setRecs({ r: '2' }, {})), [3, 4]);
+  p.be.setOnline(false); p.c['box~a'].setRecs({ r: '3' }, {}); W.clock.off += 86400000; assert.deepEqual(await n(() => p.be.setOnline(true)), [3, 4]);
+});
+
 // ---------- ② ほかの入れ物を止めない ----------
 test('開いていない入れ物の送り残し：分け方が分かればそのまま送り、分からなければ列に残して、ほかの保存は止めない', async () => {
   const W = world(), box = W.kv(); let p = await W.open('A', box, [['ff~a', 'ff'], ['box~a', 'box'], ['ws~a', 'ws']]);
