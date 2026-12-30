@@ -171,6 +171,7 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 .hm-badge.r{background:#c8322a}.hm-badge.y{background:#f2c14e;color:#4a3a00}
 .hm-bar{display:none;margin:12px 14px 0;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#5a6a80}
 .hm-bar span{flex:1;height:8px;border-radius:4px;background:#f5f8fd;border:1px solid #d6e2f2;overflow:hidden}.hm-bar i{display:block;height:100%;background:#1f5fbf}
+@media (min-width:1001px){ .hm-icons.six{column-gap:clamp(16px,2.4vw,64px)} }
 @media (min-width:621px) and (max-width:1000px){ .hm-icons{grid-template-columns:repeat(3,136px);gap:28px 44px} }
 @media (max-width:620px){
   .hm-top{padding:12px 14px 0}.hm-prog{display:none}.hm-role{height:44px;padding:0 10px;font-size:14px}
@@ -319,6 +320,7 @@ body.ws-compact{padding-top:env(safe-area-inset-top,0px)}
 const URIBA_CLEAN_ENABLED=true;
 const URIBA_SHELF_ENABLED=true;
 const SYSTEMS={ ff:{url:'./ff/index.html',label:'FF管理',spec:'ff'}, ws:{url:'./ws/index.html',label:'ワークスケジュール',spec:'ws'}, cal:{url:'./cal/index.html',label:'カレンダー',spec:'cal'}, uriba:{url:'./uriba/index.html',label:'売場直し',spec:'uriba'} };
+const VIEWS={ yosoku:{url:'./yosoku/index.html',label:'予測'} };   // 2026-12-29：見るだけの画面（保存する物が無い＝履歴・控えの書き出し・戻すの対象にしない）
 const BUILD=Date.now();
 const frames={};
 let shelfSaveState='';
@@ -332,6 +334,7 @@ function ls(k,v){ try{ if(v===undefined)return localStorage.getItem(k); if(v===n
 // 中の画面（iframe）が使う窓口
 window.V2APP={
   storeId:()=>curStore,
+  boss:()=>hmBoss(),   // 2026-12-30：今 店長の時だけ true（「予測」の 売上と MH）。10分で 切れる
   uribaVisible:id=>activeSys==='uriba'&&curStore===id,
   shelfSaveStatus:(doc,id,state)=>{
     if(!store||id!==curStore||frames.uriba?.contentDocument!==doc)return;
@@ -412,9 +415,10 @@ const HM_ICON={
  crew:'<circle cx="18" cy="17" r="6"/><circle cx="32" cy="19" r="5"/><path d="M6 39c0-7 5-12 12-12s12 5 12 12"/><path d="M30 28c6 0 12 4 12 11"/>',
  kit:'<rect x="8" y="20" width="32" height="18" rx="3"/><path d="M12 24h24"/><path d="M17 20l-3-12M31 20l3-12"/>',
  adm:'<rect x="7" y="18" width="34" height="20" rx="3"/><path d="M18 18v-5h12v5M7 27h34"/><rect x="21" y="25" width="6" height="5" rx="1"/>',
+ yosoku:'<path d="M7 12l11-4 12 4 11-4v20"/><path d="M7 12v24l11-4 7 2.5"/><path d="M18 8v24M30 12v12"/><circle cx="34" cy="34" r="8"/><path d="M34 29.5V34l3 2.5"/>',
  set:'<path d="M8 14h32M8 24h32M8 34h32"/><circle cx="17" cy="14" r="4" fill="#f5f8fd"/><circle cx="31" cy="24" r="4" fill="#f5f8fd"/><circle cx="21" cy="34" r="4" fill="#f5f8fd"/>'};
 // 初期の並び（店の設定が無い店）。boss＝店長の時だけ出す
-const HM_DEFAULT=[{k:'ws',name:'やること',badge:'late',on:1},{k:'ff',name:'FF',badge:'ffnext',on:1},{k:'cal',name:'予定',badge:'none',on:1},{k:'crew',name:'クルー',badge:'none',on:1},{k:'kit',name:'厨房',badge:'none',on:1},{k:'adm',name:'管理',badge:'none',on:1,boss:1},{k:'set',name:'設定',badge:'none',on:1,boss:1}];
+const HM_DEFAULT=[{k:'ws',name:'やること',badge:'late',on:1},{k:'ff',name:'FF',badge:'ffnext',on:1},{k:'cal',name:'予定',badge:'none',on:1},{k:'crew',name:'クルー',badge:'none',on:1},{k:'kit',name:'厨房',badge:'none',on:1},{k:'adm',name:'管理',badge:'none',on:1,boss:1},{k:'set',name:'設定',badge:'none',on:1,boss:1},{k:'yosoku',name:'予測',badge:'none',on:1}];   // 予測は 2026-12-29。今ある並びを変えないよう いちばん後ろ
 const HM_BADGES={none:'出さない',late:'おくれの数',ffnext:'FF の次の時間帯',left:'のこりの作業の数'};
 const HM_FF_SLOTS=[6,10,14,17];   // FF の時間帯の始まり（ff/index.html の checkCurrentSlot と同じ）
 let _hmBossUntil=0; const _hmWsEmpty={};
@@ -471,11 +475,11 @@ function hmRender(){
     :(w&&w.late?`おくれが ${w.late}件 あります`:w?'いまは 間に合っています':_hmWsEmpty[curStore]?'まだ 作業が ありません（やること から 登録できます）':'読み込み中…');
   const chip=(nx&&nx.late&&!boss)?'<span class="chip">おくれ</span>':nx&&nx.soon?'<span class="chip b">もうすぐ</span>':'';
   const goBtn=(nx||(w&&w.late));
-  const cols=Math.min(icons.length>5?4:icons.length,5)||1;
+  const cols=icons.length===6&&icons.some(x=>x.k==='yosoku')?6:Math.min(icons.length>5?4:icons.length,5)||1;   // 6個（クルーの画面＝今までの5個＋予測）は 横1列のまま
   box.innerHTML=`<div class="hm-top"><span class="hm-prog">${w&&w.total?`今日の作業 <b>${w.done}</b> / ${w.total} できた`:''}</span><button class="hm-role" data-hm="role" type="button">${boss?'店長（押すと戻る）':'🔒 店長'}</button></div>
   <div class="hm-next"><span class="lead">${boss?'いま 先に':'つぎは これ'}</span><span class="say">${say}</span>${chip}${goBtn?`<button class="hm-go" data-hm="ws" type="button">${boss?'見る':'行く'}</button>`:''}</div>
   ${w&&w.total?`<div class="hm-bar">今日の作業 ${w.done} / ${w.total}<span><i style="width:${Math.round(w.done*100/w.total)}%"></i></span></div>`:''}
-  <div class="hm-icons" style="--c:${cols}">${icons.map(x=>`<button class="hm-ic" data-hm="${x.k}" type="button"><span class="hm-tile">${hmSvg(x.k)}${badge(x)}</span><span class="hm-lbl">${escapeHtml(x.name)}</span></button>`).join('')}</div>`;
+  <div class="hm-icons${cols===6?' six':''}" style="--c:${cols}">${icons.map(x=>`<button class="hm-ic" data-hm="${x.k}" type="button"><span class="hm-tile">${hmSvg(x.k)}${badge(x)}</span><span class="hm-lbl">${escapeHtml(x.name)}</span></button>`).join('')}</div>`;
 }
 function hmOpenIn(sys,fn){   // 中の画面を開いて、用意ができたら 中の関数を 呼ぶ（名前の窓・厨房の表）
   showSystem(sys); let n=0;
@@ -487,11 +491,12 @@ function hmClick(e){
   if(k==='ws') return showSystem('ws');
   if(k==='ff') return showSystem('ff');
   if(k==='cal') return showSystem('cal');
+  if(k==='yosoku') return showSystem('yosoku');
   if(k==='crew') return openNames();
   if(k==='kit') return hmOpenIn('ws','kcOpen');
   if(k==='adm') return $('settings-btn').click();
   if(k==='set') return hmAskBoss(hmSettings);
-  if(k==='role'){ if(hmBoss()){ _hmBossUntil=0; _hmPw=''; renderSwitcher(); hmRender(); } else hmAskBoss(()=>{ renderSwitcher(); hmRender(); }); }
+  if(k==='role'){ if(hmBoss()){ _hmBossUntil=0; _hmPw=''; try{ frames.yosoku?.contentWindow.yosokuBoss?.(); }catch(_){} renderSwitcher(); hmRender(); } else hmAskBoss(()=>{ renderSwitcher(); hmRender(); }); }
 }
 // ---- 窓 ----
 let _hmOk=null, _hmPick='';
@@ -772,7 +777,7 @@ function addStore(name){ const list=stores(); const id='store_'+Date.now(); list
 function renameStore(id,n){ const list=stores(); const s=list.find(x=>x.id===id); if(!s)return; s.name=(n||'').trim()||s.name; saveStores(list); renderSwitcher(); }
 
 // ---------- タブ / iframe ----------
-function sysUrl(sys){return SYSTEMS[sys].url+'?embedded=1&v='+BUILD;}
+function sysUrl(sys){return (SYSTEMS[sys]||VIEWS[sys]).url+'?embedded=1&v='+BUILD;}
 function showSystem(sys, fromCleaning=false){
   activeSys=sys;
   document.body.classList.toggle('ws-compact',true);   // 5.11：上の見出しを1行にたたむ。5.29（店長 10/26「上のタブをFF開いてる時もワークスケジュール開いてるときも同じにして」）：どのタブでも 同じ 1行（前は ワークスケジュールの 時だけ）
@@ -803,6 +808,7 @@ function showSystem(sys, fromCleaning=false){
   if(sys==='uriba'&&frames.uriba&&frames.uriba.dataset.store!==curStore){ frames.uriba.remove(); delete frames.uriba; }
   if(!frames[sys]){ const ifr=document.createElement('iframe'); ifr.className='frame'; if(sys==='uriba')ifr.dataset.store=curStore; ifr.src=sysUrl(sys); $('main').appendChild(ifr); frames[sys]=ifr; }
   frames[sys].classList.add('active');
+  if(sys==='yosoku'){ const w=frames.yosoku.contentWindow; if(w&&typeof w.yosokuShow==='function') w.yosokuShow(); }   // 開き直した時：今日・今の時刻から
   if(sys==='ws'&&(cleanAvailable()||shelfAvailable())){
     const frame=frames.ws, sid=curStore;
     const refresh=()=>{
@@ -881,7 +887,7 @@ async function start(pass){
   curStore=ls('v2_store_fixed')||ls('v2_store')||ls('current_store_id')||'';   // この端末を 店に 固定した時は、開いた時も その店
   meta.onChange(()=>{ const before=curStore; renderSwitcher(); if(before!==curStore||!frames[activeSys])showSystem(activeSys); });
   renderSwitcher();
-  let init='home'; try{ const q=new URLSearchParams(location.search).get('sys'); if(q&&(SYSTEMS[q]||q==='home'))init=q; }catch(_){}
+  let init='home'; try{ const q=new URLSearchParams(location.search).get('sys'); if(q&&(SYSTEMS[q]||VIEWS[q]||q==='home'))init=q; }catch(_){}
   showSystem(init==='uriba'&&!window.Uriba?'home':init);
   renderStatus(store.status());
   if(!meta.synced){ $('frame-loading').style.display='flex'; $('frame-loading').innerHTML='ネットにつながっていないため、まだ読み込めていません。<br>つながると自動で表示します。'; }

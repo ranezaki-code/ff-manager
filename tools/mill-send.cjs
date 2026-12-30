@@ -134,7 +134,11 @@ async function main(args, { fetch = globalThis.fetch, home = path.join(os.homedi
     }
   } else log('新しい版はありません。');
   await net.put(box + '~pc', JSON.stringify({ t: now, bad }));
-  return Object.keys(bad).length ? 1 : 0;
+  // アプリの「予測」の束（tools/yosoku-send.cjs）。FF の分を全部送り終わってから。こちらが失敗しても、FF の分には関わらない
+  let y = 1;
+  try { y = await require('./yosoku-send.cjs').send({ net, box, code: conf.code, getPub: () => getPub(net), seal, home, now, log, fetch }); }
+  catch (e) { log('× 予測：' + String(e.message).slice(0, 60).replace(/\d/g, '?')); }
+  return Object.keys(bad).length || y ? 1 : 0;
 }
 
 module.exports = { main, newest, slim, seal, codeOf, boxOf };

@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>予測</title>
+<style>
+/* 予測：時間のつまみで動く地図（2026-12-29 れんさん「この予測のやつさ、この店舗管理のホームにも追加できない？」）。形は 計画基盤の「予測・地図」と同じ */
+:root{--ink:#16243d;--sub:#56677f;--blue:#0b5fb5;--line:#d5e0ec;--wash:#eef5fb;--red:#c02b2b;--h:345px}*{box-sizing:border-box;margin:0;padding:0}
+body{background:#fff;color:var(--ink);font:400 16px/1.5 "BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",sans-serif;-webkit-text-size-adjust:100%;padding:10px 24px calc(20px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;border:0;background:none;border-radius:8px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #f0a400;outline-offset:2px}
+/* 週と、更新 */
+.bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.wk{display:flex;gap:8px;flex-wrap:wrap}
+.wk button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;font-size:15px;white-space:nowrap}
+.wk button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.wk i{font-style:normal;font-size:13px;margin-left:6px}
+.st{margin-left:auto;text-align:right;font-size:14px;line-height:1.35;color:var(--sub)}
+.st b{color:var(--ink)}.st .w{color:var(--red);font-weight:700}
+.go{min-height:44px;padding:0 16px;border:1.5px solid var(--blue);border-radius:10px;color:var(--blue);font-weight:700;font-size:15px;white-space:nowrap}
+.go:disabled{color:var(--sub);border-color:var(--line);cursor:default}
+/* 日 */
+.dsel{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:10px 0}
+.dsel button{position:relative;display:flex;align-items:center;justify-content:center;gap:2px 8px;background:var(--wash);border:2px solid transparent;min-height:58px;padding:4px 2px;line-height:1.25}
+.dsel [aria-pressed=true]{background:#fff;border-color:var(--blue);box-shadow:0 2px 8px #0b5fb52e}
+.dsel svg{width:30px;height:25px;flex:none}
+.dsel span{font-size:14px;color:var(--sub)}.dsel b{font-size:17px;color:var(--ink);margin-right:4px}
+.dsel strong{display:block;font-size:17px;color:var(--blue);white-space:nowrap}.dsel strong i{font-style:normal}.dsel em{font-style:normal;font-size:12px;font-weight:700;background:var(--blue);color:#fff;border-radius:4px;padding:1px 6px;position:absolute;top:-8px;right:6px}
+h1{font-size:21px;line-height:1.35;margin:4px 0 8px}h1 small{font-size:16px;margin-left:14px;display:inline-block}
+/* 店長の時だけ：売上と MH（2026-12-30 れんさん「売上とかマンアワーとかも表示させて欲しいオフィスと同じように」） */
+.dsel button u i{font-style:normal}.dsel button u b{font:inherit;color:inherit;margin:0}.dsel button u{display:block;text-decoration:none;font-size:12.5px;line-height:1.35;color:var(--ink);white-space:nowrap}.dsel button u.n{color:var(--red)}.dsel button u.p{color:var(--blue)}
+.n3{border-bottom:1px solid var(--line);padding:9px 0}.n3 strong{font-size:27px;line-height:1.2;color:var(--blue);font-variant-numeric:tabular-nums}.n3 strong i{font-style:normal;font-size:16px;margin-left:2px}.n3 em{display:block;font-style:normal;font-size:15px;font-weight:700}
+.n{color:var(--red)}.p{color:var(--blue)}
+.mh{display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px;margin-top:6px}.mh div{background:var(--wash);border-radius:6px;padding:4px 7px}.mh dt{font-size:12.5px;color:var(--sub);white-space:nowrap}.mh dd{font-size:19px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
+.hyo{margin-top:16px;border-top:2px solid var(--line);padding-top:10px}.hyo h2{font-size:18px}
+.hyo dl.d1{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:6px 0 12px}.hyo .d1 div{background:var(--wash);border-radius:8px;padding:6px 10px}.hyo .d1 dt{font-size:13.5px;color:var(--sub)}.hyo .d1 dd{font-size:20px;font-weight:700;line-height:1.3;white-space:nowrap;font-variant-numeric:tabular-nums}.hyo .d1 small{display:block;font-size:13px;font-weight:400;color:var(--sub);white-space:normal}
+.hyo table{width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:10px;font-variant-numeric:tabular-nums}.hyo th{width:98px;text-align:left;font-weight:400;font-size:14px;white-space:nowrap}
+.hyo td{text-align:right;font-size:13px;padding:3px 2px;border-bottom:1px solid #e8eef5;white-space:nowrap}.hyo tbody th{border-bottom:1px solid #e8eef5}.hyo thead td,.hyo thead th{color:var(--sub);font-size:13px;border-bottom:1.5px solid #b9c9dc}
+.hyo tr.y td,.hyo tr.y th{font-weight:700}.hyo tr.g th,.hyo tr.g td{border-top:1.5px solid #b9c9dc}.hyo td.on{background:#fff2c2}
+.hyo p{font-size:14px;color:var(--sub)}
+/* 地図は、画面の高さに入る大きさまで（下の説明の字まで、動かさずに見える） */
+.day1{display:grid;grid-template-columns:minmax(0,max(560px,calc((100vh - var(--h))*5/3))) minmax(300px,1fr);gap:24px;align-items:start}
+/* つまみ */
+.tj{display:grid;grid-template-columns:56px 84px minmax(0,1fr);gap:0 22px;align-items:center;margin-bottom:8px;background:var(--wash);border-radius:8px;padding:8px 18px 4px 10px}
+.pl{width:56px;height:56px;border-radius:50%;background:var(--blue);position:relative}
+.pl:before{content:"";position:absolute;left:22px;top:17px;border:solid transparent;border-width:11px 0 11px 17px;border-left-color:#fff}
+.pl[aria-pressed=true]:before{left:19px;top:18px;width:18px;height:20px;border:solid #fff;border-width:0 6px}
+.pl.step:after{content:"";position:absolute;left:37px;top:18px;width:4px;height:20px;background:#fff}.pl.step:before{left:18px}
+.tt{font-size:27px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center}
+.tr{position:relative;height:78px}
+.bs{position:absolute;left:0;right:0;top:0;height:34px;display:flex;align-items:flex-end;gap:2px}
+.bs i{flex:1;background:#a9c9ea;border-radius:2px 2px 0 0}.bs i.on{background:var(--blue)}
+.tj input{position:absolute;left:-14px;width:calc(100% + 28px - 1.04%);top:22px;height:44px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y}
+.tj input::-webkit-slider-runnable-track{height:6px;background:#7f9ab8;border-radius:3px}
+.tj input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:#fff;border:6px solid var(--blue);box-shadow:0 1px 5px #0005}
+.tj input:focus-visible{outline:3px solid #f0a400;outline-offset:-6px}
+.ax{position:absolute;left:0;right:0;bottom:0;height:16px;font-size:13px;line-height:16px;pointer-events:none}
+.ax b{position:absolute;white-space:nowrap;transform:translateX(-50%);font-weight:400}.ax b:first-child{transform:none}.ax b:last-child{transform:translateX(-80%)}
+/* 地図 */
+.map{--cx:68px;--cy:44px;position:relative;aspect-ratio:5/3;background:#f8f9fb;border:1px solid var(--line);overflow:hidden}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.map small.cr{position:absolute;right:4px;bottom:2px;font-size:11px;background:#ffffffcc;padding:0 5px;z-index:2}
+.ln{fill:none;stroke-linejoin:round;stroke-linecap:round}.ln.river{stroke:#cfe3f2;stroke-width:13}.ln.sub{stroke:#e6e9ee;stroke-width:6}.ln.main{stroke:#dcdfe6;stroke-width:9}.ln.hw{stroke:#cbd9c6;stroke-width:15}.ln.rail{stroke:#b3bac5;stroke-width:6}.ln.rail2{stroke:#fff;stroke-width:3;stroke-dasharray:12 12;stroke-linecap:butt}
+.ln.car{stroke:#5a6b80;stroke-width:4;animation:kuruma 2.2s linear infinite}@keyframes kuruma{to{stroke-dashoffset:-120}}
+.lb{font-size:17px;fill:#7d8896}.lb.river{fill:#7ba7c7}
+.fl{fill:none;stroke-linecap:round}.fl.kin{stroke:#0b5fb5;stroke-dasharray:22 12;animation:nagare 1.1s linear infinite}.fl.kout{stroke:#c02b2b;stroke-dasharray:22 12;animation:nagare 1.1s linear infinite}.fl.kmix{stroke:#5f7189;stroke-dasharray:3 14}@keyframes nagare{to{stroke-dashoffset:-34}}
+.kd{fill:#0b5fb5;stroke:#fff;stroke-width:1.5;opacity:0;transition:opacity .35s}.kd.on{opacity:1}
+#y-yoru{transition:opacity .3s}
+.fr{position:absolute;inset:0;pointer-events:none;opacity:0}
+.fr.yuki{background-image:radial-gradient(circle,#fff 0 3px,#8db7df 3px 4px,transparent 4.5px),radial-gradient(circle,#fff 0 2px,#8db7df 2px 3px,transparent 3.5px);background-size:74px 86px,52px 64px;background-position:0 0,30px 20px;animation:yuki 4.5s linear infinite}
+.fr.ame{background-image:linear-gradient(100deg,transparent 47%,#3f8fd6 48% 52%,transparent 53%);background-size:34px 46px;-webkit-mask-image:repeating-linear-gradient(180deg,#000 0 14px,transparent 14px 23px);animation:ame .7s linear infinite}
+@keyframes yuki{to{background-position:0 86px,30px 84px}}@keyframes ame{to{background-position:-8px 46px}}
+.pin{position:absolute;transform:translate(-50%,-50%);background:#fff;border:2px solid #5f7189;border-radius:7px;padding:3px 8px 4px;font-size:13px;line-height:1.3;text-align:center;width:max-content;max-width:196px;z-index:1}
+.pin b{display:block;font-size:14px;white-space:nowrap}.pin i{font-style:normal}.pin em{font-style:normal;display:block;color:var(--sub)}.pin small{display:block;color:var(--sub);font-size:12px}.pin span{display:block;font-weight:700}
+.pin .kin{color:var(--blue)}.pin .kout,.pin .knon{color:var(--red)}.pin .kmix{color:#4a5a70}
+.pin .dia{font-weight:400;color:var(--ink);white-space:nowrap}.pin .dia.now{background:#ffe27a;font-weight:700;border-radius:3px;padding:0 4px}
+.pin.off{background:#59636f;border-color:#59636f;color:#fff}.pin.off em{color:#fff;font-weight:700}.pin.off .kin{color:#bfe0ff}.pin.off .kout,.pin.off .knon{color:#ffc9c9}.pin.off .kmix{color:#e3e8ee}
+.pin.q{z-index:0;border:0;background:#ffffffd9;padding:1px 6px;color:var(--sub)}.pin.q b{font-size:13px;font-weight:400}.pin.far{border-style:dashed}
+.pin.me{background:var(--blue);border-color:#fff;color:#fff;z-index:2;padding:4px 12px;box-shadow:0 1px 6px #0006}.pin.me strong{font-size:17px;line-height:1.2}
+.lg{margin-top:8px;color:var(--sub);font-size:14px}.lg span{display:inline-block;margin-right:14px}
+.lg i{display:inline-block;width:30px;height:0;border-top:5px solid var(--blue);vertical-align:4px;margin-right:6px}.lg .kout{border-color:var(--red)}.lg .kmix{border-top:5px dotted #5f7189}
+.lg u{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--blue);margin-right:6px;vertical-align:-1px}
+/* 右：その時間 */
+.side{min-width:0;overflow-wrap:anywhere}.pin span{overflow-wrap:anywhere}
+.side small{display:block;font-size:14px;color:var(--sub)}
+.n1{border-bottom:1px solid var(--line);padding-bottom:10px}.n1 strong{font-size:44px;line-height:1.15;color:var(--blue);font-variant-numeric:tabular-nums}.n1 strong i{font-style:normal;font-size:18px;margin-left:3px}
+.n1 em{display:block;font-style:normal;font-size:15.5px;font-weight:700}.n1 em.n{color:var(--red)}.n1 em.p{color:var(--blue)}
+.n2{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.n2 svg{width:48px;height:40px;flex:none}.n2 b{font-size:16.5px}
+.n4{font-size:14.5px;padding:9px 0;border-bottom:1px solid var(--line)}
+.side h2{font-size:15.5px;margin:12px 0 4px}.side ul{list-style:none}.side li{font-size:14.5px;line-height:1.45;padding:5px 0 5px 24px;position:relative}
+.side li i{position:absolute;left:0;font-style:normal;font-weight:700}.side li.kin i{color:var(--blue)}.side li.kout i,.side li.knon i{color:var(--red)}
+.mada{max-width:560px;margin:12vh auto 0;text-align:center}.mada h1{font-size:23px}.mada p{margin:6px 0;color:var(--sub)}.mada .go{margin-top:14px;min-height:52px;padding:0 28px;font-size:17px}
+.sp{display:none}   /* 広い画面では、地図の駅の札に出ている */
+@media(max-width:1100px){.day1{grid-template-columns:minmax(0,max(560px,calc((100vh - var(--h))*5/3))) minmax(250px,1fr);gap:18px}}
+/* 地図が小さい時：札が重ならないよう、短くする（起きる事の2つ目からは、右の一覧に出る） */
+@media(max-width:1100px){.dsel svg{width:24px;height:20px}.dsel button{gap:2px 4px}.dsel button u{font-size:11.5px;letter-spacing:-.02em}.hyo .d1 div{padding:6px 7px}.hyo .d1 dd{font-size:18px}}
+@media(max-width:1250px){.pin{max-width:150px}.pin em.o i{display:none}.pin.eki{max-width:186px}.pin .dia{font-size:12px}.pin span:not(.dia)+span:not(.dia){display:none}}
+@media(max-width:860px){.day1{grid-template-columns:1fr}.dsel button{flex-direction:column}}
+@media(max-width:620px){
+  body{padding:8px 12px calc(20px + env(safe-area-inset-bottom))}
+  .wk{flex-basis:100%}.st{margin-left:0;text-align:left;flex:1;min-width:0;font-size:13px}.wk button{padding:0 11px;font-size:14px}
+  .dsel{gap:4px}.dsel b{display:block;margin:0;font-size:14px}.dsel span{font-size:12px;text-align:center}.dsel strong{font-size:14px;text-align:center}.dsel strong i{font-size:11px}.dsel em{font-size:11px;padding:0 4px;right:2px}
+  h1{font-size:18px}h1 small{display:block;margin:2px 0 0;font-size:15px}
+  .tj{grid-template-columns:50px 62px minmax(0,1fr);gap:0 22px;padding:8px 16px 4px 8px}.pl{width:50px;height:50px}.pl:before{left:19px;top:14px}.pl[aria-pressed=true]:before{left:16px;top:15px}.pl.step:before{left:15px}.pl.step:after{left:34px;top:15px}.tt{font-size:21px}.ax b:nth-child(even){display:none}
+  .dsel button u{font-size:10.5px;text-align:center;letter-spacing:-.04em}.dsel button u i{display:block}.dsel button u b{display:none}
+  .hyo dl.d1{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.hyo .d1 div{padding:5px 7px}.hyo .d1 dd{font-size:14px}.hyo th{width:84px;font-size:12.5px}
+  /* 小さい地図：札は名前と「休み・閉店」だけ。起きる事と列車は、下の一覧に出る */
+  .sp{display:block}
+  .map{--cx:40px;--cy:16px}.pin{font-size:11px;padding:1px 4px;border-width:1px}.pin b,.pin.q b{font-size:11px}.pin span,.pin small,.pin em.o{display:none}.pin.me{padding:2px 7px}.pin.me strong{font-size:14px}.lb{font-size:26px}.map{aspect-ratio:4/3}.lg{font-size:13px}
+}
+/* 縦の iPad：地図を幅いっぱいにして、その時間の事は下に2列で大きく出す（2026-12-30 れんさん「縦画面だと下の余白がすごい」） */
+@media(orientation:portrait) and (min-width:700px){.day1{grid-template-columns:minmax(0,1fr);gap:14px}.side{columns:2;column-gap:32px;border-top:2px solid var(--line);padding-top:12px}.side>*{break-inside:avoid}.side h2{font-size:18px;margin-top:0;padding-top:4px}.side li{font-size:17px;padding:7px 0 7px 28px}.n1 strong{font-size:58px}.n1 strong i{font-size:22px}.n1 em{font-size:18px}.side small{font-size:15.5px}.n2 svg{width:60px;height:50px}.n2 b{font-size:20px}.n4{font-size:17px}.n3 strong{font-size:34px}.n3 em{font-size:17px}.mh dd{font-size:23px}.mh dt{font-size:14px}.pin{max-width:186px;font-size:14px}.pin b{font-size:15.5px}.pin .dia{font-size:13.5px}.pin.me strong{font-size:21px}h1{font-size:23px}}
+/* スマホの日のボタンは幅が足りないので、計画との差は下の表だけに出す */
+@media(max-width:620px){.dsel button u+u{display:none}}
+@media(prefers-reduced-motion:reduce){.fr,.ln.car,.fl{animation:none!important}.kd,#y-yoru{transition:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(()=>{ 'use strict';
+// PC の道具（tools/yosoku-send.cjs）が計算して送った「週の予測の束」を受け取って、出すだけの画面。ここでは客数を計算しない。何も書きこまない。
+// 受け取り方は FF の「ミルのデータを読み込む」と同じ：開ける鍵は <店の場所>~x~millbox（店の合言葉でつないだ端末だけが読める）。
+//   文書： <箱>~ypc＝PC が最後に確かめた時刻と、届いている週　／　<箱>~y~<週の開始日>＝その週の束（暗号。2店ぶん）
+const $=id=>document.getElementById(id), app=$('app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2=n=>String(n).padStart(2,'0'), N=v=>Number(v)||0, yen=n=>N(n).toLocaleString('ja-JP');
+const add=(s,n)=>new Date(Date.parse(s)+n*864e5).toISOString().slice(0,10), md=s=>Number(s.slice(5,7))+'/'+Number(s.slice(8,10)), dow=s=>'日月火水木金土'[new Date(s+'T00:00:00Z').getUTCDay()];
+const today=()=>{ const d=new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); };
+const ji=t=>{ const d=new Date(N(t)), h=d.getHours()+':'+p2(d.getMinutes()); return (d.toDateString()===new Date().toDateString()?'今日 ':(d.getMonth()+1)+'/'+d.getDate()+' ')+h; };
+const V=(()=>{ try{ return window.parent!==window&&window.parent.V2APP||null; }catch(_){ return null; } })();
+const calm=window.matchMedia('(prefers-reduced-motion: reduce)');
+
+let pc=null, W={}, week='', day='', tj=17, timer=0, busy=false, note='', err='', last=0, chosen=false, X=null, key='', keys=null, kaita='', hi='';
+// 店長だけの物（売上と MH）。店長の時だけ受け取り、店長が終わったら（10分・「店長（押すと戻る）」・画面を閉じた時）メモリからも画面からも消す
+//   文書： <箱>~m~<週の開始日>（別の暗号）。だれでも見る束と印（moto）が合う時だけ、並べて出す
+let M={}, mode=false;
+const tencho=()=>{ try{ return !document.hidden&&!!V&&typeof V.boss==='function'&&V.boss()===true; }catch(_){ return false; } };
+function kirikae(){ if(!tencho())M={}; if(mode===tencho())return; draw(true); if(mode&&onTop())update(); }
+
+function sid(){ const s=(V.stores().find(x=>x.id===V.storeId())||{}).name||''; return /木崎湖/.test(s)?'':/大町/.test(s)?'omachi':/新村/.test(s)?'niimura':''; }
+function onTop(){ try{ return !document.hidden&&window.frameElement.classList.contains('active'); }catch(_){ return !document.hidden; } }
+
+// ---------- 受け取る ----------
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
+async function box(st){
+  if(keys&&keys.space===st.space)return keys;
+  const d=await st.be.get(st.space+'~x~millbox'); if(!d)return null;
+  const k=JSON.parse(d.d), code=[...(await sha(k.pub)).slice(0,16)].map(b=>'0123456789ABCDEFGHJKMNPQRSTVWXYZ'[b&31]).join('');
+  return keys={space:st.space,code,id:[...await sha('ff-millbox::'+code)].map(b=>p2(b.toString(16))).join(''),priv:await crypto.subtle.importKey('pkcs8',bytes(k.priv),{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt'])};
+}
+async function open(doc,k,w,y){
+  const e=JSON.parse(doc.d), raw=await crypto.subtle.decrypt({name:'RSA-OAEP'},k.priv,bytes(e.k)), aes=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  const p=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(e.iv),additionalData:new TextEncoder().encode(k.code+'|'+y+'|'+w)},aes,bytes(e.c))));
+  if(!p||p.week!==y+'|'+w||!p.j||p.j.week!==w)throw Error('中身がちがう');
+  return {t:p.t,sha:p.sha,j:p.j};
+}
+const weeks=()=>Object.keys(pc&&pc.w||{}).sort();
+function pick(){   // 最初に出す週と日：今日が入る週の今日。無ければ、いちばん近い週
+  const L=weeks(), t=today(); if(!L.length)return;
+  if(!chosen||!L.includes(week)){ week=L.find(w=>w<=t&&t<=add(w,6))||L.find(w=>w>t)||L[L.length-1]; day=''; }
+  if(!(day>=week&&day<=add(week,6))) day=t>=week&&t<=add(week,6)?t:week;
+}
+function ima(){ if(day===today()){ const n=new Date(); tj=n.getHours()+Math.floor(n.getMinutes()/15)/4; } }
+// 日付が変わっていたら、受け取れない時でも、選んだ日を外して「今日」を選び直す
+function hizuke(){ const t=today(); if(hi===t)return false; const f=!!hi; hi=t; if(!f)return false; stop(); chosen=false; pick(); ima(); return true; }
+async function update(hand){
+  if(busy)return; busy=true; note=''; err=''; hizuke(); redraw();
+  let to, dead=false; const first=!Object.keys(W).length;
+  try{
+    const limit=new Promise((_,ng)=>{ to=setTimeout(()=>{ dead=true; ng(Object.assign(Error('timeout'),{offline:true})); },25000); });
+    note=await Promise.race([(async()=>{
+      const st=V.store(); if(!st||!st.be||!window.crypto||!crypto.subtle)throw Error('この開き方では受け取れません');
+      const k=await box(st); if(!k)return '';
+      const d=await st.be.get(k.id+'~ypc'); if(dead)return ''; if(!d)return '';
+      const was=week&&W[week]&&W[week].t; pc=JSON.parse(d.d); pick();
+      for(let w='';week&&w!==week;){   // 受け取っている間に別の週が押されたら、その週も続けて受け取る
+        w=week;
+        try{
+          if(!W[w]||W[w].t!==pc.w[w]){ const g=await st.be.get(k.id+'~y~'+w); if(dead)return ''; if(!g)throw Error('届いていない'); W[w]=await open(g,k,w,'y'); }
+        }catch(e){ if(dead)return ''; if(w===week)throw e; continue; }
+        if(tencho()&&pc.m&&pc.m[w]&&(!M[w]||M[w].t!==pc.m[w])){   // 店長だけの束。受け取れなくても、ほかはそのまま出す
+          try{ const g=await st.be.get(k.id+'~m~'+w), m=g&&tencho()?await open(g,k,w,'m'):null; if(dead)return ''; if(m&&tencho())M[w]=m; }catch(e){ console.warn('予測（店長）',e&&e.message); }
+        }
+      }
+      return !hand||!week?'':W[week].t===was?'もう新しい物です':'新しい予測に替えました';
+    })(),limit]);
+    last=Date.now();
+  }catch(e){ console.warn('予測',e); err=e&&e.offline?'ネットにつながらず、受け取れませんでした':'受け取れませんでした'; }
+  finally{ clearTimeout(to); busy=false; }
+  if(first)ima();
+  redraw();
+}
+// 中身・週・日が変わった時だけ描き直す（つまみを動かしている途中で、手から離れないように）。ほかは上の字だけ
+const mita=()=>[sid(),week,day,W[week]&&W[week].t,today(),tencho(),M[week]&&M[week].t].join('|');
+function redraw(){
+  if(!X||mita()!==kaita)return draw(true);
+  app.querySelector('.st').innerHTML=status(); app.querySelector('.wk').innerHTML=wkBtns(); app.querySelector('.go').outerHTML=goBtn('今すぐ更新'); hyo();
+}
+
+// ---------- 画面 ----------
+const sora=k=>{ if(!k)return ''; const y=/雪/.test(k),a=/雨/.test(k),h=/晴/.test(k),c=/曇|くもり/.test(k); return '<svg viewBox="0 0 48 40" aria-hidden="true">'+(h?'<circle cx="'+(c||y||a?16:24)+'" cy="16" r="9" fill="#f0a400"/>':'')+(c||y||a?'<path d="M14 28a8 8 0 0 1 1-16 11 11 0 0 1 21 3 7 7 0 0 1 0 13z" fill="#8fa3ba"/>':'')+(y?'<g fill="#3f8fd6"><circle cx="17" cy="35" r="2.6"/><circle cx="25" cy="35" r="2.6"/><circle cx="33" cy="35" r="2.6"/></g>':a?'<path d="M18 31l-3 7M26 31l-3 7M34 31l-3 7" stroke="#0b5fb5" stroke-width="2.6"/>':'')+'</svg>'; };
+const tS=v=>{ const m=Math.round(v*60); return Math.floor(m/60)+':'+p2(m%60); };
+const DR=x=>x.dir==='up'?'kin':x.dir==='down'?(x.kind==='競合'?'kout':'knon'):'kmix', YA=x=>x.dir==='up'?'↑':x.dir==='down'?'↓':'？';
+const goBtn=t=>'<button class="go" type="button" data-go="1"'+(busy?' disabled':'')+'>'+(busy?'受け取っています…':t)+'</button>';
+function status(){
+  const w=W[week], late=pc&&Date.now()-pc.t>2*3600e3, L=[];
+  if(err)L.push('<span class="w">'+esc(err)+'</span>'); else if(note)L.push('<b>'+esc(note)+'</b>');
+  L.push((w?'更新した時刻 <b>'+ji(w.t)+'</b>':'')+(pc?'<br>PC が確かめた時刻 '+ji(pc.t):''));
+  if(pc&&pc.bad&&pc.bad[week])L.push('<span class="w">この後の直しは、まだ届いていません（PC で準備中）</span>'); else if(late)L.push('<span class="w">PC が止まっているかもしれません</span>');
+  if(week&&add(week,6)<today())L.push('<span class="w">この週は終わりました'+(weeks().some(q=>q>week)?'':'。次の週はまだ届いていません')+'</span>');
+  return L.join('<br>');
+}
+function draw(keep){
+  const y=keep?window.scrollY:0;
+  if(!keep)stop();
+  mode=tencho(); if(!mode)M={}; kaita=V?mita():''; document.body.classList.toggle('boss',mode);
+  if(!V){ app.innerHTML='<div class="mada"><h1>アプリのホームから開いてください</h1></div>'; return; }
+  const s=sid(), B=W[week]&&W[week].j.stores[s], T=today(); X=null; key='';
+  if(!s){ app.innerHTML='<div class="mada"><h1>この店の予測は、ありません</h1><p>予測があるのは、松本新村店と信濃大町駅前店です。</p></div>'; return; }
+  if(!B){
+    const none=!busy&&!err&&!weeks().length;
+    app.innerHTML='<div class="mada" role="status"><h1>'+(busy?'予測を受け取っています…':err?esc(err):'まだ届いていません')+'</h1>'
+      +(none?'<p>PC がついていれば、10分ごとに届きます。</p>'+(pc?'<p>PC が最後に確かめた時刻：'+ji(pc.t)+(pc.bad&&Object.keys(pc.bad).length?'<br>PC で予測を準備しているところです。':'')+'</p>':'<p>まだ、PC から1回も届いていません。</p>'):err?'<p>つながる所で、もう一度押してください。</p>':'')
+      +(weeks().length>1?'<div class="wk" style="justify-content:center;margin-top:12px">'+wkBtns()+'</div>':'')+goBtn('今すぐ更新')+'</div>'; return;
+  }
+  const d=B.days.find(q=>q.date===day)||B.days[0], S=mode&&M[week]&&M[week].j.moto===W[week].sha&&M[week].j.stores[s]||null, U=S?S.days:[];
+  app.innerHTML='<div class="bar"><div class="wk" role="group" aria-label="週を選ぶ">'+wkBtns()+'</div><div class="st" role="status">'+status()+'</div>'+goBtn('今すぐ更新')+'</div>'
+    +'<div class="dsel" role="group" aria-label="日を選ぶ">'+B.days.map(q=>{ const k=q.by.map(z=>z.sky), sky=k.find(z=>/雪/.test(z))||k.find(z=>/雨/.test(z))||k[1]||q.sky; return '<button type="button" data-d="'+esc(q.date)+'" aria-pressed="'+(q===d)+'">'+sora(sky)+'<span><b>'+md(q.date)+'</b>'+dow(q.date)+(q.date===T?'<em>今日</em>':'')+'<strong>'+yen(q.k)+'<i>人</i></strong>'+uri1(U.find(z=>z.date===q.date))+'</span></button>'; }).join('')+'</div>'
+    +'<h1>'+md(d.date)+'（'+dow(d.date)+'）の人の流れ'+(d.one?'<small>'+esc(d.one)+'</small>':'')+'</h1>'
+    +'<section class="day1"><div>'+chizu(B,d)+'</div><div class="side" id="y-side"></div></section>'+(mode?'<section class="hyo" id="y-hyo"></section>':'');
+  X={B,d,m:U.find(z=>z.date===d.date)||null}; hyo(); move(); window.scrollTo(0,y);
+}
+// ---------- 店長だけ：売上と MH（オフィスの「予測」と同じ数。ここでするのは引き算だけ） ----------
+const sg=v=>(v<0?'−':v>0?'+':'±')+yen(Math.abs(N(v))), f1=v=>v==null?'—':(v<0?'−':'')+Math.abs(N(v)).toFixed(1), s1=v=>{ const x=Math.round(v*10)/10; return x?(x<0?'−':'+')+Math.abs(x).toFixed(1):'±0'; }, cl=v=>v<0?'n':v>0?'p':'';
+const ari=v=>typeof v==='number', kabu=(v,n)=>ari(v)&&ari(n)?Math.round((v-n)*10)/10:null;   // 過不足＝計画MH − 必要なMH
+function uri1(z){ return !mode?'':!z?'<u>売上 —</u>':'<u>'+yen(z.u)+'<b>円</b></u><u class="'+(ari(z.p)?cl(z.u-z.p):'')+'"><i>計画差</i> '+(ari(z.p)?sg(z.u-z.p):'—')+'</u>'; }
+function uriSide(h){   // 右の欄：その時間の売上と MH
+  const m=X.m; if(!m)return '';
+  const [a,b]=m.U[h], q=m.M&&m.M[h]||[], k=kabu(q[0],q[1]);
+  return '<div class="n3"><small>'+h+'時台の売上（予測）</small><strong>'+yen(a)+'<i>円</i></strong><em class="'+cl(a-b)+'">'+(a-b?'ふだんの'+dow(m.date)+'曜より '+sg(a-b)+'円':'ふだんの'+dow(m.date)+'曜と同じ')+'</em>'
+    +'<dl class="mh"><div><dt>計画MH</dt><dd>'+f1(q[0])+'</dd></div><div><dt>必要なMH</dt><dd>'+f1(q[1])+'</dd></div><div><dt>過不足</dt><dd class="'+cl(k)+'">'+(k==null?'—':s1(k))+'</dd></div></dl></div>';
+}
+function hyo(){   // 下：1日の合計と、時間ごとの表（オフィスの行と同じ順）。画面の幅で、24・12・4時間ずつに分ける
+  const e=$('y-hyo'); if(!e||!X)return; const {d,m}=X, t='<h2>'+md(d.date)+'（'+dow(d.date)+'）の売上と MH</h2>';
+  if(!m){ e.innerHTML=t+'<p role="status">'+(busy?'受け取っています…':pc&&pc.m&&pc.m[week]&&!(pc.badm&&pc.badm[week])?'受け取れませんでした。「今すぐ更新」を押してください。':'まだ届いていません（PC で準備中）。')+'</p>'; return; }
+  const k=kabu(m.mv,m.mn), bs=m.U.reduce((a,q)=>a+q[1],0), box=(n,v,c,s)=>'<div><dt>'+n+'</dt><dd class="'+(c||'')+'">'+v+(s?'<small>'+s+'</small>':'')+'</dd></div>';
+  const w=window.innerWidth, step=w>=1700?24:w>860?12:w>620?6:4, G=[
+    ['客数の予測',h=>yen(d.H[h][0]),'y'],['ふだんの客数',h=>yen(d.H[h][1])],['ふだんとの差',h=>[d.H[h][0]-d.H[h][1],sg]],
+    ['売上の予測',h=>yen(m.U[h][0]),'y g'],['ふだんの売上',h=>yen(m.U[h][1])],['ふだんとの差',h=>[m.U[h][0]-m.U[h][1],sg]],
+    ['計画MH',h=>f1(m.M&&m.M[h][0]),'y g'],['必要なMH',h=>f1(m.M&&m.M[h][1])],['MHの過不足',h=>{ const v=m.M?kabu(m.M[h][0],m.M[h][1]):null; return v==null?'—':[v,s1]; }]];
+  let o=t+'<dl class="d1">'+box('売上の予測',yen(m.u)+'円','',ari(m.lo)&&ari(m.hi)?yen(m.lo)+'〜'+yen(m.hi)+'円':'')+box('計画',ari(m.p)?yen(m.p)+'円':'—','','月の目標を日割り')+box('計画との差',ari(m.p)?sg(m.u-m.p)+'円':'—',ari(m.p)?cl(m.u-m.p):'','ふだんとの差 '+sg(m.u-bs)+'円')+box('計画MH',f1(m.mv))+box('必要なMH',f1(m.mn))+box('過不足',k==null?'—':s1(k),cl(k),'計画 − 必要')+'</dl>';
+  for(let a=0;a<24;a+=step){ const hs=Array.from({length:step},(_,i)=>a+i);
+    o+='<table><thead><tr><th scope="col">時台</th>'+hs.map(h=>'<td data-h="'+h+'">'+h+'</td>').join('')+'</tr></thead><tbody>'+G.map(([n,f,c])=>'<tr class="'+(c||'')+'"><th scope="row">'+n+'</th>'+hs.map(h=>{ const v=f(h), z=Array.isArray(v); return '<td data-h="'+h+'" class="'+(z?cl(v[0]):'')+'">'+(z?v[0]?v[1](v[0]):'0':v)+'</td>'; }).join('')+'</tr>').join('')+'</tbody></table>'; }
+  e.innerHTML=o+'<p>ふだん＝直近4週の同じ曜日の平均。'+(m.mv==null?'MH が「—」なのは、オフィスに時給と最低人数がまだ入っていないか、PC がオフィスを読めていない時です。':'')+'</p>'; ima2();
+}
+function ima2(){ const h=Math.min(23,Math.floor(tj)); document.querySelectorAll('#y-hyo td[data-h]').forEach(e=>e.classList.toggle('on',Number(e.dataset.h)===h)); }
+function wkBtns(){ const T=today(); return weeks().map(w=>'<button type="button" data-w="'+esc(w)+'" aria-pressed="'+(w===week)+'">'+md(w)+'〜'+md(add(w,6))+(w<=T&&T<=add(w,6)?'<i>今週</i>':w>T&&w<=add(T,7)?'<i>来週</i>':'')+'</button>').join(''); }
+function chizu(B,d){
+  const C=B.map, L=C.lines, me=B.places[0], w=N(C.w), h=N(C.h), mx=Math.max(1,...d.H.map(q=>Math.max(q[0],q[1])));
+  const dots=Array.from({length:Math.max(...d.H.map(q=>q[0]))},(_,i)=>{ const a=i*2.39996, r=52+7.4*Math.sqrt(i*1.6); return '<circle class="kd" r="5.2" cx="'+(me.x+Math.cos(a)*r*1.25).toFixed(1)+'" cy="'+(me.y+Math.sin(a)*r).toFixed(1)+'"/>'; }).join('');
+  const mk=(k,c)=>'<marker id="mt-'+k+'" viewBox="0 0 10 10" refX="7" refY="5" markerUnits="userSpaceOnUse" markerWidth="34" markerHeight="34" orient="auto"><path d="M0 0L10 5L0 10z" fill="'+c+'"/></marker>';
+  const line=(c,p,id)=>p?'<path class="ln '+c+'"'+(id?' id="'+id+'"':'')+' d="'+esc(p)+'"/>':'';
+  return '<div class="tj"><button class="pl'+(calm.matches?' step':'')+'" type="button" data-pl="1" aria-label="'+(calm.matches?'1時間すすめる':'動かす・止める')+'"></button><output class="tt" id="y-t"></output><div class="tr"><div class="bs" aria-hidden="true">'+d.H.map(q=>'<i style="height:'+(q[0]/mx*100).toFixed(1)+'%"></i>').join('')+'</div><input type="range" id="y-r" min="0" max="23.75" step="0.25" value="'+tj+'" aria-label="時刻"><div class="ax" aria-hidden="true">'+[0,3,6,9,12,15,18,21,24].map(v=>'<b style="left:'+(v/24*100).toFixed(2)+'%">'+v+(v===24?'時':'')+'</b>').join('')+'</div></div></div>'
+    +'<div class="map" role="group" aria-label="店のまわりの、時刻ごとのようす"><svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><defs>'+mk('kin','#0b5fb5')+mk('kout','#c02b2b')+'</defs>'
+    +line('river',L.river)+line('sub',L.sub)+line('main',L.main)+line('hw',L.hw)+line('rail',L.rail)+line('rail2',L.rail)+(B.road?line('car',L.main,'y-car'):'')
+    +C.labels.map(q=>'<text class="lb'+(q[3]==='river'?' river':'')+'" x="'+N(q[1])+'" y="'+N(q[2])+'">'+esc(q[0])+'</text>').join('')
+    +B.places.filter(p=>p.px).map(p=>'<path d="M'+N(p.px)+' '+N(p.py)+'L'+N(p.x)+' '+N(p.y)+'" stroke="#5f7189" stroke-width="2"/><circle cx="'+N(p.px)+'" cy="'+N(p.py)+'" r="6" fill="#5f7189"/>').join('')
+    +'<rect id="y-yoru" width="'+w+'" height="'+h+'" fill="#0c1f45" opacity="0"/><g id="y-fl"></g><g id="y-dot">'+dots+'</g></svg><div class="fr" id="y-fr"></div><div id="y-pin"></div><small class="cr">'+esc(C.credit)+'</small></div>'
+    +'<p class="lg"><span><i></i>店に来る</span><span><i class="kout"></i>ほかへ流れる</span><span><i class="kmix"></i>どちらとも言えない</span><span><u></u>点1つ＝客1人（来る方向は分かりません）</span>'+(B.road?'<span>道の点＝'+esc(B.road.name)+'の車の数（2021年の平日）</span>':'')+'</p>';
+}
+// つまみが動くたびに、変わった所だけ直す
+function move(){
+  if(!X||!$('y-t'))return;
+  const {B,d}=X, v=tj, h=Math.min(23,Math.floor(v)), q=d.H[h], me=B.places[0], P=B.places.slice(1);
+  $('y-t').textContent=tS(v); const r=$('y-r'); if(Number(r.value)!==v)r.value=v; r.setAttribute('aria-valuetext',tS(v)+'、'+q[0]+'人');
+  const pb=app.querySelector('[data-pl]'); if(!calm.matches)pb.setAttribute('aria-pressed',!!timer);
+  app.querySelectorAll('.bs i').forEach((e,i)=>{ e.className=i===h?'on':''; }); app.querySelectorAll('.kd').forEach((e,i)=>e.classList.toggle('on',i<q[0]));
+  const b=d.by[Math.floor(h/6)]||{}, [s0,s1]=d.sun, dark=v<s0-.7||v>s1+.7?1:v<s0+.3?s0+.3-v:v>s1-.3?v-s1+.3:0; $('y-yoru').style.opacity=(Math.min(1,Math.max(0,dark))*.42).toFixed(2);
+  const mm=N(b.rain), sn=N(b.snow), fr=$('y-fr'); fr.className='fr'+(sn>=1?' yuki':mm>=.5?' ame':''); fr.style.opacity=sn>=1?Math.min(1,.45+sn/14):mm>=.5?Math.min(.9,.35+mm/10):0;
+  const car=$('y-car'), n=B.road&&N(B.road.h[h]); if(car){ car.style.display=n?'':'none'; if(n)car.style.strokeDasharray='7 '+Math.max(12,Math.round(24000/n)); }
+  const on=x=>x.r.some(z=>v>=z[0]&&v<z[1]), now=d.f.filter(on), op=d.p.map(p=>!p.ak?'':p.ak.length&&v>=p.ak[0]&&v<p.ak[1]?'o':'x'), nx=d.dia.filter(a=>a[0]>=v-.17).slice(0,2);
+  ima2();
+  const k=[now.map(x=>x.name).join(),op.join(),nx.map(a=>a[1]+(Math.abs(a[0]-v)<=.17)).join(),h].join('|'); if(k===key)return; key=k;
+  const ar=(p,kd,i,m,c)=>{ const a=kd==='kout'?me:p, z=kd==='kout'?p:me, dx=z.x-a.x, dy=z.y-a.y, L=Math.hypot(dx,dy)||1, off=(i-(m-1)/2)*26+(kd==='kout'?16:-10), cx=(a.x+z.x)/2-dy/L*(L*.12+off), cy=(a.y+z.y)/2+dx/L*(L*.12+off), sh=(x0,y0,e)=>{ const w2=Math.hypot(cx-x0,cy-y0)||1; return [x0+(cx-x0)/w2*e,y0+(cy-y0)/w2*e]; }, S=sh(a.x,a.y,a===me?62:36), E=sh(z.x,z.y,z===me?66:46);
+    return '<path class="fl '+kd+'" d="M'+S.map(t=>t.toFixed(0))+' Q'+cx.toFixed(0)+' '+cy.toFixed(0)+' '+E.map(t=>t.toFixed(0))+'" stroke-width="'+([0,5,8,12][c]||5)+'"'+(kd==='kmix'?'':' marker-end="url(#mt-'+kd+')"')+'/>'; };
+  const ac=d.p.map((p,i)=>p.f.map(j=>d.f[j]).filter(x=>x&&now.includes(x)&&!(op[i]==='x'&&!p.ak.length&&/休み/.test(x.name))));   // 「休み」の札が出ている店に、同じ事を2回書かない
+  $('y-fl').innerHTML=P.map((p,i)=>{ const m={}; ac[i].forEach(x=>{ const kd=DR(x); if(kd!=='knon')m[kd]=Math.max(m[kd]||0,x.conf||1); }); if(op[i]==='x')delete m.kout; const e=Object.entries(m); return e.map(([kd,c],j)=>ar(p,kd,j,e.length,c)).join(''); }).join('');
+  $('y-pin').innerHTML=P.map((p,i)=>{ const {hr,ak}=d.p[i], o=op[i], ds=p.id==='eki'?nx.map(a=>'<span class="dia'+(Math.abs(a[0]-v)<=.17?' now':'')+'">'+esc(a[1])+' '+esc(a[2])+'</span>').join(''):'';
+    const st=!hr?'':o==='o'?'<i>開いている（</i>'+tS(ak[1])+'まで<i>）</i>':o==='x'?(ak.length?(v<ak[0]?'閉店中（'+tS(ak[0])+'から）':'閉店'):'休み'):esc(hr);
+    return '<div class="pin'+(p.id==='eki'?' eki':'')+(o==='x'?' off':'')+(ac[i].length||hr||ds?'':' q')+(p.far?' far':'')+'" style="left:clamp(var(--cx),'+p.x/B.map.w*100+'%,calc(100% - var(--cx)));top:clamp(var(--cy),'+p.y/B.map.h*100+'%,calc(100% - var(--cy)))"><b>'+esc(p.name)+'</b>'+(st?'<em'+(o==='x'?'':' class="o"')+'>'+st+'</em>':'')+(p.far?'<small>'+N(p.km)+'km</small>':'')+ac[i].slice(0,ds?1:2).map(x=>'<span class="'+DR(x)+'">'+esc(x.name)+'</span>').join('')+ds+'</div>'; }).join('')
+    +'<div class="pin me" style="left:'+me.x/B.map.w*100+'%;top:'+me.y/B.map.h*100+'%"><b>うちの店</b><strong>'+N(q[0])+'人</strong></div>';
+  const df=q[0]-q[1], ru=d.H.slice(0,h).reduce((a,z)=>a+z[0],0), w=dow(d.date), hb=Math.floor(h/6)*6;
+  $('y-side').innerHTML='<div class="n1"><small>'+h+'時台の客数（予測）</small><strong>'+N(q[0])+'<i>人</i></strong><em class="'+(df<0?'n':df>0?'p':'')+'">'+(df?'ふだんの'+w+'曜より '+(df>0?'+':'−')+Math.abs(df)+'人':'ふだんの'+w+'曜と同じ')+'</em><small>'+h+'時までの合計 '+yen(ru)+'人／1日 '+yen(d.k)+'人</small></div>'+uriSide(h)
+    +'<div class="n2">'+sora(b.sky)+'<p><b>'+esc(b.sky||'予報なし')+'</b><small>'+(b.pop==null?'':'降る確率 '+N(b.pop)+'%')+(sn>=1?'　雪 '+sn+'cm':mm>0?'　雨 '+mm+'mm':'')+'（'+hb+'〜'+(hb+6)+'時）</small></p></div>'
+    +(n?'<p class="n4">'+esc(B.road.name)+' <b>'+yen(n)+'台</b>／1時間</p>':'')
+    +'<h2>いま起きている事</h2>'+(now.length?'<ul>'+now.slice().sort((a,z)=>(z.conf||1)-(a.conf||1)).map(x=>'<li class="'+DR(x)+'"><i>'+YA(x)+'</i>'+esc(x.name)+'</li>').join('')+'</ul>':'<p class="n4">この時刻に、調べた出来事はありません。</p>')
+    +(nx.length?'<div class="sp"><h2>次の列車・バス</h2><ul>'+nx.map(a=>'<li><i>・</i>'+esc(a[1])+' '+esc(a[2])+'</li>').join('')+'</ul></div>':'');
+}
+function stop(){ clearInterval(timer); timer=0; }
+function play(){
+  if(calm.matches){ tj=tj>=23?0:Math.floor(tj)+1; return move(); }   // 動きを減らす設定：自動では動かさず、押すたびに1時間
+  if(timer){ stop(); return move(); }
+  if(tj>=23.75)tj=0;
+  timer=setInterval(()=>{ if(!onTop()||!X){ stop(); return move(); } tj=Math.min(23.75,tj+.25); if(tj>=23.75)stop(); move(); },260); move();
+}
+app.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; const t=b.dataset;
+  if(t.pl)return play();
+  if(t.go)return update(true);
+  if(t.d){ day=t.d; chosen=true; ima(); return draw(); }
+  if(t.w&&t.w!==week){ stop(); week=t.w; day=''; chosen=true; pick(); ima(); note=''; if(busy||W[week]&&W[week].t===pc.w[week]&&(!tencho()||M[week]||!(pc.m&&pc.m[week])))draw(); else update(); }
+});
+app.addEventListener('input',e=>{ if(e.target.id!=='y-r')return; stop(); tj=Number(e.target.value); move(); });
+// ホームのアイコンから開き直した時：今日・今の時刻に戻し、新しい物を見にいく
+window.yosokuShow=()=>{ stop(); hi=today(); chosen=false; note=''; pick(); ima(); draw(); if(Date.now()-last>60e3||tencho()&&!M[week])update(); };
+window.yosokuBoss=kirikae;   // ホームで店長を終わりにした時、すぐ消す
+setInterval(()=>{ if(mode!==tencho())kirikae(); },1000);   // 10分たった時
+let haba=0; window.addEventListener('resize',()=>{ clearTimeout(haba); haba=setTimeout(hyo,150); });
+const miru=()=>{ if(V&&onTop()&&hizuke())draw(); };   // 開いたまま日付が変わった時
+document.addEventListener('visibilitychange',()=>{ kirikae(); miru(); if(V&&onTop()&&Date.now()-last>120e3)update(); });
+setInterval(()=>{ miru(); if(V&&onTop()&&Date.now()-last>590e3)update(); },60e3);
+hi=today();
+if(V)update(); else draw();
+})();
+</script>
+</body>
+</html>
