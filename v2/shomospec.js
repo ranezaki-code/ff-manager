@@ -124,17 +124,20 @@
   // ---------- 数える時に聞く事 ----------
   // 「もう棚に入っていますか」と聞く発注を、届く日ごとに。無ければ null
   //  ・きょう届く日の物　・締めと不可日のずらしをしない日付（押した日＋日数）がもう来ている物＝締めの前に端末で送っていて、画面の届く日より早く届いているかもしれない
+  //  ・届く日を過ぎて3日までで、その後まだ数えていない物＝荷物がおくれているかもしれない（2026-12-31）。「はい」で数え終わった物は、もう聞かない
+  //  ・電話で注文した物（届く日は人が選ぶ。空もある）＝選んだ日より早く来る事があるので、待っている間はいつも
+  const LATE = 3;
   function asks(x, today) {
     const raw = o => { const n = +String(o.rule || '').split('/')[2]; return n > 0 ? addDay(dayOf(o.t), n) : null; };
-    const L = x.arr.filter(o => o.due === today && !o.counted).concat(x.wait.filter(o => o.due && raw(o) && raw(o) <= today)), G = {};
-    for (const o of L) (G[o.due] = G[o.due] || { due: o.due, os: [] }).os.push(o);
+    const L = x.arr.filter(o => !o.counted && o.due <= today && o.due >= addDay(today, -LATE)).concat(x.wait.filter(o => o.tel || o.due && raw(o) && raw(o) <= today)), G = {};
+    for (const o of L) { const due = o.due || ''; (G[due] = G[due] || { due, os: [] }).os.push(o); }   // due が '' ＝届く日が空
     return L.length ? Object.values(G).sort((a, b) => a.due < b.due ? -1 : 1) : null;
   }
   // 数えた記録に添える答え。ans＝{届く日: 1（はい）か 0（まだ）}。もう「はい」と答えた物も入れておく（前の数え直しをもどしても、2重にならないように）
   function answer(x, today, ans) {
-    const Q = asks(x, today) || [], y = Q.filter(q => ans && ans[q.due]).flatMap(q => q.os.map(o => o.id)).concat(x.arr.filter(o => o.counted && o.due >= today).map(o => o.id));
+    const Q = asks(x, today) || [], y = Q.filter(q => ans && ans[q.due]).flatMap(q => q.os.map(o => o.id)).concat(x.arr.filter(o => o.counted && (!o.due || o.due >= addDay(today, -LATE))).map(o => o.id));
     // 聞かれていない分（窓を出している間に、ほかの端末から来た発注）は、どちらにも入れない
-    const non = Q.filter(q => !ans || ans[q.due] === undefined).flatMap(q => q.os.map(o => o.id)), z = x.wait.concat(Q.flatMap(q => q.os)).map(o => o.id).filter((id, n, L) => !y.includes(id) && !non.includes(id) && L.indexOf(id) === n), zd = Q.filter(q => ans && ans[q.due] === 0).map(q => q.due);
+    const non = Q.filter(q => !ans || ans[q.due] === undefined).flatMap(q => q.os.map(o => o.id)), z = x.wait.concat(Q.flatMap(q => q.os)).map(o => o.id).filter((id, n, L) => !y.includes(id) && !non.includes(id) && L.indexOf(id) === n), zd = Q.filter(q => q.due && ans && ans[q.due] === 0).map(q => q.due);
     return Object.assign({}, z.length && { z }, y.length && { y }, zd.length && { zd });
   }
 

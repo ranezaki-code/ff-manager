@@ -159,7 +159,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
 <div id="toast" role="status" hidden></div>
 <dialog id="count"></dialog><dialog id="info" aria-label="品の詳細"></dialog><dialog id="ask"></dialog>
 <datalist id="duties"></datalist><input type="file" id="bookfile" accept=".json" hidden>
-<script src="../shomospec.js?v=94a718a6"></script>
+<script src="../shomospec.js?v=57a68d6b"></script>
 <script>
 (async () => {
   'use strict';
@@ -373,8 +373,8 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   }
 
   // ---------- 数え直し ----------
-  // 「もう棚に入っていますか」。きょう届く物と、画面の届く日より早く届いているかもしれない物がある時だけ聞く（決まりは部品の asks）
-  const askQ = (Q, ans) => Q.map((g, n) => { const a = sumA(g.os), w = a === null ? '分' : a + (a > 9 ? '個' : 'つ'), t = g.due === today(), p = ans[g.due]; return `<div class="tq"${n ? '' : ' id="tq"'}><div>${t ? '今日届く' + w : `${mdw(g.due)}に届く予定の${w}`}は、もう棚に入っていますか？${t ? T.shelf : T.early}</div><div class="two"><button type="button" data-a="ty" data-q="${g.due}" data-v="1" aria-pressed="${p === 1}"><span>はい${T.yes}</span></button><button type="button" data-a="ty" data-q="${g.due}" data-v="0" aria-pressed="${p === 0}"><span>まだ${T.no}</span></button></div></div>`; }).join('');
+  // 「もう棚に入っていますか」。きょう届く物・画面の届く日より早い（おくれている）かもしれない物・待っている電話の品がある時だけ聞く（決まりは部品の asks）
+  const askQ = (Q, ans) => Q.map((g, n) => { const a = sumA(g.os), w = a === null ? '分' : a + (a > 9 ? '個' : 'つ'), t = g.due === today(), p = ans[g.due]; return `<div class="tq"${n ? '' : ' id="tq"'}><div>${t ? '今日届く' + w : g.due ? `${mdw(g.due)}に届く予定の${w}` : `届く日が空の${w}`}は、もう棚に入っていますか？${t ? T.shelf : T.early}</div><div class="two"><button type="button" data-a="ty" data-q="${g.due}" data-v="1" aria-pressed="${p === 1}"><span>はい${T.yes}</span></button><button type="button" data-a="ty" data-q="${g.due}" data-v="0" aria-pressed="${p === 0}"><span>まだ${T.no}</span></button></div></div>`; }).join('');
   const said = (e, g) => e.y && e.y.includes(g.os[0].id) ? 1 : e.z && e.z.includes(g.os[0].id) ? 0 : undefined;   // 前の数え直しで、その分に何と答えたか
   const show = s => { document.querySelectorAll('dialog[open]').forEach(d => { if ('#' + d.id !== s) d.close(); }); const d = $(s); if (!d.open) { d.showModal(); d.tabIndex = -1; d.focus(); } d.scrollTop = 0; };
   let cur = null;
@@ -566,7 +566,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
         if (p) for (const g of qOf(h.i, p) || []) { const a = said(p, g); if (a !== undefined) W.ans[g.due] = a; } draw(); break; }   // 前の答えを選んだ形で、もう一度出す
       case 'ty': { b.closest('.tq').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); warnP().hidden = true; if (!$('#count').open) { W.ans[D.q] = +D.v; break; }
         cur.ans[D.q] = +D.v; if (cur.base !== null && cur.q.every(g => cur.ans[g.due] !== undefined)) { // 画面の計算：きょうの分はもう足してあるので「まだ」で引く。早く届いた分は まだ足していないので「はい」で足す
-          cur.calc = cur.q.reduce((s, g) => s + g.os.reduce((n, o) => n + (g.due > today() ? cur.ans[g.due] : o.on ? 0 : cur.ans[g.due] - 1) * (o.add || 0), 0), cur.base); $('#ccalc').hidden = false; $('#ccalc').textContent = '画面の計算では ' + Math.max(0, cur.calc); if (!cur.typed) $('#cv').value = Math.max(0, cur.calc); } break; }
+          cur.calc = cur.q.reduce((s, g) => s + g.os.reduce((n, o) => n + (!g.due || g.due > today() ? cur.ans[g.due] : o.on ? 0 : cur.ans[g.due] - 1) * (o.add || 0), 0), cur.base); $('#ccalc').hidden = false; $('#ccalc').textContent = '画面の計算では ' + Math.max(0, cur.calc); if (!cur.typed) $('#cv').value = Math.max(0, cur.calc); } break; }
       case 'open': {
         // 速い二度押し：受け取ってから 0.7秒は、ボタンが「✓ 記録」に変わり、押しても数えない。元の「開けた」に戻ってから押せば、2つ目として数える
         if (shut[i] > performance.now()) break;
