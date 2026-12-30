@@ -154,7 +154,7 @@ const J=JSON.stringify,diffKeys=(a,b)=>Object.keys(a).filter(k=>a[k]!==b[k]);
   check('本物の Firestore の部品の形でも、確かめの印を書ける',await ev(`(async()=>{const docs=JSON.parse(J(cloud.docs)),be=strict(docs),n=Object.keys(docs).length;Object.keys(docs).filter(k=>/millauto/.test(k)).forEach(k=>delete docs[k]);A.win.__be=be;const r=await A.ev("_gbClaim({be:window.__be},{n:99,t:1,sha:'z'},false)");return !!(r&&r.done)&&Object.keys(docs).some(k=>/millauto~t1/.test(k)&&/"n":99/.test(docs[k].d))})()`));
 
   // --- 遅い通信・でたらめな順 ---
-  await ev('slow(A,400);slow(B,400);1');let bad=[];const pcts={16:36};
+  await ev('slow(A,400);slow(B,400);1');let bad=[];const pcts={15:34,16:36};   // 15＝最初に「元に戻す」が来た時に戻る版
   for(let round=0;round<4;round++){const want={};
     for(let i=0;i<14;i++){const x=Math.random(),d=Math.random()<.5?'A':'B';
       if(x<.3){const p=[10,20,30,40,55,-20,-35][Math.random()*7|0];pcts[await next(p)]=p;}
