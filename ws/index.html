@@ -19106,7 +19106,7 @@ function amNxNext(now){ now=now||Date.now(); return amNxShown(amNxQueue(now,true
    ・混む時間＝24時間の平均より多い時間だけで もう1回平均を取り、それ以上の時間（1回目で夜中と昼を分け、2回目で昼の中の多い時間を分ける。決めた割合は使わない）。
    ・選ぶ作業：客が棚から取って減る物（下の種類）で、いま始められて、しめきりが混み始めより後の物だけ。おくれは もう一番上に出ているので付けない。
      時刻をずらせない物は選ばない＝1つの時刻の作業（10:00〜12:00 のような幅のある物は、幅の中なら いつでもよいので選ぶ）・数字を入れる物（温度など）・厨房・鮮度・あとの作業や再チェックの出る物・名前が下の言葉の物 */
-const AM_YS_KIND=['品出し','補充','前陳'], AM_YS_NG=/温度|鮮度|期限|廃棄|値引|納品|検品|精算|現金|両替|金庫|釣銭|つり銭/;
+const AM_YS_KIND=['品出し','補充','前陳'], AM_YS_NG=/温度|鮮度|期限|賞味|消費|廃棄|返品|値引|値下|見切|納品|検品|入荷|荷受|配送|便|精算|現金|両替|金庫|小銭|金種|釣銭|つり銭/;
 function amYsH(now){
   try{ const a=window.__EMBEDDED&&parent!==window&&parent.V2APP, y=a&&a.yosokuKyou&&a.yosokuKyou(), d=new Date(now);
     return y&&y.date===d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')&&Array.isArray(y.H)&&y.H.length===24&&y.H.every(Number.isFinite)?y.H:null; }catch(_){ return null; }
@@ -19117,7 +19117,7 @@ function amYsCrowd(H,h){
   const b=av(up); if(H[h]>=b) return null; const i=H.findIndex((v,k)=>k>h&&v>=b); return i<0?null:i;
 }
 function amYsCan(w){
-  if(!w||amKcIs(w)||amIsFreshLegacy(w)||amVals(w).length||w.after||+w.recheck||am539Restricted(w)||AM_YS_NG.test(String(w.name||''))) return false;
+  if(!w||amKcIs(w)||amIsFreshLegacy(w)||amVals(w).length||w.after||+w.recheck||am539Restricted(w)||AM_YS_NG.test(String(w.name||'').normalize('NFKC').replace(/\s+/g,''))) return false;
   const k=String(w.kind==null?'':w.kind); return AM_YS_KIND.includes(k)||AM_YS_KIND.includes(amKindName(k));
 }
 function amYsMark(rows,now){
