@@ -13,6 +13,10 @@
      残りか発注ラインが空の品は、最後の発注（か「まだある」＝'have' の記録）の後に「開けた」を押した回数 used が1つでもあれば「発注する」に出す。両方入れたら、その時から残りと発注ラインで決める。
      発注する数の案は、開けた分（units＝減る数の合計）から出す。最大をこえた分は、発注の記録に ru・rc＝残りの分・回数 を入れて、次に出す。
      発注した物が届く日までは busy＝出さずに、押した回数だけ覚えておく。
+     発注と「まだある」の記録には、その端末が知っていた「開けた」の番号 op を付ける。知らなかった分（電波の無い端末で押した物）は、後から届いた時に消さずに残す（2026-12-31）。残りの数には関係しない。op が無い前の版の記録は、前のとおりに読む。
+     「開けた」が何の1回か（1発注ぶん／中の1つ）は、台帳の字から決めない。人が選んだ時だけ、設定に u＝1（1発注ぶん）か per（1発注で届く数）を入れる。
+     発注の数が、袋でなく中の個数の品（最低と追加が同じで2以上など。lotOf）は、「1袋 開けた＝その数」を初めの見方にして、発注する数の案を出す。人が確かめたら dec＝その数・per＝1 を入れる（前の版もそのまま読める）。
+     この品は、棚の残り・発注ライン・届いて足す数・開けて減る数を、全部「中の個数」で数える。確かめるまでは、残りから勝手に引かない（棚の数を聞く）。
    入れ物（core.js の上に乗る。1つの店に、設定が1つと、月ごとの記録）
      shomo~<店>            i:<品>＝その店での設定　own:<分類>＝発注担当　plan:<年-月>＝消耗品の計画の金額（plan:<年-月>:t＝定番）　m:<年-月>＝その月に記録がある印（2＝もっと新しい記録がある時に、後から足された月。時計が遅れた端末など。画面はいつも開いて読む）　l:<発注の年-月>:<届く年-月>＝その月の発注に、後の月に届く物がある印
      shomo~<店>~<年-月>    d:<年-月-日>＝その日の記録の束 { 記録の番号: 記録 }
@@ -79,13 +83,18 @@
   const eventsOf = c => Object.entries(fresh(c)).filter(([k]) => k.startsWith('d:')).flatMap(([, v]) => Object.entries(JSON.parse(v)).map(([id, e]) => Object.assign({ id }, e)));
 
   // ---------- 記録から、今の数を出す ----------
+  const OPD = 30 * DAY;                                                         // 知らなかった「開けた」を残すのは、30日前まで（どの端末も、今月と先月は必ず読んでいる）
+  const seenOf = (x, t) => x.pend.filter(p => p.t > t - OPD).map(p => p.id);    // 発注・「まだある」の記録に付ける op
   const LATE = 3;                                                               // おくれているかもしれないと見る日数
   const order = (a, b) => a.s - b.s || (a.id < b.id ? -1 : 1);
   function fold(events, today) {
     today = today || dayOf(Date.now());
     const dead = new Set(events.filter(e => e.k === 'undo').map(e => e.r)), items = {}, got = new Set();
     let maxS = 0; events.forEach(e => { if (e.s > maxS) maxS = e.s; });
-    const at = i => items[i] || (items[i] = { stock: null, based: false, recount: false, counted: 0, opens: [], orders: [], gaps: [], used: 0, units: 0, anc: false, busy: false });
+    const at = i => items[i] || (items[i] = { stock: null, based: false, recount: false, counted: 0, opens: [], orders: [], gaps: [], used: 0, units: 0, pend: [], anc: false, busy: false });
+    // 「開けた」を1回おぼえる／発注か「まだある」で区切る。区切った端末が知らなかった分だけ残す
+    const press = (x, e) => { const n = e.k === 'open' && isNum(e.n) ? e.n : 1; x.opens.push(e); x.pend.push({ id: e.id, t: e.t, n }); x.used++; x.units += n; };
+    const close = (x, e) => { x.pend = e.op ? x.pend.filter(p => p.t > e.t - OPD && !e.op.includes(p.id)) : []; x.used = (e.rc || 0) + x.pend.length; x.units = x.pend.reduce((a, p) => a + p.n, e.ru || 0); x.anc = true; };
     const live = events.filter(e => e.k !== 'undo' && !dead.has(e.id)).sort(order);
     const missed = new Set(live.filter(e => e.k === 'miss').map(e => e.r)), old = new Set(live.filter(e => e.k === 'arrive').map(e => e.r)), late = {}, plan = {};
     for (const e of live) if (e.k === 'due') plan[e.r] = Object.assign(plan[e.r] || {}, e.due && { due: e.due, ds: e.s }, isNum(e.add) && { add: e.add });
@@ -107,13 +116,13 @@
     }
     for (const e of live) {
       const x = at(e.i);
-      if (e.k === 'open') { x.opens.push(e); x.used++; x.units += isNum(e.n) ? e.n : 1; if (isNum(e.n)) { if (x.stock !== null) x.stock -= e.n; } else x.recount = true; }   // 減る数が決まっていない品：押した事だけ残し、残りは「分からない」にする
-      else if (e.k === 'order') { x.orders.push(e); if (!missed.has(e.id)) { x.used = e.rc || 0; x.units = e.ru || 0; x.anc = true; } }   // 来なかった発注は、発注していないのと同じ：押した回数がもどる
-      else if (e.k === 'have') { x.used = x.units = 0; x.anc = true; }                  // 「まだある（今回は発注しない）」
+      if (e.k === 'open') { press(x, e); if (isNum(e.n)) { if (x.stock !== null) x.stock -= e.n; } else x.recount = true; }   // 減る数が決まっていない品：押した事だけ残し、残りは「分からない」にする
+      else if (e.k === 'order') { x.orders.push(e); if (!missed.has(e.id)) close(x, e); }   // 来なかった発注は、発注していないのと同じ：押した回数がもどる
+      else if (e.k === 'have') close(x, e);                                       // 「まだある（今回は発注しない）」
       else if (e.k === 'count' || e.k === 'arrive') {
         const first = e.k === 'arrive' && !got.has(e.r);                       // 同じ発注の「届いた」が2台から来ても、足すのは1回
         if (first) { got.add(e.r); if (x.stock !== null && isNum(e.n)) x.stock += e.n; else if (!isNum(e.v)) x.recount = true; }
-        if (e.o) { x.opens.push(e); x.used++; x.units++; }                                              // o＝「開けた」と一緒に入れた棚の数（減る数が空の品）。開けた1回に数え、ずれには数えない
+        if (e.o) press(x, e);                                                  // o＝「開けた」と一緒に入れた棚の数（減る数が空の品）。開けた1回に数え、ずれには数えない
         if (isNum(e.v)) {                                                      // 棚で数えた数。ここから数え直す
           for (const o of late[e.i] || []) { const was = o.on; tally(o, e); if (!was && o.on) { if (!isNum(o.add)) x.recount = true; else if (x.stock !== null) x.stock += o.add; } }
           if (!e.o && x.stock !== null &&!x.recount && !(e.k === 'arrive' && !isNum(e.n))) { if (e.v !== x.stock) x.gaps.push({ t: e.t, d: e.v - x.stock }); }
@@ -130,7 +139,7 @@
     }
     return { items, maxS, live, dead, missed, ids: new Set(events.filter(e => e.k === 'order').map(e => e.id)) };
   }
-  const EMPTY = { stock: null, based: false, recount: false, counted: 0, opens: [], orders: [], gaps: [], wait: [], arr: [], today: [], z: [], used: 0, units: 0, anc: false, busy: false };
+  const EMPTY = { stock: null, based: false, recount: false, counted: 0, opens: [], orders: [], gaps: [], wait: [], arr: [], today: [], z: [], used: 0, units: 0, pend: [], anc: false, busy: false };
   const state = (F, i) => F.items[i] || EMPTY;
 
   // ---------- 数える時に聞く事 ----------
@@ -166,6 +175,16 @@
     }
     return [...new Set(need)].filter(m => !have.includes(m));
   }
+  // もどせる「開けた」：最後の発注（か「まだある」）と、最後に数えた時より後の物。新しい順に5件まで。時間では消さない（2026-12-31 れんさん「開けたをじかんたつと取り消せなくなるよね？」）
+  //  ・発注より前の物は並べない：その分はもう発注の数に入っていて、もどしても発注は減らない　・数え直しより前の物は並べない：棚の数はもう数えた数で、もどしても残りは変わらない
+  //  off＝もどした物（消さずに見せる）。並べた物の中で一番古い物より新しい物だけ、3件まで
+  function recent(F, events, i) {
+    const x = state(F, i), L = events.filter(e => e.i === i).sort(order), isO = e => e.k === 'open' || e.k === 'count' && e.o, live = e => !F.dead.has(e.id), last = f => L.filter(e => live(e) && f(e)).at(-1);
+    const cn = last(e => (e.k === 'count' || e.k === 'arrive') && isNum(e.v)), an = last(e => e.k === 'have' || e.k === 'order' && !F.missed.has(e.id)), P = new Set(x.pend.map(p => p.id)), after = (e, b) => !b || e.id === b.id || order(e, b) > 0;
+    const A = L.filter(e => isO(e) && live(e) && P.has(e.id) && after(e, cn)).reverse(), on = A.slice(0, 5), lo = A.length > 5 ? on.at(-1) : null;
+    const off = L.filter(e => isO(e) && !live(e) && after(e, cn) && after(e, an) && after(e, lo)).reverse().slice(0, 3);
+    return on.concat(off).sort((a, b) => order(b, a)).map(e => ({ id: e.id, t: e.t, off: !live(e) }));
+  }
   const known = x => x.stock !== null && !x.recount;                            // 残りが分かっているか
   // 発注の決め方：'auto'＝残りで発注、'man'＝人が決める（日持ちの短い食材。2026-12-30 れんさん「日持ちで分ける」）
   // 初めの決め方は台帳の mode。店ごとに品ごとの切りかえで変えられる。入荷許容の日数からは決めない
@@ -175,16 +194,31 @@
   // 発注ラインまで減って、まだ発注していない物。何日も届かない発注（hold）だけを待っている物は、出す
   const byUse = (cfg, x) => !known(x) || !isNum(cfg.line);                      // 残りか発注ラインが空：「開けた」を押した回数で出す
   const need = (cfg, x, c) => !!cfg.use && modeOf(cfg, c) === 'auto' && (byUse(cfg, x) ? x.used > 0 && !x.busy : x.stock <= cfg.line && !x.wait.some(o => !o.hold));
-  // 数えていない品の、発注する数の案。開けた分÷1発注で届く数（切り上げ）。空なら「開けた」1回を1つと数える（台帳の入り数の字からは決めない）
-  // L＝{lo:最低, step:追加の数（0＝追加なし）, hi:最大}。seen＝案を出した時の {used, units}（その後に押された分は、次に回す）
+  // 数えていない品の、発注する数の案。先に使う順（2026-12-31）
+  //  ① 店が「数と担当」に入れた「発注する数」（qty）。人が発注の単位で決めた数なので、押した回数から出した数より確か。数えた品も同じ順
+  //  ② 開けた分÷1発注で届く数（切り上げ）。「1発注ぶん」と選んだか、まだ選んでいない品は「開けた」1回を1つと数える（台帳の入り数の字からは決めない）
+  // ①で足りない分は、「開けた」が何の1回か分かっている時だけ次に回す（分からないまま回すと、多く出続ける）
+  // L＝{lo:最低, step:追加の数（0＝追加なし）, hi:最大, lot:lotOf の数}。lot の品は、押した回数×1袋の数（後から1袋の数を直しても、前に押した分も直した数で出る）。seen＝案を出した時の {used, units}（その後に押された分は、次に回す）
   // n＝案　rest＝最大をこえた分・案の後に押された分 {ru, rc}。n のとおりに発注した時だけ、次に回す
-  function suggest(cfg, x, L, seen) {
-    const s = seen || x, per = isNum(cfg.per) && cfg.per > 0 ? cfg.per : 0, all = per ? s.units : s.used, one = per || 1, want = Math.ceil(all / one), top = L.step ? L.lo + Math.floor((L.hi - L.lo) / L.step) * L.step : L.lo;
-    const n = Math.min(top, L.step ? L.lo + Math.ceil(Math.max(0, want - L.lo) / L.step) * L.step : L.lo), over = Math.max(0, all - n * one), rc = over ? per ? Math.min(s.used, Math.max(1, Math.round(over * s.used / s.units))) : over : 0;
-    return { n, over: rc, late: { used: x.used - s.used, units: x.units - s.units }, rest: { rc, ru: over ? per ? over : Math.max(1, Math.round(over * s.units / s.used)) : 0 } };
+  const pos = v => isNum(v) && v > 0 ? v : 0;
+  const unitOf = cfg => pos(cfg.per) > 1 ? 'in' : pos(cfg.per) && pos(cfg.dec) > 1 ? 'lot' : pos(cfg.per) || cfg.u ? 'all' : '';   // 「開けた」1回は：in＝中の1つ（1発注で per 届く）　lot＝発注の数で dec 分（1袋）　all＝1発注ぶん　''＝まだ選んでいない
+  // 「開けた」1回が、発注の数でいくつ分か（中の個数で発注する品）。lot＝台帳からの初めの見方。0＝この数え方をしない品
+  const lotNow = (cfg, lot) => pos(cfg.per) > 1 || cfg.u ? 0 : pos(cfg.dec) ? pos(cfg.per) || lot ? cfg.dec : 0 : pos(cfg.per) ? 0 : lot || 0;
+  // 台帳の1発注の字。n＝字がこの形（数1つ＋数えられる物）の時の数。many＝2以上の数が読める（箱かもしれない）。n も many も、出し方に使うだけ
+  function packOf(c) {
+    const s = String(c && c.pack || '').normalize('NFKC').trim(), N = (s.match(/\d+(?:[.,]\d+)*/g) || []).map(x => +x.replace(/,(?=\d{3})/g, '')), m = /^(\d{1,5})(枚|本|個|台|セット|巻|冊|膳|包|錠|箱|袋|シート|組|本組|枚入|個入|本入|個セット|枚セット)$/.exec(s);
+    return { s, many: N.some(x => x >= 2), n: m && +m[1] >= 2 ? +m[1] : null };
   }
-  // 「開けた」1回で減る数。1個・1枚単位の品（pc）は、入れるまで決めない（null）。ほかは1
-  const decOf = (cfg, c) => isNum(cfg.dec) && cfg.dec > 0 ? cfg.dec : c && c.pc ? null : 1;
+  function suggest(cfg, x, L, seen) {
+    const s = seen || x, per = isNum(cfg.per) && cfg.per > 0 ? cfg.per : 0, lot = lotNow(cfg, L.lot), all = lot ? s.used * lot : per ? s.units : s.used, one = lot ? 1 : per || 1, want = Math.ceil(all / one), top = L.step ? L.lo + Math.floor((L.hi - L.lo) / L.step) * L.step : L.lo;
+    const fix = isNum(cfg.qty) && cfg.qty > 0, n = fix ? cfg.qty : Math.min(top, L.step ? L.lo + Math.ceil(Math.max(0, want - L.lo) / L.step) * L.step : L.lo), over = fix && !unitOf(cfg) ? 0 : Math.max(0, all - n * one), rc = over ? lot ? Math.ceil(over / lot) : per ? Math.min(s.used, Math.max(1, Math.round(over * s.used / s.units))) : over : 0;
+    return { n, fix, over: rc, late: { used: x.used - s.used, units: x.units - s.units }, rest: { rc, ru: over ? per || lot ? over : Math.max(1, Math.round(over * s.units / s.used)) : 0 } };
+  }
+  // 発注の数が「中の個数」らしい品の、1袋の数（たぶん）。ちがう品は 0。最低と追加が同じで2以上の品と、1個・1枚単位（pc）で追加できない品の最低
+  // 最低2・追加1 の品（袋で数える）と、1個・1枚単位でなく追加できない品（1kg の袋など）には当てない
+  const lotOf = c => c && c.min >= 2 && (c.add === c.min || !c.add && c.pc) ? c.min : 0;
+  // 「開けた」1回で減る数。中の個数で数える品（pc・lotOf）は、人が確かめるまで決めない（null）。ほかは1
+  const decOf = (cfg, c) => isNum(cfg.dec) && cfg.dec > 0 ? cfg.dec : c && (c.pc || lotOf(c)) ? null : 1;
   // 発注の決まり（店ごと。設定の 'rule'）。2026-12-31 れんさん「水曜のお昼12時締めで発注したら、金曜届くみたいなのがデフォ」「火曜日と金曜日が発注不可日」
   // a＝ふつうの品（台帳の品と、端末で12:00締めの定番）　b＝端末で別の締時刻の品（10:00締めの冷蔵食材と牛乳）
   // 曜日は1つずつ別の欄（a0〜a6・b0〜b6。0＝日曜、1＝発注できない）。2台で別の曜日を同時に直しても、両方残る
@@ -302,7 +336,7 @@
     return { w: 117, r: [...b.matchAll(/1+/g)].map(m => [m.index + 11, m[0].length]) };
   }
 
-  g.Shomo = { LATE, CATS, TB, KINDS, kindOf, known, modeOf, keep, decOf, cut, jan, coll, spec, put, putAll, open, setConf, eventsOf, fold, state, asks, answer, lack, need, byUse, suggest, lead, leadOf, dueOf, earlyDue, addOf, ruleOf, groupOf, orderDay, dowOf, cutAt, quiet, priceOf, yenOf, orders, sum, between, weeks, planPart,
+  g.Shomo = { LATE, CATS, TB, KINDS, kindOf, known, modeOf, keep, decOf, cut, jan, coll, spec, put, putAll, open, setConf, eventsOf, fold, state, asks, answer, recent, lack, need, byUse, suggest, unitOf, lotOf, lotNow, packOf, seenOf, lead, leadOf, dueOf, earlyDue, addOf, ruleOf, groupOf, orderDay, dowOf, cutAt, quiet, priceOf, yenOf, orders, sum, between, weeks, planPart,
     writeBook, readBook, readPhoto, exportAll, bars, dayOf, addDay, addMonth, lastDay, weekOf, daysBetween, isNum };
   if (typeof module !== 'undefined') module.exports = g.Shomo;
 })(typeof window !== 'undefined' ? window : globalThis);
