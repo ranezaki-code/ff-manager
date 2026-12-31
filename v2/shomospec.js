@@ -185,6 +185,13 @@
     const off = L.filter(e => isO(e) && !live(e) && after(e, cn) && after(e, an) && after(e, lo)).reverse().slice(0, 3);
     return on.concat(off).sort((a, b) => order(b, a)).map(e => ({ id: e.id, t: e.t, off: !live(e) }));
   }
+  // 小さいまとまり（台帳の品の grp。例「ホットのカップ」）。無い台帳でも、今までの順で動く
+  const grpOf = c => String(c && c.grp || '').trim().slice(0, 40);
+  // 並べる順 {品: 数}。同じ分類の同じ grp は、台帳で最初に出た所へ集める。まとまりのある分類の中で grp が空の品は、最後
+  function rank(items) {
+    const first = {}, has = new Set(), out = {}; items.forEach((c, o) => { const g = grpOf(c); if (g) { has.add(c.cat); first[c.cat + '|' + g] ??= o; } });
+    items.forEach((c, o) => { const g = grpOf(c); out[c.id] = g ? first[c.cat + '|' + g] : has.has(c.cat) ? 1e7 : o; }); return out;
+  }
   const known = x => x.stock !== null && !x.recount;                            // 残りが分かっているか
   // 発注の決め方：'auto'＝残りで発注、'man'＝人が決める（日持ちの短い食材。2026-12-30 れんさん「日持ちで分ける」）
   // 初めの決め方は台帳の mode。店ごとに品ごとの切りかえで変えられる。入荷許容の日数からは決めない
@@ -336,7 +343,7 @@
     return { w: 117, r: [...b.matchAll(/1+/g)].map(m => [m.index + 11, m[0].length]) };
   }
 
-  g.Shomo = { LATE, CATS, TB, KINDS, kindOf, known, modeOf, keep, decOf, cut, jan, coll, spec, put, putAll, open, setConf, eventsOf, fold, state, asks, answer, recent, lack, need, byUse, suggest, unitOf, lotOf, lotNow, packOf, seenOf, lead, leadOf, dueOf, earlyDue, addOf, ruleOf, groupOf, orderDay, dowOf, cutAt, quiet, priceOf, yenOf, orders, sum, between, weeks, planPart,
+  g.Shomo = { LATE, CATS, TB, KINDS, kindOf, known, modeOf, keep, decOf, cut, jan, coll, spec, put, putAll, open, setConf, eventsOf, fold, state, asks, answer, recent, grpOf, rank, lack, need, byUse, suggest, unitOf, lotOf, lotNow, packOf, seenOf, lead, leadOf, dueOf, earlyDue, addOf, ruleOf, groupOf, orderDay, dowOf, cutAt, quiet, priceOf, yenOf, orders, sum, between, weeks, planPart,
     writeBook, readBook, readPhoto, exportAll, bars, dayOf, addDay, addMonth, lastDay, weekOf, daysBetween, isNum };
   if (typeof module !== 'undefined') module.exports = g.Shomo;
 })(typeof window !== 'undefined' ? window : globalThis);
