@@ -20,6 +20,9 @@
    入れ物（core.js の上に乗る。1つの店に、設定が1つと、月ごとの記録）
      shomo~<店>            i:<品>＝その店での設定　own:<分類>＝発注担当　plan:<年-月>＝消耗品の計画の金額（plan:<年-月>:t＝定番）　m:<年-月>＝その月に記録がある印（2＝もっと新しい記録がある時に、後から足された月。時計が遅れた端末など。画面はいつも開いて読む）　l:<発注の年-月>:<届く年-月>＝その月の発注に、後の月に届く物がある印
      shomo~<店>~<年-月>    d:<年-月-日>＝その日の記録の束 { 記録の番号: 記録 }
+   貸し借り（近くの店と。2027-01-01 れんさん「貸し借りを近くの店舗と行ってて、それを把握できるタブも追加して欲しい」）＝設定の入れ物に1件ずつ（何か月たっても、返るまで必ず読めるように、月ごとの記録には入れない）
+     ka:<番号>＝貸した・借りた1件 {d:'out'貸した|'in'借りた, to:相手の店, i:台帳の品（無い品は空）, nm:品名, n:数, u:数え方, z:1＝残りも動かす, t, s, due:返す約束の日, m:メモ, off:取り消した時刻}
+     kb:<貸し借りの番号>:<番号>＝返った・返した1回 {n, x:1＝物以外で済んだ, z, t, s, off}。返っていない数は、いつも計算で出す（2台が同時に「返った」を押しても、元の数をこえて足さない）
    ・1日ぶんを1文書にするのは、読む回数を増やさないため（1回＝1文書だと、初めて開く端末が全部の回数を読む）。
      同じ日に2台が足しても、core.js の合成（項目ごとに足し合わせる）で両方が残る。
    ・月ごとに分けるのは、索引と、開く時に読む量が、大きくなり続けないようにするため。
@@ -118,6 +121,7 @@
       const x = at(e.i);
       if (e.k === 'open') { press(x, e); if (isNum(e.n)) { if (x.stock !== null) x.stock -= e.n; } else x.recount = true; }   // 減る数が決まっていない品：押した事だけ残し、残りは「分からない」にする
       else if (e.k === 'order') { x.orders.push(e); if (!missed.has(e.id)) close(x, e); }   // 来なかった発注は、発注していないのと同じ：押した回数がもどる
+      else if (e.k === 'move') { if (x.stock !== null) x.stock += e.n; }           // 貸し借りで棚から出た・入った数（loans が作る）。数えていない品は動かさない
       else if (e.k === 'have') close(x, e);                                       // 「まだある（今回は発注しない）」
       else if (e.k === 'count' || e.k === 'arrive') {
         const first = e.k === 'arrive' && !got.has(e.r);                       // 同じ発注の「届いた」が2台から来ても、足すのは1回
@@ -286,6 +290,22 @@
   }
   const planPart = (yen, ym, a, b) => isNum(yen) ? Math.round(yen * (daysBetween(a, b) + 1) / +lastDay(ym).slice(8)) : null;
 
+  // ---------- 貸し借り ----------
+  // conf＝設定の全部。list＝1件ずつ（rem＝まだ返っていない数、backs＝返った回）　moves＝棚の残りを動かす分（fold に渡す）
+  function loans(conf) {
+    const B = {}, list = [], moves = [];
+    for (const k of Object.keys(conf)) if (k.startsWith('kb:')) { const [, r, id] = k.split(':'); (B[r] = B[r] || []).push(Object.assign({ id }, conf[k])); }
+    for (const k of Object.keys(conf)) if (k.startsWith('ka:')) {
+      const o = Object.assign({ id: k.slice(3) }, conf[k]), out = o.d === 'out' ? 1 : -1; o.rem = o.n; o.backs = (B[o.id] || []).sort(order);
+      const mv = (e, n) => { if (o.i && e.z && !o.off && n) moves.push({ id: 'k' + e.id, k: 'move', i: o.i, n, t: e.t, s: e.s, d: o.d, to: o.to, back: e !== o }); };
+      mv(o, -out * o.n);
+      for (const b of o.backs) if (!b.off) { const n = Math.min(b.n, o.rem); o.rem -= n; b.got = n; if (!b.x) mv(b, out * n); }
+      o.open = !o.off && o.rem > 0; list.push(o);
+    }
+    return { list: list.sort((a, b) => order(b, a)), moves };
+  }
+  const loanLate = (o, today) => o.open && !!o.due && o.due < today;
+
   // ---------- 台帳と写真 ----------
   const base = store => store.space + '~x~daicho';
   const slice = (s, n) => { const a = []; for (let i = 0; i < s.length; i += n) a.push(s.slice(i, i + n)); return a; };
@@ -343,7 +363,7 @@
     return { w: 117, r: [...b.matchAll(/1+/g)].map(m => [m.index + 11, m[0].length]) };
   }
 
-  g.Shomo = { LATE, CATS, TB, KINDS, kindOf, known, modeOf, keep, decOf, cut, jan, coll, spec, put, putAll, open, setConf, eventsOf, fold, state, asks, answer, recent, grpOf, rank, lack, need, byUse, suggest, unitOf, lotOf, lotNow, packOf, seenOf, lead, leadOf, dueOf, earlyDue, addOf, ruleOf, groupOf, orderDay, dowOf, cutAt, quiet, priceOf, yenOf, orders, sum, between, weeks, planPart,
+  g.Shomo = { LATE, CATS, TB, KINDS, kindOf, known, modeOf, keep, decOf, cut, jan, coll, spec, put, putAll, open, setConf, eventsOf, fold, state, asks, answer, recent, grpOf, rank, lack, need, byUse, suggest, unitOf, lotOf, lotNow, packOf, seenOf, lead, leadOf, dueOf, earlyDue, addOf, ruleOf, groupOf, orderDay, dowOf, cutAt, quiet, priceOf, yenOf, orders, sum, between, weeks, planPart, loans, loanLate, newId,
     writeBook, readBook, readPhoto, exportAll, bars, dayOf, addDay, addMonth, lastDay, weekOf, daysBetween, isNum };
   if (typeof module !== 'undefined') module.exports = g.Shomo;
 })(typeof window !== 'undefined' ? window : globalThis);

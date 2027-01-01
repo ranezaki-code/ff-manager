@@ -13,6 +13,21 @@ const { V2, Shomo: M } = w;
 // 台帳（作り物）：7分類＋定番4つ、値段なし・電話・端末の印・1個単位・人が決める品を1つずつ以上
 const ITEMS = M.CATS.flatMap((n, k) => [1, 2, 3].map(j => ({ id: 'x' + k + j, code: '9' + String(k).padStart(2, '0') + '00' + j, name: '試し ' + n + ' その' + j, price: 100 * (k + 1) + j, cat: k, min: 1, add: 1, max: 10, desc: '説明', ph: 'h', lead: 'D+2', ...(k >= M.TB && { t: 1, jan: '4900000000009', cut: '12:00', seen: '2026-12-30', use: '○', can: 1 }) })));
 const it = i => ITEMS.find(c => c.id === i);
+
+// ---------- 貸し借り（2027-01-01） ----------
+{
+  const T = n => Date.parse('2026-12-0' + n + 'T10:00:00'), cnt = { id: 'c', k: 'count', i: 'x11', v: 5, t: T(1), s: T(1) }, left = (conf, ev = [cnt]) => M.state(M.fold(ev.concat(M.loans(conf).moves), '2026-12-09'), 'x11').stock;
+  const out = { d: 'out', to: '店ア', i: 'x11', nm: 'し', n: 3, u: '袋', z: 1, t: T(2), s: T(2), due: '2026-12-05' }, back = (n, d, x) => ({ n, z: 1, t: T(d), s: T(d), ...x });
+  check('貸し借り：貸すと残りが減り、借りると増える', left({ 'ka:a': out }) === 2 && left({ 'ka:a': { ...out, d: 'in' } }) === 8, left({ 'ka:a': out }));
+  check('貸し借り：「変えない」・台帳に無い品・数えていない品は、残りを動かさない', left({ 'ka:a': { ...out, z: undefined } }) === 5 && left({ 'ka:a': { ...out, i: undefined } }) === 5 && left({ 'ka:a': out }, []) === null);
+  const two = { 'ka:a': out, 'kb:a:p': back(2, 3), 'kb:a:q': back(3, 4) }, L = M.loans(two).list[0];
+  check('貸し借り：2台が同時に「返ってきた」を押しても、貸した数をこえない', L.rem === 0 && !L.open && left(two) === 5, [L.rem, left(two)]);
+  check('貸し借り：返った1回をもどすと、その分だけ戻る', left({ ...two, 'kb:a:p': back(2, 3, { off: 1 }) }) === 5 && M.loans({ 'ka:a': out, 'kb:a:p': back(2, 3, { off: 1 }) }).list[0].rem === 3);
+  check('貸し借り：取り消すと、返った分も一緒に無かった事になる', left({ ...two, 'ka:a': { ...out, off: 1 } }) === 5 && !M.loans({ 'ka:a': { ...out, off: 1 } }).list[0].open);
+  check('貸し借り：物以外で済んだ分は、残りを動かさない', left({ 'ka:a': out, 'kb:a:p': back(3, 3, { x: 1 }) }) === 2);
+  check('貸し借り：後で棚を数えたら、その数から（前の貸し借りは足し引きしない）・ずれにも数えない', (() => { const F = M.fold([cnt, { id: 'd', k: 'count', i: 'x11', v: 2, t: T(3), s: T(3) }].concat(M.loans({ 'ka:a': out, 'kb:a:p': back(1, 4) }).moves), '2026-12-09'), x = M.state(F, 'x11'); return x.stock === 3 && x.gaps.length === 0; })());
+  check('貸し借り：約束の日は、その日のうちは過ぎた事にしない', !M.loanLate(M.loans({ 'ka:a': out }).list[0], '2026-12-05') && M.loanLate(M.loans({ 'ka:a': out }).list[0], '2026-12-06') && !M.loanLate(L, '2026-12-06'));
+}
 it('x22').pack = '100枚'; it('x23').pack = '500ml 24本'; it('x02').price = 0; it('x02').name = 'とても 長い 名前の 試し用の 品で 折り返しが 三行 くらいに なる 物 １２３４';
 Object.assign(it('x03'), { tel: '試しの電話先', pnote: '税別。送料は別', code: '', lead: undefined, min: undefined, max: undefined }); it('x12').end = 1; it('x13').note = '読めない所がある';
 Object.assign(it('x101'), { cut: '10:00', mode: 'man', nyu: '0-003', min: 6, add: 6, max: 30 }); Object.assign(it('x102'), { cut: '10:00', nyu: '0-015' }); Object.assign(it('x103'), { pc: 1, min: 10, add: 10, max: 30 });
@@ -343,7 +358,7 @@ async function screen() {
     check('空の状態：使う品を選ぶ道が出る。仮の数は出ない', /使う品がまだありません/.test(await text('A')) && !/\d+円/.test(await text('A')));
     await tap('A', '[data-tab=cost]'); check('空の費用：計画は「未入力」（0円の計画にしない）', !/計画は0円/.test(await text('A')) && /未入力/.test(await text('A')) && /計画の金額を入れると、比べられます/.test(await text('A')));
     // --- 名前（2026-12-30 れんさん「在庫」）---
-    check('名前：上のタブと画面の題は「在庫」。青い帯に5つの画面が1段・店の切りかえと「見本です」の行は出さない。費用の分けは「消耗品／定番」', await ev(`(()=>{const w=F_A.contentWindow,d=${P('A')}.document,B=[...d.querySelectorAll('#top button')];return w.document.getElementById('shomo-tab').textContent==='📦在庫'&&d.title==='在庫'&&d.querySelector('h1').textContent==='在庫'&&B.map(b=>b.textContent).join()==='開けたら押す,発注する,費用,台帳,数と担当'&&new Set(B.map(b=>Math.round(b.getBoundingClientRect().top))).size===1&&!/見本です|信濃大町/.test(d.body.innerText)&&[...d.querySelectorAll('[data-kind]')].map(e=>e.firstChild.data.trim()).join()==='消耗品,定番（食材と原材料）'})()`), await text('A', 'body'));
+    check('名前：上のタブと画面の題は「在庫」。青い帯に6つの画面が1段・店の切りかえと「見本です」の行は出さない。費用の分けは「消耗品／定番」', await ev(`(()=>{const w=F_A.contentWindow,d=${P('A')}.document,B=[...d.querySelectorAll('#top button')];return w.document.getElementById('shomo-tab').textContent==='📦在庫'&&d.title==='在庫'&&d.querySelector('h1').textContent==='在庫'&&B.map(b=>b.textContent).join()==='開けたら押す,発注する,貸し借り,費用,台帳,数と担当'&&new Set(B.map(b=>Math.round(b.getBoundingClientRect().top))).size===1&&!/見本です|信濃大町/.test(d.body.innerText)&&[...d.querySelectorAll('[data-kind]')].map(e=>e.firstChild.data.trim()).join()==='消耗品,定番（食材と原材料）'})()`), await text('A', 'body'));
     const fit = []; for (const x of [390, 744, 820, 900, 901, 970]) { await ev(`(F_A.style.width='${x}px',1)`); await sleep(150); await ev(`(F_A.contentWindow.showSystem('shomo'),1)`); fit.push(await ev(`(()=>{const w=F_A.contentWindow,n=w.document.getElementById('tabs'),N=n.getBoundingClientRect(),t=w.document.getElementById('shomo-tab').getBoundingClientRect(),i=${P('A')};return t.left>=N.left-1&&t.right<=N.right+1&&t.height<60&&(${x}<700||n.scrollWidth<=n.clientWidth+1)&&w.document.documentElement.scrollWidth<=${x}&&i.document.documentElement.scrollWidth<=i.innerWidth||[${x},n.clientWidth,n.scrollWidth,t.left,t.right]})()`)); }
     check('上のタブ「在庫」が 390〜970 の幅で見える所に収まる（744 からは全部のタブが横に入る）', fit.every(x => x === true), fit); await ev(`(F_A.style.width='970px',1)`);
     // --- 選ぶ・数を入れる ---

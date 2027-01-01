@@ -136,6 +136,12 @@ th,td{text-align:right;padding:9px 14px;border-bottom:1.5px solid var(--line);ov
 /* 発注できない日の知らせ・発注の決まり */
 .dn{background:var(--redbg);color:#a31a14;border-radius:12px;padding:7px 16px;font-size:19px;font-weight:700;line-height:1.4;margin-bottom:14px;text-wrap:balance}.dn.lo{background:var(--soft);color:var(--ink);font-size:16px}
 .ru{margin-bottom:18px}.rl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;border-top:1.5px solid var(--line);margin-top:10px;padding-top:10px}.dy{display:grid;grid-template-columns:repeat(7,50px);gap:6px}.dy button{padding:4px 0;min-height:52px;line-height:1.2}.dy small{display:block;font-size:16px;color:var(--blue)}.dy [aria-pressed=true]{background:var(--redbg);border-color:var(--red);color:var(--red)}.dy [aria-pressed=true] small{color:var(--red)}.ru label{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px}.ru select{width:auto}
+/* 貸し借り */
+.lb{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:22px}.lb button{min-height:72px;font-size:21px;line-height:1.3}.lb button:not(.main){border-color:var(--blue);color:var(--blue)}
+.lo{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:0 14px;align-items:center;padding:10px 12px;border-top:1.5px solid var(--line)}.lo:first-child{border:0}.lo.late{background:var(--redbg)}.lo>.ph{width:88px;height:72px;aspect-ratio:auto;border-radius:8px}.lo>.ph img{object-fit:contain}.lo>.ph.no{min-height:0;padding:4px;font-size:12px;align-items:center;justify-content:center;text-align:center}.lo>.ph.no .k i{width:52px;height:52px}
+.lo .q{font-size:15px;line-height:1.4}.lo .q b{font:700 27px/1.1 var(--num);margin-right:2px}.lo .sub{line-height:1.45}.lo .go{min-height:58px;min-width:112px;line-height:1.25;border-color:var(--blue);color:var(--blue)}.lo .rb{display:grid;gap:2px;justify-items:center}.lo.off{color:var(--sub)}.lo.off .nm{text-decoration:line-through}
+.lf{display:grid;gap:16px}.lf .g{display:grid;gap:7px}.lf .g>b{font-size:17px;line-height:1.35}.lf .cs{display:flex;flex-wrap:wrap;gap:8px}.lf .cs button{min-height:48px}.lf [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}.lf [aria-pressed=true] .tr{color:#d6e2ff}.lf .lp{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;width:100%;padding:5px 10px 5px 5px;line-height:1.35}.lf .lp .ph{width:72px;height:54px;aspect-ratio:auto;min-height:0;border-radius:6px}.lf .lp .ph img{object-fit:contain}.lf .lp .ph.no{padding:2px;font-size:11px;align-items:center;justify-content:center;line-height:1.2;text-align:center}.lf .lp .ph.no .k i{width:46px;height:46px}.lf div.lp{background:var(--soft);border-radius:10px}.lf #lsug{display:grid;gap:6px}.lf .cnt{grid-template-columns:64px minmax(0,1fr) 64px}.lf .cnt button,.lf .cnt input{min-height:58px}.lf .dd2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.lf .dd2 label{font-size:15px;line-height:1.35}.lf .mv{background:var(--soft);border-radius:12px;padding:10px 12px}.lf .mv .num{font-size:22px;font-weight:700}
+@media(max-width:700px){.lo{grid-template-columns:64px minmax(0,1fr);gap:6px 10px}.lo>.ph{width:64px;height:60px}.lo .rb{grid-column:1/-1;grid-template-columns:1fr auto;gap:10px}.lo .go{width:100%}.lb button{font-size:18px}}
 /* 小窓 */
 dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;border:0;border-radius:18px;padding:20px;background:var(--card);color:var(--ink)}dialog:focus{outline:0}dialog::backdrop{background:#0a142aa6}
 .dl{display:grid;gap:12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two button,.tq button{min-height:54px}
@@ -175,7 +181,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
 <div id="toast" role="status" hidden></div>
 <dialog id="count"></dialog><dialog id="info" aria-label="品の詳細"></dialog><dialog id="ask"></dialog>
 <datalist id="duties"></datalist><input type="file" id="bookfile" accept=".json" hidden>
-<script src="../shomospec.js?v=22480f47"></script>
+<script src="../shomospec.js?v=89c58f45"></script>
 <script>
 (async () => {
   'use strict';
@@ -188,7 +194,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
 
   // ---------- 言葉（クルーが押す所だけ。日本語の下に、小さく英語とネパール語を1行） ----------
   const tr = (en, ne) => `<span class="tr">${en} ／ ${ne}</span>`;
-  const T = { open: tr('Opened', 'खोलेँ'), cancel: tr('Cancel', 'रद्द गर्नुहोस्'), undo: tr('Undo', 'फिर्ता'), differs: tr('Fix', 'संख्या मिलाउने'), enter: tr('Count', 'गन्नुहोस्'), again: tr('Press again', 'फेरि थिच्नुहोस्'), whole: tr('Whole numbers only', 'पूरा संख्या मात्र'), wrong: tr('Please count the shelf', 'र्‍याकमा गन्नुहोस्'), count: tr('Count the unopened ones on the shelf', 'र्‍याकमा नखोलिएका गन्नुहोस्'), set: tr('Save this number', 'यो संख्या राख्नुहोस्'), saved: tr('Saved', 'राखियो'), shelf: tr('Is today’s delivery already on the shelf?', 'आज आएको सामान र्‍याकमा राखियो?'), early: tr('Is this delivery already on the shelf?', 'यो सामान र्‍याकमा राखियो?'), yes: tr('Yes', 'राखियो'), no: tr('Not yet', 'अझै छैन'), have: tr('Still have some', 'अझै छ'), fixo: tr('Pressed by mistake?', 'गल्तीले थिच्नुभयो?'), undone: tr('Undone', 'फिर्ता भयो'), older: tr('Older records', 'पुराना रेकर्ड'), lot: tr('1 bag opened', '1 प्याकेट खोलेको'), unt: tr('Different amount per opening', '1 पटकको संख्या फरक'), uall: tr('One full order', 'पूरै 1 अर्डर'), uin: tr('One piece inside', 'भित्रको 1 वटा'), never: tr('Never came? Press “来なかった”', 'नआए “来なかった” थिच्नुहोस्') };
+  const T = { open: tr('Opened', 'खोलेँ'), cancel: tr('Cancel', 'रद्द गर्नुहोस्'), undo: tr('Undo', 'फिर्ता'), differs: tr('Fix', 'संख्या मिलाउने'), enter: tr('Count', 'गन्नुहोस्'), again: tr('Press again', 'फेरि थिच्नुहोस्'), whole: tr('Whole numbers only', 'पूरा संख्या मात्र'), wrong: tr('Please count the shelf', 'र्‍याकमा गन्नुहोस्'), count: tr('Count the unopened ones on the shelf', 'र्‍याकमा नखोलिएका गन्नुहोस्'), set: tr('Save this number', 'यो संख्या राख्नुहोस्'), saved: tr('Saved', 'राखियो'), shelf: tr('Is today’s delivery already on the shelf?', 'आज आएको सामान र्‍याकमा राखियो?'), early: tr('Is this delivery already on the shelf?', 'यो सामान र्‍याकमा राखियो?'), yes: tr('Yes', 'राखियो'), no: tr('Not yet', 'अझै छैन'), have: tr('Still have some', 'अझै छ'), fixo: tr('Pressed by mistake?', 'गल्तीले थिच्नुभयो?'), undone: tr('Undone', 'फिर्ता भयो'), older: tr('Older records', 'पुराना रेकर्ड'), lot: tr('1 bag opened', '1 प्याकेट खोलेको'), unt: tr('Different amount per opening', '1 पटकको संख्या फरक'), uall: tr('One full order', 'पूरै 1 अर्डर'), uin: tr('One piece inside', 'भित्रको 1 वटा'), lend: tr('We lent', 'हामीले दिएको'), borrow: tr('We borrowed', 'हामीले लिएको'), cameb: tr('Came back', 'फिर्ता आयो'), gaveb: tr('We returned it', 'फिर्ता दियौं'), lto: tr('Which store?', 'कुन स्टोर?'), lwhat: tr('Which item?', 'कुन सामान?'), lmany: tr('How many?', 'कति वटा?'), never: tr('Never came? Press “来なかった”', 'नआए “来なかった” थिच्नुहोस्') };
   const CT = [['Fried food', 'फ्राई खाना'], ['Kitchen', 'भान्सा'], ['Machi café', 'माचि क्याफे'], ['Counter', 'काउन्टर'], ['Cleaning', 'सफाई'], ['Office', 'कार्यालय'], ['Other', 'अन्य'], ['FF ingredients', 'FF सामग्री'], ['Steamed buns', 'स्टिम बन'], ['Café ingredients', 'क्याफे सामग्री'], ['Kitchen food', 'भान्सा सामग्री']], ALL = ['All', 'सबै'];
   // この端末で覚える：ja＝日本語だけ　rail＝分類の列に添える言葉（0 英語・1 ネパール語。字だらけにしないため、列では片方だけ）
   const LK = 'shomo_lang', lang = Object.assign({ ja: 0, rail: 0 }, (() => { try { return JSON.parse(localStorage.getItem(LK)); } catch (_) { return null; } })());
@@ -200,7 +206,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
 
   const norm = s => String(s).normalize('NFKC').toLowerCase().replace(/\s/g, '');
   // ---------- データ ----------
-  let BOOK = null, C = {}, F = M.fold([]), CONF = {}, R = M.ruleOf(), bookErr = '';
+  let BOOK = null, C = {}, F = M.fold([]), CONF = {}, LO = { list: [], moves: [] }, R = M.ruleOf(), bookErr = '';
   const months = {};                                    // 開いた月 → 入れ物
   const offs = [], keep = f => offs.push(f); addEventListener('pagehide', () => offs.forEach(f => f()));
   const conf = await store.open(M.coll(sid), 'shomo'); keep(conf.onChange(() => later()));
@@ -212,8 +218,8 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   // 開いているはずの月は、部品の lack が決める（最後に数えた時に まだ届いていなかった発注の月まで）。
   // 読むたびに見る＝画面を開いたまま月が変わっても、ほかの端末が新しい月に書いても、古い数のままにならない
   const lack = () => { const have = Object.keys(months); return M.lack(CONF, F, used(), have, today().slice(0, 7), have.length > 0 && opened.size === have.length); };
-  const events = () => Object.values(months).flatMap(M.eventsOf);
-  const read = () => { CONF = conf.getState(); R = M.ruleOf(CONF); F = M.fold(events(), today()); const L = lack(); L.forEach(month); return L.length; };
+  const events = () => Object.values(months).flatMap(M.eventsOf).concat(LO.moves);
+  const read = () => { CONF = conf.getState(); LO = M.loans(CONF); R = M.ruleOf(CONF); F = M.fold(events(), today()); const L = lack(); L.forEach(month); return L.length; };
   // 要る月が、全部開くまで
   async function load() { do { await Promise.all(Object.keys(months).map(month)); await 0; } while (read()); }
   const st = i => M.state(F, i), known = i => M.known(st(i)), nowLeft = i => known(i) ? Math.max(0, st(i).stock) : null;   // 分からない時は null。画面では数を出さない
@@ -237,8 +243,8 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   const KEY = 'shomo_ui2_' + sid, FRESH = { q: {}, find: '', ym: today().slice(0, 7), shown: 60 };
   // 「開けたら押す」で最後に見ていた分類。端末で覚える（担当や場所ごとに端末が決まっているため）
   const CK = 'shomo_cat_' + sid, lastCat = () => { let k = -1; try { k = +(localStorage.getItem(CK) ?? -1); } catch (_) {} return k in M.CATS ? k : -1; };
-  const ui = Object.assign({ tab: 'open', cat: -1, kind: 0, who: '', log: 0, f: '', step: '', skip: {} }, (() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (_) { return {}; } })(), FRESH);
-  const keepCat = () => { try { localStorage.setItem(CK, ui.cat); } catch (_) {} }, keepUi = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ tab: ui.tab, cat: ui.cat, kind: ui.kind, who: ui.who, log: ui.log, f: ui.f, step: ui.step, skip: ui.skip })); } catch (_) {} };
+  const ui = Object.assign({ tab: 'open', cat: -1, kind: 0, who: '', log: 0, f: '', step: '', skip: {} }, (() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (_) { return {}; } })(), FRESH); if (ui.loan) { ui.tab = 'loan'; delete ui.loan; }   // 「貸し借り」は別の印で覚える（前の版にもどした時に、知らない画面の名前で止まらないように）
+  const keepCat = () => { try { localStorage.setItem(CK, ui.cat); } catch (_) {} }, keepUi = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ tab: ui.tab === 'loan' ? 'open' : ui.tab, loan: ui.tab === 'loan' ? 1 : 0, cat: ui.cat, kind: ui.kind, who: ui.who, log: ui.log, f: ui.f, step: ui.step, skip: ui.skip })); } catch (_) {} };
   if (ui.tab === 'open' && !ui.step) ui.cat = lastCat();
   const more = new Set();                               // 「くわしく」を開いた品
 
@@ -295,8 +301,8 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   let missed = false; const busy = () => /^(INPUT|SELECT)$/.test(document.activeElement?.tagName) && body.contains(document.activeElement);   // 入力の途中は描き直さない。入力が終わったら描く（探す欄は、描き直しても消えないので数えない）
   app.addEventListener('focusout', () => setTimeout(() => { if (missed && !busy()) { missed = false; draw(); } }, 0));
   window.__autoupdateHold = () => busy() || !!document.querySelector('dialog[open]') || (!!ui.step && W.val !== '');
-  const TABS = [['open', '開けたら押す'], ['order', '発注する'], ['cost', '費用'], ['book', '台帳'], ['list', '数と担当']];
-  $('#top').innerHTML = TABS.map(([k, a]) => `<button type="button" role="tab" data-tab="${k}">${a}${k === 'order' ? '<i></i>' : ''}</button>`).join('');
+  const TABS = [['open', '開けたら押す'], ['order', '発注する'], ['loan', '貸し借り'], ['cost', '費用'], ['book', '台帳'], ['list', '数と担当']];
+  $('#top').innerHTML = TABS.map(([k, a]) => `<button type="button" role="tab" data-tab="${k}">${a}${/^(order|loan)$/.test(k) ? '<i></i>' : ''}</button>`).join('');
   // 描いた後に古くなる物：どの画面も「日付」、開けたら押す・発注するは「分」（締切まで あと何分）
   const mark = () => today() + (/^(open|order)$/.test(ui.tab) ? hm(Date.now()) : '');
   const curCat = () => ui.find && (ui.tab === 'book' || ui.step === 'pick') ? -1 : ui.cat, inCat = (i, k = curCat()) => k < 0 || cat(i) === k;   // 台帳は、品名で探している時は分類でしぼらない
@@ -304,14 +310,14 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   function draw() {
     const d = today(); if (d !== day) { if (ui.ym === day.slice(0, 7)) ui.ym = d.slice(0, 7); day = d; read(); } drawn = mark();   // 日付が変わった：費用の「今月」も、新しい月へ移る。届く日の分も残りに入る
     const L = used(), t = ui.step || ui.tab, flat = !/^(open|book|list|pick)$/.test(t) || !L.length && /^(open|list)$/.test(t) || t === 'list' && !!ui.log;
-    document.querySelectorAll('#top [data-tab]').forEach(b => b.setAttribute('aria-selected', !ui.step && b.dataset.tab === ui.tab)); $('#top i').textContent = L.filter(needs).length || '';
+    document.querySelectorAll('#top [data-tab]').forEach(b => b.setAttribute('aria-selected', !ui.step && b.dataset.tab === ui.tab)); $('#top [data-tab=order] i').textContent = L.filter(needs).length || ''; $('#top [data-tab=loan] i').textContent = LO.list.filter(o => M.loanLate(o, d)).length || '';   // 貸し借りの丸の数＝約束の日を過ぎた物
     if (!BOOK) { plain(noBook()); return; }
     for (const i of Object.keys(saw)) if ((ui.tab !== 'order' || ui.step || !needs(i)) && !($('#info').open && $('#info').dataset.i === i)) delete saw[i];   // ほかの画面へ移った時と、「発注する」から消えた品は忘れる（また見せる時は、新しい数から）
     const byW = !ui.step && /^(order|cost)$/.test(t) && !!L.length; $('#lay').classList.toggle('flat', flat); $('#rail').hidden = flat; $('#q').hidden = flat; $('#who').hidden = !byW; if (byW) whoBar(L);
     const [a, b, c] = say(t, L, byW ? L.filter(i => mine(cat(i))) : L); $('#state').innerHTML = a; $('#stt').textContent = b || ''; $('#nt').innerHTML = c || '';
     if (!flat) rail(t, L);
     const keepX = [...body.querySelectorAll('.chips')].map(e => e.scrollLeft); near1 = t === 'open' ? inSight() : 0; clearTimeout(rt); rest = [];
-    body.innerHTML = { open: vOpen, order: vOrder, cost: vCost, book: vBook, list: vList, pick: vPick, count: vStep, line: vStep }[t](L); body.querySelectorAll('.chips').forEach((e, n) => { e.scrollLeft = keepX[n] || 0; });
+    body.innerHTML = { open: vOpen, order: vOrder, cost: vCost, loan: vLoan, book: vBook, list: vList, pick: vPick, count: vStep, line: vStep }[t](L); body.querySelectorAll('.chips').forEach((e, n) => { e.scrollLeft = keepX[n] || 0; });
     if ($('#wv')) wlive(); look(); if (rest.length) rt = setTimeout(fill, 30); if (!$('#toast').hidden) dodge();
   }
   // 「開けたら押す」は、見える所の札から先に描き、残りは下に少しずつ足す（何百品あっても、すぐ押せる）。下に足すだけなので、押す所は動かない
@@ -321,6 +327,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   // 一番上の大きい1行：今どうすればよいか
   function say(t, L, V) {
     if (t === 'pick') return ['使う品を選ぶ', '', '写真を押すと選べます。もう一度押すと外れます。'];
+    if (t === 'loan') { const O = LO.list.filter(o => o.open), a = O.filter(o => o.d === 'out').length, b = O.length - a, l = O.filter(o => M.loanLate(o, today())).length; return [O.length ? [a && `返してもらう物が${a}件`, b && `返す物が${b}件`].filter(Boolean).join('、') + 'あります' : '今、貸し借りしている物はありません', O.length ? `${a} to get back, ${b} to return ／ फिर्ता लिने ${a}, दिने ${b}` : 'Nothing lent or borrowed ／ सापटी छैन', l ? `<b class="r">約束の日を過ぎた物が ${l}件あります</b>` : '']; }
     if (t === 'count') return ['残りを数える', '', 'まだ開けていない物を数えます。']; if (t === 'line') return ['発注ラインを決める', '', '残りがこの数まで減ったら「発注する」に出ます。'];
     if (t === 'book') return [ui.find || ui.f ? `台帳の${bookL().length}品` : `台帳の${BOOK.length}品から、店で使う品を選ぶ`]; if (t === 'list') return [ui.log ? '記録（新しい順）' : `使う品は${L.length}品です`];
     const w = ui.who === '-' ? '担当なし' : ui.who; if (t === 'cost') return [(w ? esc(w) : M.KINDS[ui.kind]) + 'の発注に使った金額'];
@@ -563,11 +570,73 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
       return `<section class="cat"><div class="row"><h3>${n} <span class="sub">${P.length}品</span></h3><label>発注担当 <input data-own="${k}" list="duties" value="${esc(owner(k))}" placeholder="空" style="width:12em"></label></div>${(gOf = grpMap(P), P).map(i => { const c = C[i], g = cfgOf(i), ld = M.leadOf(g, c, R), op = more.has(i), man = isMan(i), gn = (gOf.get(i) || [''])[0]; return `${gn ? `<h3 class="gl">${esc(gn)}</h3>` : ''}<article class="ed" data-i="${esc(i)}">${photo(i)}<div><div class="nm">${esc(c.name)}　<span class="code">${esc(c.code || '番号なし')}</span></div><div class="fs f3">${f(i, 'stock', '残り', nowLeft(i))}${man ? '' : f(i, 'line', '発注ライン', g.line) + f(i, 'qty', '発注する数', g.qty, { ph: lim(c).lo })}<button type="button" class="text" data-a="kw" data-i="${esc(i)}" aria-expanded="${op}">${op ? '閉じる' : 'くわしく'}</button></div>${man ? '<div class="sub">日持ちが短い品。発注する数は、その時に担当が決めます。</div>' : ''}${pieceT(i)}
         ${op ? `<div class="kw"><div class="fs">${f(i, 'per', '1発注で届く未開封の数', g.per, { ph: 1 })}${f(i, 'dec', '「開けた」1回で減る数', g.dec, { ph: M.decOf({}, c) ?? '空' })}${f(i, 'days', '届くまでの日数', g.days, { ph: ld.n ?? '空' })}<label class="w">発注の決め方<select data-n="mode" data-i="${esc(i)}"><option value="auto">残りで発注</option><option value="man" ${man ? 'selected' : ''}>人が決める</option></select></label>${f(i, 'place', '置き場所', g.place, { t: 1, w: 'w' })}<label class="w">分類<select data-n="cat" data-i="${esc(i)}">${M.CATS.map((x, j) => `<option value="${j}" ${j === k ? 'selected' : ''}>${x}</option>`).join('')}</select></label><div class="why">届くまで：${ld.n ? ld.n + '日（' + ld.why + '）' : ld.why}${c.tel || /締め・/.test(ld.why) ? '' : c.cut === '0:00' ? '。締時刻は確かめる（端末の読み取りは 0:00）' : '。締時刻 ' + M.cutAt(c, R)}</div></div><button type="button" class="text" data-a="unuse" data-i="${esc(i)}">使う品から外す</button></div>` : ''}</div></article>`; }).join('') || '<p class="empty">使う品はありません。</p>'}</section>`; }).join('') || '<p class="empty">見つかりません。</p>'}`;
   }
-  const KN = { open: '開けた', count: '数え直し', order: '発注した', arrive: '届いた', due: '届く日・数を入れた', miss: '来なかった', have: 'まだある' }, kn = e => e.o ? KN.open : KN[e.k] || '';
+  const KN = { open: '開けた', count: '数え直し', order: '発注した', arrive: '届いた', due: '届く日・数を入れた', miss: '来なかった', have: 'まだある', move: '貸し借り' }, kn = e => e.o ? KN.open : KN[e.k] || '';
   let logI = '';                                        // 記録を1品だけ見ている時の、その品
   function vLog() {
     const L = events().filter(e => e.k !== 'undo' && (!logI || e.i === logI)).sort((a, b) => b.s - a.s).slice(0, 150);
-    return `<div class="foot" style="margin-top:0"><button type="button" data-a="log">「数と担当」にもどる</button>${logI ? `<b>${esc(C[logI]?.name || logI)}</b><button type="button" class="text" data-a="logall">全部の品の記録を見る</button>` : ''}<p class="sub">もどした記録も、消えずに残ります。</p></div><div class="card">${L.map(e => { const off = F.dead.has(e.id), n = e.k === 'open' ? (isNum(e.n) ? '−' + e.n : '') : e.k === 'order' ? e.n + ' 発注' + (e.due ? '・' + md(e.due) + 'に届く' : '') : e.k === 'due' ? [e.due && md(e.due) + 'に届く', isNum(e.add) && '+' + e.add].filter(Boolean).join('・') : e.k === 'miss' ? '残りに足さない' : e.k === 'have' ? '今回は発注しない' : e.o ? '開けた後の棚の数 ' + e.v : isNum(e.v) ? '棚の数 ' + e.v : isNum(e.n) ? '＋' + e.n : 'まだ数えていません'; return `<div class="log ${off ? 'off' : ''}"><span>${mdw(M.dayOf(e.t))} ${hm(e.t)}</span><b>${kn(e)}</b><span class="nm">${esc(C[e.i]?.name || e.i)}　${n}</span>${off ? '<em>もどした</em>' : `<button type="button" data-a="undo" data-e="${esc(e.id)}">もどす</button>`}</div>`; }).join('') || '<p class="empty">まだ記録はありません。</p>'}</div>`;
+    return `<div class="foot" style="margin-top:0"><button type="button" data-a="log">「数と担当」にもどる</button>${logI ? `<b>${esc(C[logI]?.name || logI)}</b><button type="button" class="text" data-a="logall">全部の品の記録を見る</button>` : ''}<p class="sub">もどした記録も、消えずに残ります。</p></div><div class="card">${L.map(e => { const off = F.dead.has(e.id), n = e.k === 'open' ? (isNum(e.n) ? '−' + e.n : '') : e.k === 'order' ? e.n + ' 発注' + (e.due ? '・' + md(e.due) + 'に届く' : '') : e.k === 'due' ? [e.due && md(e.due) + 'に届く', isNum(e.add) && '+' + e.add].filter(Boolean).join('・') : e.k === 'miss' ? '残りに足さない' : e.k === 'have' ? '今回は発注しない' : e.k === 'move' ? `${esc(e.to)}　${e.back ? (e.d === 'out' ? '返ってきた' : '返した') : e.d === 'out' ? '貸した' : '借りた'} ${e.n > 0 ? '+' : '−'}${Math.abs(e.n)}` : e.o ? '開けた後の棚の数 ' + e.v : isNum(e.v) ? '棚の数 ' + e.v : isNum(e.n) ? '＋' + e.n : 'まだ数えていません'; return `<div class="log ${off ? 'off' : ''}"><span>${mdw(M.dayOf(e.t))} ${hm(e.t)}</span><b>${kn(e)}</b><span class="nm">${esc(C[e.i]?.name || e.i)}　${n}</span>${off ? '<em>もどした</em>' : e.k === 'move' ? '<button type="button" class="text" data-tab="loan">貸し借りへ</button>' : `<button type="button" data-a="undo" data-e="${esc(e.id)}">もどす</button>`}</div>`; }).join('') || '<p class="empty">まだ記録はありません。</p>'}</div>`;
+  }
+
+  // ---------- 貸し借り（2027-01-01） ----------
+  const LU = ['個', '袋', '箱', '本', '枚', 'ケース'], outT = o => o.d === 'out', nameL = o => C[o.i]?.name || o.nm, dayL = t => M.dayOf(t), loan = id => LO.list.find(o => o.id === id);
+  const stores = () => [...new Set(LO.list.filter(o => !o.off).map(o => o.to))];   // 前に貸し借りした店（新しい順）。次からは押すだけで選べる
+  const picL = o => C[o.i] ? `<div class="${phC(o.i)}">${C[o.i].ph ? pic(o.i) : SE[C[o.i].cat] === undefined ? '写真なし' : kindPic(o.i).replace(/<span>.*?<\/span>/, '')}</div>` : '<div class="ph no">台帳に<br>無い品</div>';
+  const setL = R0 => { conf.setRecs(Object.fromEntries(Object.entries(R0).map(([k, v]) => [k, JSON.stringify(v)]))); read(); draw(); }, nextS = () => Math.max(Date.now(), F.maxS + 1);
+  function loanH(o) {
+    const n = M.daysBetween(dayL(o.t), today()), late = M.loanLate(o, today()), id = esc(o.id);
+    return `<div class="lo${late ? ' late' : ''}${o.off ? ' off' : ''}" data-l="${id}">${picL(o)}<div><div class="nm">${esc(nameL(o))}</div><div class="q"><b>${o.open ? o.rem : o.n}</b>${esc(o.u)}${o.open && o.rem < o.n ? `<span class="sub">（${o.n}のうち）</span>` : ''}</div><div class="sub">${o.open ? '' : esc(o.to) + '　'}${mdw(dayL(o.t))}に${outT(o) ? '貸した' : '借りた'}${o.open && n > 0 ? `・${n}日たちました` : ''}${o.open && o.due ? `<br>${late ? '<b class="r">' : ''}約束の日 ${mdw(o.due)}${late ? `（${M.daysBetween(o.due, today())}日過ぎています）</b>` : ''}` : ''}${o.m ? '<br>' + esc(o.m) : ''}${o.off ? '<br>取り消した記録' : o.open ? '' : `<br>${mdw(dayL(o.backs.filter(b => b.got).at(-1).t))}に済みました`}</div></div><div class="rb">${o.open ? `<button type="button" class="go" data-a="lback" data-e="${id}">${outT(o) ? '返ってきた' + T.cameb : '返した' + T.gaveb}</button>` : ''}${o.off ? '' : `<button type="button" class="text" data-a="lsee" data-e="${id}">記録・直す</button>`}</div></div>`;
+  }
+  function vLoan() {
+    const O = LO.list.filter(o => o.open), P = LO.list.filter(o => !o.open), by = (a, b) => (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : a.t - b.t;
+    const col = (d, h, e) => { const L = O.filter(o => o.d === d), S = [...new Set(L.slice().sort(by).map(o => o.to))]; return `<section class="col"><header><h3>${h}</h3><b>${L.length}</b>件</header>${S.map(s => `<h3 class="gl">${esc(s)}</h3><div class="card" style="margin-top:8px">${L.filter(o => o.to === s).sort(by).map(loanH).join('')}</div>`).join('') || `<p class="empty">${e}</p>`}</section>`; };
+    return `<div class="lb"><button type="button" class="main" data-a="lnew" data-v="out">貸した${T.lend}</button><button type="button" data-a="lnew" data-v="in">借りた${T.borrow}</button></div><div class="cols eq">${col('out', '貸している（返してもらう）', '貸している物はありません')}${col('in', '借りている（返す）', '借りている物はありません')}</div>${P.length ? `<div class="foot"><button type="button" data-a="lpast" aria-expanded="${!!ui.past}">${ui.past ? '済んだ記録を閉じる' : `済んだ記録を見る（${P.length}件）`}</button></div>${ui.past ? `<div class="card">${P.slice(0, 100 * ui.past).map(loanH).join('')}</div>${P.length > 100 * ui.past ? `<button type="button" data-a="lmore">もっと古い記録を出す（あと${P.length - 100 * ui.past}件）</button>` : ''}` : ''}` : ''}`;
+  }
+  // 入れる窓。lf＝いま入れている中身
+  let lf = null; const lbad = t => { const m = $('#lbad'); m.textContent = t; m.hidden = !t; if (t) m.scrollIntoView({ block: 'nearest' }); };
+  const lsync = () => { for (const k of ['to', 'nm', 'n', 'day', 'due', 'm']) { const e = $('#ask [data-k=' + k + ']'); if (e) lf[k] = e.value; } };
+  const sugL = () => { const q = norm(lf.nm); return q ? BOOK.filter(c => norm(c.name + ' ' + c.code + ' ' + (c.jan || '')).includes(q)).sort((a, b) => !!cfgOf(b.id).use - !!cfgOf(a.id).use || a.o - b.o).slice(0, 5) : []; };
+  const sugH = () => sugL().map(c => `<button type="button" class="lp" data-a="lpick" data-i="${esc(c.id)}">${picL({ i: c.id })}<span>${esc(c.name)}</span><span></span></button>`).join('') + (norm(lf.nm) ? '<p class="sub">上に無い品は、書いた名前のまま記録できます。</p>' : '');
+  const moveH = (i, d, z) => { const n = num(lf.n), a = nowLeft(i), v = a === null ? 0 : st(i).stock + d * (n || 0); return a === null ? '<p class="sub">この品は残りを数えていないので、画面の残りは変わりません。</p>' : `<div class="mv g"><b>画面の「残り」も変えますか？　<span class="num">${a} → ${z ? Math.max(0, v) : a}</span></b><span class="sub">「残り」と数え方がちがう時は「変えない」</span>${z && v < 0 ? '<span class="r" role="alert">画面の残りが、棚と合っていません。記録した後で、棚の数を数え直してください</span>' : ''}<div class="two"><button type="button" data-a="lz" data-v="1" aria-pressed="${!!z}">変える</button><button type="button" data-a="lz" data-v="0" aria-pressed="${!z}">変えない</button></div></div>`; };
+  const zNow = () => lf.z ?? (lf.back ? 1 : lf.day === today() ? 1 : 0);   // 前の日の貸し借りを後から入れる時は、もう棚の数に入っているかもしれないので、初めは「変えない」
+  const cntH = l => `<div class="cnt"><button type="button" data-a="l-" aria-label="1つ減らす">−</button><input data-k="n" inputmode="numeric" aria-label="${l}" value="${esc(lf.n)}"><button type="button" data-a="l+" aria-label="1つ増やす">＋</button></div>`;
+  function lform() {
+    const o = lf.d === 'out', S = stores(), w = o ? '貸した' : '借りた', open = $('#ask').open, y = $('#ask').scrollTop;
+    $('#ask').innerHTML = `<div class="lf"><div class="row"><h3>${w}物を記録する</h3><button type="button" data-a="close">やめる</button></div>
+      <div class="g"><b>${o ? '貸した' : '借りた'}相手の店${T.lto}</b>${S.length ? `<div class="cs">${S.slice(0, 8).map(s => `<button type="button" data-a="lto" data-v="${esc(s)}" aria-pressed="${lf.to === s}">${esc(s)}</button>`).join('')}</div>` : ''}<input data-k="to" maxlength="30" value="${esc(lf.to)}" placeholder="${S.length ? 'ほかの店は、ここに書く' : '店の名前。次からは押すだけで選べます'}" aria-label="相手の店"></div>
+      <div class="g"><b>品${T.lwhat}</b>${lf.i ? `<div class="lp">${picL(lf)}<span class="nm">${esc(C[lf.i].name)}</span><button type="button" data-a="lunpick">変える</button></div>` : `<input data-k="nm" maxlength="60" value="${esc(lf.nm)}" placeholder="品名（台帳に無い品も書けます）" aria-label="品名"><div id="lsug">${sugH()}</div>`}</div>
+      <div class="g"><b>数${T.lmany}</b>${cntH('数')}<div class="cs">${LU.map(u => `<button type="button" data-a="lu" data-v="${u}" aria-pressed="${lf.u === u}">${u}</button>`).join('')}</div></div>
+      <div class="g" id="lmv">${lf.i ? moveH(lf.i, o ? -1 : 1, zNow()) : ''}</div>
+      <div class="dd2"><label>${w}日<input type="date" data-k="day" max="${today()}" value="${esc(lf.day)}"></label><label>返す約束の日（無ければ空）<input type="date" data-k="due" value="${esc(lf.due)}"></label></div>
+      <label class="sub">メモ（無くてもよい）<input data-k="m" maxlength="60" value="${esc(lf.m)}" placeholder="例：同じ物で返す"></label>
+      <p class="warn r" id="lbad" role="alert" hidden></p>
+      <button type="button" class="main next" data-a="lsave">記録する</button><button type="button" data-a="lsave" data-v="more">記録して、同じ店でもう1品</button></div>`; show('#ask'); if (open) $('#ask').scrollTop = y; look();
+  }
+  function lsave(again) {
+    lsync(); const to = lf.to.normalize('NFKC').trim().replace(/\s+/g, ' '), nm = lf.i ? C[lf.i].name : lf.nm.trim(), n = num(lf.n);
+    if (!to) return lbad('相手の店を入れてください'); if (!nm) return lbad('品を入れてください'); if (!n) return lbad('数は、1からの数で入れてください'); if (!lf.u) return lbad('数え方（個・袋・箱など）を選んでください');
+    if (!/^\d{4}-\d\d-\d\d$/.test(lf.day) || lf.day > today()) return lbad('日は、今日までの日を選んでください'); if (lf.due && lf.due < lf.day) return lbad('約束の日が、貸し借りした日より前になっています');
+    if (twice('lsave')) return; const id = M.newId(), s = nextS(), o = { d: lf.d, to, ...(lf.i && { i: lf.i }), nm, n, u: lf.u, t: lf.day === today() ? Date.now() : new Date(lf.day + 'T12:00:00').getTime(), s, ...(lf.i && zNow() && { z: 1 }), ...(lf.due && { due: lf.due }), ...(lf.m.trim() && { m: lf.m.trim() }) };
+    setL({ ['ka:' + id]: o }); if (again) lnew(lf.d, { to, day: lf.day, due: lf.due }); else $('#ask').close(); toastL(`${esc(nm)}<br>${esc(to)}${o.d === 'out' ? 'に貸した' : 'から借りた'} ${n}${o.u}${T.saved}`, 'ka:' + id);
+  }
+  const lnew = (d, x = {}) => { lf = { d, to: '', i: '', nm: '', n: '1', u: '', day: today(), due: '', m: '', ...x }; $('#ask').close(); lform(); };
+  const toastL = (h, k) => { toast(h, 'x'); const b = $('#toast button'); b.dataset.a = 'lundo'; b.dataset.e = k; };
+  // 返ってきた・返した：数（初めは残り全部）と、物で返ったか
+  function lbackH() {
+    const o = loan(lf.back); if (!o || !o.open) return $('#ask').close(); const r = outT(o) ? '返ってきた' : '返した', open = $('#ask').open, y = $('#ask').scrollTop;
+    $('#ask').innerHTML = `<div class="lf"><div class="row"><h3>${r}物を記録する</h3><button type="button" data-a="close">やめる</button></div><div class="lp">${picL(o)}<span class="nm">${esc(nameL(o))}<br><span class="sub">${esc(o.to)}　まだ ${o.rem}${esc(o.u)}</span></span><span></span></div>
+      <div class="g"><b>${r}数（${esc(o.u)}）${T.lmany}</b>${cntH('数')}</div><div class="g"><b>どう済みましたか？</b><div class="two"><button type="button" data-a="lx" data-v="0" aria-pressed="${!lf.x}">物で${outT(o) ? '返ってきた' : '返した'}</button><button type="button" data-a="lx" data-v="1" aria-pressed="${!!lf.x}">物以外（伝票・お金など）</button></div></div>
+      <div class="g" id="lmv">${o.i && C[o.i] && !lf.x ? moveH(o.i, outT(o) ? 1 : -1, zNow()) : ''}</div><p class="warn r" id="lbad" role="alert" hidden></p><button type="button" class="main next" data-a="lbok">記録する</button></div>`; show('#ask'); if (open) $('#ask').scrollTop = y; look();
+  }
+  function lbok() {
+    lsync(); const o = loan(lf.back), n = num(lf.n); if (!o || !o.open) { $('#ask').close(); return toast('この貸し借りは、もう済んでいます'); } if (!n || n > o.rem) return lbad(`数は 1〜${o.rem} で入れてください`); if (twice('lbok')) return;
+    const k = 'kb:' + o.id + ':' + M.newId(); setL({ [k]: { n, t: Date.now(), s: nextS(), ...(lf.x && { x: 1 }), ...(!lf.x && zNow() && { z: 1 }) } }); $('#ask').close(); const r = loan(o.id).rem; toastL(`${esc(nameL(o))}<br>${outT(o) ? '返ってきた' : '返した'} ${n}${esc(o.u)}${r ? `　あと ${r}` : '　これで済みました'}${T.saved}`, k);
+  }
+  // 1件の記録。約束の日・メモを直す／返った分・この記録をもどす
+  function lsee(id) {
+    const o = loan(id); if (!o || o.off) return $('#ask').close(); lf = { see: id, d0: o.due || '', m0: o.m || '' };
+    $('#ask').innerHTML = `<div class="lf"><div class="row"><h3>${esc(nameL(o))}</h3><button type="button" data-a="close">閉じる</button></div><p>${esc(o.to)}${outT(o) ? 'に貸した' : 'から借りた'} ${o.n}${esc(o.u)}　${o.open ? `まだ ${o.rem}${esc(o.u)}` : '済みました'}</p>
+      <div class="ul"><div style="border:0;padding:0"><span>${mdw(dayL(o.t))}　${outT(o) ? '貸した' : '借りた'} ${o.n}</span><button type="button" data-a="lundo" data-e="ka:${esc(id)}">取り消す${T.cancel}</button></div>${o.backs.map(b => `<div class="${b.off ? 'off' : ''}"><span>${mdw(dayL(b.t))}　${outT(o) ? '返ってきた' : '返した'} ${b.got ?? b.n}${b.x ? '（物以外）' : ''}</span>${b.off ? '<em>もどした</em>' : `<button type="button" data-a="lundo" data-e="kb:${esc(id)}:${esc(b.id)}">もどす${T.undo}</button>`}</div>`).join('')}</div>
+      <label class="sub">返す約束の日<input type="date" data-k="due" value="${esc(o.due || '')}"></label><label class="sub">メモ<input data-k="m" maxlength="60" value="${esc(o.m || '')}"></label><p class="sub">店・品・数がちがう時は、取り消して入れ直してください。</p><p class="warn r" id="lbad" role="alert" hidden></p><button type="button" class="main next" data-a="lfix">約束の日とメモを保存</button></div>`; show('#ask');
   }
 
   // ---------- 詳細 ----------
@@ -611,7 +680,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   const boss = f => parent.hmAskBoss(() => { parent.hmClose(); f(); });
 
   document.addEventListener('click', async ev => {
-    if (ev.target.tagName === 'DIALOG') return ev.target.close();
+    if (ev.target.tagName === 'DIALOG') { if (!ev.target.querySelector('.lf')) ev.target.close(); return; }   // 貸し借りの窓は、外を押しても閉じない（書いた字が消えるため）
     const b = ev.target.closest('button'); if (!b) return; const D = b.dataset, i = D.i;
     if (D.lang) { if (D.lang === 'r') langSet({ rail: lang.rail ? 0 : 1 }); else langSet({ ja: +D.lang }); if (live) draw(); return; }
     if (D.tab) { ui.cat = D.tab === 'open' && !ui.step ? lastCat() : -1; ui.tab = D.tab; ui.step = ''; ui.log = 0; logI = ''; ui.find = $('#q').value = ''; ui.shown = 60; keepUi(); draw(); scrollTo(0, 0); const e = $(`#top [data-tab=${D.tab}]`), p = $('#top'); p.scrollLeft = e.offsetLeft - p.offsetLeft - 60; return; }
@@ -663,6 +732,22 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
         if (D.e.startsWith('b:')) { const G = events().filter(x => x.b === D.e.slice(2) && !F.dead.has(x.id)); if (!G.length) break; putL(G.map(x => ({ k: 'undo', i: x.i, r: x.id }))); draw(); toast(`${G.length}品の「${kn(G[0])}」を もどしました`); break; }   // まとめて記録した分は、まとめてもどす
         const e = events().find(x => x.id === D.e); if (!e || F.dead.has(e.id)) break; rec({ k: 'undo', i: e.i, r: e.id }); if (b.closest('#info')) { const y = $('#info').scrollTop; info(e.i); $('#info').scrollTop = y; break; }   // 詳細の中でもどした時は、その場に「もどした」と出す
         document.querySelectorAll('dialog[open]').forEach(d => d.close()); toast(`${esc(C[e.i]?.name || '')}<br>「${kn(e)}」を もどしました${nleft(e.i)}`); break; }
+      case 'lnew': lnew(D.v); break;
+      case 'lpast': ui.past = ui.past ? 0 : 1; draw(); break;
+      case 'lmore': ui.past++; draw(); break;
+      case 'lto': lsync(); lf.to = D.v; lform(); break;
+      case 'lu': lsync(); lf.u = D.v; lform(); break;
+      case 'lpick': { lsync(); lf.i = i; const p = LO.list.find(o => o.i === i && !o.off); if (p && !lf.u) lf.u = p.u; lform(); break; }   // 前に同じ品を貸し借りした時の数え方を、初めに選んでおく
+      case 'lunpick': lsync(); lf.i = ''; lf.nm = ''; lform(); break;
+      case 'lz': lsync(); lf.z = +D.v; lf.back ? lbackH() : lform(); break;
+      case 'l-': case 'l+': { const x = $('#ask [data-k=n]'), v = num(x.value) || 0, top = lf.back ? loan(lf.back)?.rem ?? 1 : 9999; x.value = Math.min(top, Math.max(1, v + (D.a === 'l+' ? 1 : -1))); lsync(); lmove(); break; }
+      case 'lsave': lsave(D.v === 'more'); break;
+      case 'lback': { const o = loan(D.e); if (!o) break; lf = { back: D.e, n: String(o.rem), x: 0 }; lbackH(); break; }
+      case 'lx': lsync(); lf.x = +D.v; lbackH(); break;
+      case 'lbok': lbok(); break;
+      case 'lsee': lsee(D.e); break;
+      case 'lfix': { const o = CONF['ka:' + lf.see]; if (!o) break; lsync(); if (lf.due && lf.due < dayL(o.t)) { lbad('約束の日が、貸し借りした日より前になっています'); break; } if (o.off) { $('#ask').close(); toast('この記録は、もう取り消されています'); break; } setL({ ['ka:' + lf.see]: { ...o, ...(lf.due !== lf.d0 && { due: lf.due || undefined }), ...(lf.m.trim() !== lf.m0 && { m: lf.m.trim() || undefined }) } }); $('#ask').close(); toast('保存しました'); break; }   // 変えた欄だけを書く（ほかの端末が入れた約束の日を消さない）
+      case 'lundo': { if (b.closest('#toast') && ev.isTrusted && performance.now() - shown < 400) break; const o = CONF[D.e]; if (!o || o.off) break; setL({ [D.e]: { ...o, off: Date.now() } }); document.querySelectorAll('dialog[open]').forEach(d => d.close()); toast(D.e.startsWith('ka:') ? '貸し借りの記録を取り消しました' : 'もどしました'); break; }
       case 'qok': delete saw[i]; draw(); break;
       case 'unit': { const v = D.v === 'in' ? M.packOf(C[i]).n : null; if (twice('n' + i)) break; if (D.v !== 'all' && !v) { askAdd(i, { unit: 1, n: qtyOf(i) }); break; } setUnit(i, v); break; }
       case 'lotok': if (!twice('l' + i)) setLot(i, lotV(i)); break;
@@ -695,6 +780,8 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
     if (/^(days|per|dec)$/.test(D.n) && v === 0) return bad(x, '0 は使えません。1 からの数で入れてください');
     save(D.i, { [D.n]: v }); if (D.n === 'per' && v) fillAdd(D.i, v); done(v);
   });
+  const lmove = () => { const o = lf.back && loan(lf.back), i = o ? o.i : lf.i; $('#lmv').innerHTML = i && C[i] && !lf.x ? moveH(i, (o ? 1 : -1) * ((o || lf).d === 'out' ? 1 : -1), zNow()) : ''; };
+  document.addEventListener('input', e => { const k = e.target.dataset.k; if (!k || !lf) return; lsync(); lbad(''); if (k === 'nm') { $('#lsug').innerHTML = sugH(); look(); } if (k === 'n' || k === 'day') lmove(); if (k === 'to') document.querySelectorAll('#ask [data-a=lto]').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === lf.to)); });
   let composing = false, ft = 0;
   document.addEventListener('compositionstart', () => { composing = true; });
   const search = x => { ui.find = x.value; clearTimeout(ft); ft = setTimeout(() => { if (!composing && live) { ui.shown = 60; draw(); } }, 200); };
