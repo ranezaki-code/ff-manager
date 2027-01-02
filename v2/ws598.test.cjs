@@ -110,7 +110,9 @@ const start=(o,old=false)=>ev(`hajime(${J(mk(o))},${old})`);
   check('2つ取っている間は「次は」を出さない',await on('a',`renderMapView();!document.querySelector('.yyk-next')`));
   await on('a',`${free}amNxEnd(Object.keys(state.amRun).find(k=>state.amRun[k].w==='stock'));1`);
   check('次の予約（12:30〜）に変わる',/次は 補充/.test(await text('a','.yyk-next')));
-  await now(NOW+16*MIN);check('5分たつと消える',await on('a',`renderMapView();!document.querySelector('.yyk-next')`));
+  check('「終わった」を取り消すと、「次は」も消える。もう一度 終わると出る',await on('a',`amSnackAct();renderMapView();!document.querySelector('.yyk-next')`)&&await on('a',`${free}amNxEnd(Object.keys(state.amRun).find(k=>state.amRun[k].w==='stock'));!!document.querySelector('.yyk-next')`));
+  check('×で閉じられる',await tap('a','.yyk-x')==='ok'&&await on('a',`!document.querySelector('.yyk-next')`));await on('a','_amNx.yykOff="";1');
+  await now(NOW+15*MIN);check('5分たつと消える',await on('a',`renderMapView();!document.querySelector('.yyk-next')`));
   check('記録は「終わった」の2件だけ。予約の事は記録・点数に入らない',await on('a',`(()=>{const L=Object.values(state['amLog_2030-01-03']).filter(r=>r.w!=='ato'&&!r.miss);return L.length===2&&!/予約|yoyaku/i.test(JSON.stringify(L))&&!L.some(r=>r.wsPoints)})()`));
 
   // --- ほかの人が始める・2台 ---
