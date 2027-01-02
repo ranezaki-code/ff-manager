@@ -6882,7 +6882,7 @@ const _STORE_ID=_gs.currentId;
 /* ========== 状態管理 ========== */
 const STORAGE_KEY = _STORE_ID?'ws_v1_store_'+_STORE_ID:'ws_v1';
 const DEFAULT_CATEGORIES = ['清掃', '補充', '確認', '修正', '作成', '値引', '発注'];
-const APP_VERSION = '5.97.1';
+const APP_VERSION = '5.97.2';
 const APP_BUILD = 'e5a8e46'; // 自動更新（push時に書き換え）
 const DEFAULT_GAME_SETTINGS = {
   pointsBase: 2,
@@ -16352,19 +16352,26 @@ function amSchText(w){ const c=amSch(w), s=AM_BANDS.map((b,i)=>c[i]?`${b.label}$
 /* ===== 5.93：「1日のうち どれか1回でよい」（wsAny:1。れんさん 12/26「精算って1日2回設定してて、どっちかでやってもらえれば OK」） =====
    ・その日（朝3時まで）に1回でも記録があれば、ほかの回は出さない・抜けにも数えない。取り消せば また出る。
    ・前の回をやらずに しめきりが来ても おくれにしない（しめきりを 同じ日の次の回が始まる時まで のばす）。最後の回だけが おくれ・抜けになる。
-   ・何も保存しない（設定の印と記録から その場で決める）。週1・月1と再チェックの回には使わない。 */
+   ・何も保存しない（設定の印と記録から その場で決める）。週1・月1と再チェックの回には使わない。
+   ・5.97.2（れんさん 2027-01-02「精算のタスクが消えない」）：「おくれても下げない」と一緒の時、前の日の抜けが1回でもあると、やった分が いちばん古い抜けに付き、今日の分がいつまでも残っていた。
+     この作業は 前の抜けにさかのぼらず、いつも「いちばん新しい回」を出して、やった分もそこに付ける（＝1回やれば 前の日までのおくれも下がる）。抜けた日の記録は そのまま。 */
 function amAnyExt(rows){
   const m=rows.filter(x=>!x.re).sort((a,b)=>a.s-b.s), to=new Map();
   m.forEach((x,i)=>{ const y=m[i+1], t=y&&(isFinite(y.o)?y.o:y.s); if(y&&amLogDay(y.s)===amLogDay(x.s)&&t>x.e) to.set(x,t); });
   return rows.map(x=>to.has(x)?{...x,e:to.get(x),any:1}:x);
 }
+/* その日の回のうち、記録が付いた回 → 記録。前の版が古い抜けに付けた記録も、始めた時刻がその日の回の中なら その日の分と数える */
+function amAnyHits(w,slot){
+  const tm=amIsTimed(w), day=amLogDay(slot.s), all=(tm?amOffSlots(w,slot.s,[]):amSlots(w,slot.s)).filter(x=>!x.re), sl=all.filter(x=>amLogDay(x.s)===day), at=x=>isFinite(x.o)?x.o:x.s, hit=new Map();
+  amOffRecsOf(w,slot.s).concat((_amChecksRead()[w.id]||[]).map(r=>({t:new Date(r.at).getTime(),by:r.by,wsScheduled:r.wsScheduled}))).forEach(r=>{
+    const a=tm&&r.s?new Date(r.s).getTime():NaN, old=r.wsScheduled!=null&&sl.length&&r.wsScheduled<sl[0].s&&a>=at(sl[0])&&amLogDay(a)===day;
+    const x=old?sl.filter(x=>at(x)<=a).pop():r.wsScheduled!=null&&all.find(x=>x.s===r.wsScheduled)||(tm?all.filter(x=>at(x)<=r.t).pop():all.find(x=>x.e>r.t)); if(x&&sl.includes(x)&&!hit.has(x.s)) hit.set(x.s,r); });
+  return {sl,hit,at};
+}
 function amAnySkip(w,slot,now){
   if(!w||!w.wsAny||!slot||slot.re||amIsRep(w)) return false;
-  const tm=amIsTimed(w), day=amLogDay(slot.s), all=(tm?amOffSlots(w,slot.s,[]):amSlots(w,slot.s)).filter(x=>!x.re), sl=all.filter(x=>amLogDay(x.s)===day), i=sl.findIndex(x=>x.s===slot.s);
+  const {sl,hit,at}=amAnyHits(w,slot), i=sl.findIndex(x=>x.s===slot.s);
   if(sl.length<2||i<0) return false;
-  const at=x=>isFinite(x.o)?x.o:x.s, hit=new Set();
-  amOffRecsOf(w,slot.s).concat((_amChecksRead()[w.id]||[]).map(r=>({t:new Date(r.at).getTime(),wsScheduled:r.wsScheduled}))).forEach(r=>{
-    const x=r.wsScheduled!=null&&all.find(x=>x.s===r.wsScheduled)||(tm?all.filter(x=>at(x)<=r.t).pop():all.find(x=>x.e>r.t)); if(x&&sl.includes(x)) hit.add(x.s); });
   if(hit.size) return !hit.has(slot.s);
   return i<sl.length-1&&at(sl[i+1])<=now;
 }
@@ -23000,7 +23007,7 @@ function amOffStatus(w, now){
     const nx=main[i+1]; if(w.wsAny&&!visible(x)) return;
     if(now>=x.s&&now<am5391Cut(w,x,nx)&&now>display(x,nx?.o??Infinity).e) burning.add(x.s);
   });
-  const pending=burning.size?am5391Rounds(w,now).find(v=>v.eligible&&!v.done&&burning.has(v.s)&&now<v.end):null;
+  const pending=burning.size&&!w.wsAny?am5391Rounds(w,now).find(v=>v.eligible&&!v.done&&burning.has(v.s)&&now<v.end):null;
   if(pending){const i=sl.findIndex(v=>v.s===pending.s);if(i>=0)ai=i;}
   const x=sl[ai], nx=sl[ai+1]||null, end=nx?nx.o:Infinity, arr=rcOn?rs.map(r=>({at:new Date(r.t).toISOString(), by:r.by,wsScheduled:r.wsScheduled})):_amChecksRead()[w.id];
   const wait=()=>{ const x=next(ai+1); if(x){ R.st='todo'; R.lock=true; R.slot=x; R.next=x; } else { R.st='none'; R.slot=null; R.next=null; } return R; };
@@ -23013,6 +23020,7 @@ function amOffStatus(w, now){
   if(am5391Enabled()&&am5391Keep(w)&&!x.re&&x.e<=am5391Since(now))return wait();
   R.slot=display(x,end); R.next=next(ai+1);
   if(Array.isArray(arr)){ for(let i=0;i<arr.length;i++){ const r=arr[i]; if(!r) continue; const t=new Date(r.at).getTime(); if(r.wsScheduled!=null?r.wsScheduled===x.s:t>=x.o&&t<(am5391Keep(w)&&!x.re?Infinity:end)){ R.rec=r; break; } } }
+  if(!R.rec&&w.wsAny&&!x.re){ const r=amAnyHits(w,x).hit.get(x.s); if(r) R.rec={at:new Date(r.t).toISOString(),by:r.by||''}; }
   if(R.rec){ R.st='done'; return R; }
   if(now>R.slot.e&&x.e<=amWorkSince(w)) return wait();   // 登録した時には もう締切を過ぎていた回：🔥 を出さない（次の回から）
   R.st=now<=R.slot.e?'soon':'fire'; R.deadline=R.slot.e;
@@ -23497,7 +23505,7 @@ function amDayOcc(dayMs, ctx){
       const nxt=sl[i+1]||null, a=timed?x.o:(i>0?sl[i-1].e:x.s-12*H), b=timed?(nxt?(x.re?Math.max(nxt.o,x.e):nxt.o):x.s+48*H):x.e; if(w.wsAny&&amAnySkip(w,x,now)) return;   // 5.8：再チェックの枠は、次の回が（再チェックの締切より）先に押せるようになっても、締切までの記録を 再チェックの記録と見る（次の回の記録が 再チェックもかねる）
       const o={w, s:x.s, e:x.e, a, b, t:timed, rec:null, next:null, st:'', fe:x.e, burn:false, pre:x.e<=since, bi:amBandIdx((x.s-dayMs)/H)};
       if(x.re){ o.re=x.re; o.from=x.from; }   // 5.8：再チェックの枠（何回目か・もとの記録の時刻）
-      const rec=rs.find(r=>timed&&r.wsScheduled!=null?r.wsScheduled===x.s:r.t>=a&&r.t<(timed&&!ctx.mhRaw&&am5391Keep(w)&&!x.re?Infinity:b))||null;
+      const rec=rs.find(r=>timed&&r.wsScheduled!=null?r.wsScheduled===x.s:r.t>=a&&r.t<(timed&&!ctx.mhRaw&&am5391Keep(w)&&!x.re?Infinity:b))||(timed&&w.wsAny&&!x.re?amAnyHits(w,x).hit.get(x.s):null)||null;
       if(timed){
         const cut=am5391Cut(w,x,nxt);   // 🔥 の終わり＝次の回が押せるようになる時か、締切の後の 3:00（amOffStatus と同じ切り方。5.7）
         const live=ctx.mhRaw||!(w.mhMin||w.goal)?x:amFireSlot(w,x,now,b,rec); if(live!==x) o.originalEnd=x.e; o.e=o.fe=live.e;
@@ -23532,6 +23540,7 @@ function amOffList(now){
     const d=amLogDayMs(amLogDay(day+dd*DAY+12*3600000));
     amDayOcc(d,ctx).forEach(o=>{
       if(!(o.rec||(o.originalEnd??o.e)>amWorkSince(o.w))) return;   // 登録した時には もう締切を過ぎていた回は、出さない
+      if(dd<0&&o.w.wsAny&&o.t&&!o.re&&!o.rec&&amOffStatus(o.w,now).slot?.s!==o.s) return;   // 5.97.2：どれか1回でよい作業は、新しい回が始まったか、やった後なら、前の日のおくれを出さない
       if(dd!==0){ if(!o.t) return; if(dd<0&&!(o.st==='cur'||o.burn||(o.rec&&o.rec.t>=day+3*3600000))) return; if(dd>0&&!(o.a<=now)) return; }
       let k, lock=false;
       if(o.t){ k=o.rec?'done':o.st==='cur'?'soon':o.st==='fut'?'todo':(o.burn&&(o.originalEnd??o.e)>amWorkSince(o.w))?'fire':'gone'; lock=o.st==='fut'; }
