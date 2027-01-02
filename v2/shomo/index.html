@@ -273,10 +273,10 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   // 線1本ぶんの幅は、画面の点の整数倍にそろえる（半端だと線の太さがばらつき、スキャナーが JAN を読めない。2027-01-01）
   const unit = () => { const d = window.devicePixelRatio || 1; return Math.max(1, Math.floor(2.5 * d + .01)) / d; };
   const bar = (c, b = M.bars(c), jan) => b ? `<div class="bc"><svg style="width:${b.w * unit()}px" viewBox="0 0 ${b.w} 40" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="${jan ? 'JAN' : '発注コード'} ${c}のバーコード">${b.r.map(([x, w]) => `<rect x="${x}" width="${w}" height="40"/>`).join('')}</svg><span${jan ? ' style="letter-spacing:.06em"' : ''}>${c}</span></div>` : '';
-  const codeBar = c => c.tel ? '' : c.t ? (c.jan ? bar(c.jan, M.jan(c.jan), true) : '') + (c.jan && M.bars(c.code) ? `<div class="b2"><div class="sub">読めない時（発注コード）</div>${bar(c.code, M.bars(c.code), false)}</div>` : '') : bar(c.code, M.bars(c.code), false);
-  const how = c => c.tel ? `<div><span class="tag ok">電話で注文：${esc(c.tel)}</span></div><div class="code">${esc(c.code || '番号なし（品名で注文）')}</div>` : codeBar(c) && (M.bars(c.code) || !c.code) ? '' : c.code ? `<div class="code">${esc(c.code)}</div>` : '<div class="sub">発注コードなし</div>';
-  // 一覧のバーコードも、くわしい窓と同じ太さ（1本2.5点）。2点ではスキャナーが読めない（2027-01-02 店長）
-  const barsH = c => { const b = codeBar(c); return b && `<div class="bcr">${b}</div>`; };
+  const codeBar = (c, one) => c.tel ? '' : c.t ? (c.jan ? bar(c.jan, M.jan(c.jan), true) : '') + (!one && c.jan && M.bars(c.code) ? `<div class="b2"><div class="sub">読めない時（発注コード）</div>${bar(c.code, M.bars(c.code), false)}</div>` : '') : bar(c.code, M.bars(c.code), false);
+  const how = c => c.tel ? `<div><span class="tag ok">電話で注文：${esc(c.tel)}</span></div><div class="code">${esc(c.code || '番号なし（品名で注文）')}</div>` : codeBar(c, 1) && !(c.t && c.jan) ? '' : c.code ? `<div class="code">${esc(c.code)}</div>` : '<div class="sub">発注コードなし</div>';
+  // 一覧のバーコードも、くわしい窓と同じ太さ（1本2.5点）。2点ではスキャナーが読めない（2027-01-02 店長）。出すのは1つだけ（同日 店長「読めない方のバーコード要らなくない？」）。発注コードのバーコードは、くわしい窓にある
+  const barsH = c => { const b = codeBar(c, 1); return b && `<div class="bcr">${b}</div>`; };
   // 発注端末の様子は、読み取った日の物。いまもそうとは決めつけないので、日付をつける
   const seenX = c => c.seen && c.use === '×' ? md(c.seen) + 'に見た時：取扱 ×' : '';
   const marks = c => (c.end ? '<span class="tag">無くなり次第カット</span>' : '') + (c.note ? '<span class="tag ok">読み取り確認</span>' : '') + (seenX(c) ? `<span class="tag">${seenX(c)}</span>` : c.seen && !c.use ? `<span class="tag ok">${md(c.seen)}に見た時：取扱の印なし</span>` : '') + (c.seen && !c.can ? `<span class="tag ok">${md(c.seen)}に見た時：${md(M.addDay(c.seen, 1))}分の発注欄が灰色</span>` : '');
