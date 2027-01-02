@@ -12146,7 +12146,8 @@ function soShelfAsk(pid,dayIdx,slotH,nowH){
 //   次の日に売場に無い商品（販売期間の終わり）は 24時まで。最初に作る数・これまでの売れ方（m0・Ncell）は変えない。
 //   next＝この商品の次の作成分が並ぶ時刻（説明の文で「次の作成分が並ぶ」と言ってよいかを見る）
 function _soSellLim(p,slotH,dayIdx,slotEnd){
-  const on=_slotsD(p.category,dayIdx).filter(h=>getSlotMake(p,h)), later=on.filter(h=>h>slotH);
+  const at=d=>_slotsD(p.category,d).filter(h=>getSlotMake(p,h)||getInvestExtra(p.id,d,h)>0);   // 「作らない」の時間帯でも、投資の分が並ぶなら数える
+  const later=at(dayIdx).filter(h=>h>slotH), on=at(dayIdx<6?dayIdx+1:dayIdx);                     // 次の日の時刻は、次の日の設定で見る（作成時刻を変えた直後の日）。月曜の次は次の週なので、同じ日の設定で代える
   if(later.length)return{lim:slotEnd,next:Math.min(...later)+PREP_HOURS};
   const next=(on.length?Math.min(...on):slotH)+24+PREP_HOURS, off=dayIdx<6&&!prodOnDay(p,dayIdx+1);
   return{lim:Math.max(slotEnd,off?24:next),next:off?Infinity:next};
