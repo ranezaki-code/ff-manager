@@ -10,9 +10,9 @@ const { seal, codeOf, boxOf, cloud } = require('./mill-send.cjs');
 
 function yomu(file) {
   const f = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')), no = t => { throw new Error(t); };
-  if (!/^[\w-]{1,40}$/.test(f.v || '') || !Array.isArray(f.items) || !f.items.length || f.items.length > 60) no('足す品のファイルではありません（1回に60品まで）');
+  if (!/^[\w-]{1,28}$/.test(f.v || '') || !Array.isArray(f.items) || !f.items.length || f.items.length > 60) no('足す品のファイルではありません（1回に60品まで）');
   const ids = new Set();
-  for (const c of f.items) { if (!/^[\w-]{1,20}$/.test(c.id || '') || !c.name || !Number.isInteger(c.cat) || ids.has(c.id)) no('品の形がちがいます'); ids.add(c.id); }
+  for (const c of f.items) { if (!/^\d{4,10}$/.test(c.id || '') || !c.name || !Number.isInteger(c.cat) || ids.has(c.id)) no('品の形がちがいます'); ids.add(c.id); }
   const photos = f.photos || {};
   for (const [i, d] of Object.entries(photos)) if (!ids.has(i) || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(d)) no('写真の形がちがいます');
   return { week: 'add', v: f.v, items: f.items, photos };

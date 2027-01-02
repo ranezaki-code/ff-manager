@@ -313,13 +313,15 @@
   async function writeBook(store, f, tell) {
     if (!f || !/^[\w-]{1,40}$/.test(f.v || '') || !Array.isArray(f.items) || !f.items.length || f.items.some(c => !c.id || !c.name || !(c.cat in CATS))) throw new Error('台帳のファイルではありません');
     const w = (id, d) => store.be.txn([], () => ({ writes: { [id]: { n: 1, d } } }));
+    const at = await store.be.get(base(store)).then(m => m ? m.d : '');   // 書き始めの版。書き終わりに変わっていたら、ほかの端末が先に台帳を入れている
     const P = Object.entries(f.photos || {}); let n = 0;
     for (const [i, d] of P) { if (!/^data:image\//.test(d) || d.length > 900000) throw new Error('写真の形がちがいます（' + i + '）'); await w(base(store) + '~p~' + i, d); if (tell) tell(++n, P.length); }
     // 前の台帳にあって、新しいファイルに無い品は残す（その品の残り・記録・担当が、画面から消えないように）
     const old = await readBook(store), has = new Set(f.items.map(c => c.id)), items = f.items.concat((old || []).filter(c => !has.has(c.id)));
     const parts = slice(JSON.stringify(items), 200000);
     for (let i = 0; i < parts.length; i++) await w(base(store) + '~' + f.v + '~' + i, parts[i]);
-    await w(base(store), JSON.stringify({ v: f.v, parts: parts.length, n: items.length }));
+    // 2台が同時に台帳を入れた時、後の端末が先の端末の品を消さない（2027-01-02 テスの点検）。本体は版ごとに別の場所なので、止めても前の台帳はそのまま
+    await store.be.txn([base(store)], d => { const m = d[base(store)]; if ((m ? m.d : '') !== at) throw new Error('ほかの端末が台帳を入れています'); return { writes: { [base(store)]: { n: 1, d: JSON.stringify({ v: f.v, parts: parts.length, n: items.length }) } } }; });
   }
   // 版が同じなら、端末に残した物を使う（読むのは1文書だけ）。電波が無い時も、残した物で開く
   async function readBook(store) {
