@@ -16365,7 +16365,8 @@ function amAnyHits(w,slot){
   const tm=amIsTimed(w), day=amLogDay(slot.s), all=(tm?amOffSlots(w,slot.s,[]):amSlots(w,slot.s)).filter(x=>!x.re), sl=all.filter(x=>amLogDay(x.s)===day), at=x=>isFinite(x.o)?x.o:x.s, hit=new Map();
   amOffRecsOf(w,slot.s).concat((_amChecksRead()[w.id]||[]).map(r=>({t:new Date(r.at).getTime(),by:r.by,wsScheduled:r.wsScheduled}))).forEach(r=>{
     const a=tm&&r.s?new Date(r.s).getTime():NaN, old=r.wsScheduled!=null&&sl.length&&r.wsScheduled<sl[0].s&&a>=at(sl[0])&&amLogDay(a)===day;
-    const x=old?sl.filter(x=>at(x)<=a).pop():r.wsScheduled!=null&&all.find(x=>x.s===r.wsScheduled)||(tm?all.filter(x=>at(x)<=r.t).pop():all.find(x=>x.e>r.t)); if(x&&sl.includes(x)&&!hit.has(x.s)) hit.set(x.s,r); });
+    const x=old?sl.filter(x=>at(x)<=a).pop():r.wsScheduled!=null&&all.find(x=>x.s===r.wsScheduled)||(tm?all.filter(x=>at(x)<=r.t).pop():all.find(x=>x.e>r.t)); if(x&&r.wsScheduled!=null&&!old&&x.s!==r.wsScheduled&&amLogDay(r.t)!==day) return;   // ほかの日の回に付いた記録を、抜けた日の分にしない（曜日つきの作業の📊）
+    if(x&&sl.includes(x)&&!hit.has(x.s)) hit.set(x.s,r); });
   return {sl,hit,at};
 }
 function amAnySkip(w,slot,now){
