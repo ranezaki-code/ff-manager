@@ -110,7 +110,8 @@ function taba(dir, week, src, memo = () => {}) {
   const Y = rd(path.join(dir, '予測', week + '.json')), G = rd(path.join(dir, '外部', week + '.json')), J = fs.existsSync(jf) ? rd(jf) : null;
   if (Y.week !== week || G.week !== week || (J && J.week !== week)) throw new Error('名前と中身の週がちがう');
   let cut = 0; const KEI = keiko(dir, week, memo);
-  const SOTO = /冊子|お店づくり|社外秘|本部|計画基盤|ミル|ソロ|[a-z]+_data|\.(json|csv)/i, dashi = (t, n) => typeof t === 'string' && !ng(t) && !SOTO.test(t) ? t.slice(0, n) : '';   // 情報の元と理由：出せない所は空にする（その件だけ）
+  const SOTO = /冊子|お店づくり|社外秘|本部|計画基盤|ミル|ソロ|手順|マスタ|データ[\\/]|[\\]|[a-z]+_data|\.(json|csv|mjs|md|html|js)\b/i, naka = t => t.replace(/（[^（）]*(?:\\|\.(?:md|json|csv|mjs))[^（）]*）/g, '').replace(/マスタ/g, '').trim(),   // 店の中のファイルの場所は落とす
+    dashi = (t, n) => typeof t === 'string' && !ng(t) && !SOTO.test(naka(t)) ? naka(t).slice(0, n) : '', kazu = x => { const c = dashi(x.peopleNote, 120); return num(x.people) === null || !c ? '' : x.people.toLocaleString('ja-JP') + (/台数|台）|台の/.test(c) ? '台' : '人') + '（' + c + '）'; };   // 情報の元と理由：出せない所は空にする（その件だけ）
   const ok = t => { if (typeof t !== 'string') return ''; if (ng(t)) { cut++; return ''; } return t; };
   const out = { week, stores: {} };
   for (const s of SID) {
@@ -141,7 +142,7 @@ function taba(dir, week, src, memo = () => {}) {
           date: d.date, one: ok(g.one), k: num(d.kyaku), H: H.map(x => [x.ki, x.bi]),
           sky: ok(w.sky), by: (w.byTime || []).map(x => ({ sky: ok(x.sky), pop: num(x.pop), rain: num(x.rainMm), snow: num(x.snowCm) })),
           sun: (w.sun || ['7:00', '16:44']).map(t => K.tjM(t)),
-          f: F.map(x => ({ name: x.name, dir: ['up', 'down'].includes(x.dir) ? x.dir : 'mix', kind: ok(x.kind), conf: num(x.conf) || 1, r: K.jikoku1(x).map(r => [r[0], r[1]]), m: dashi(x.src, 80), y: dashi(x.why, 160), s: num(x.people) === null ? '' : dashi(x.people.toLocaleString('ja-JP') + '人', 20) })),
+          f: F.map(x => ({ name: x.name, dir: ['up', 'down'].includes(x.dir) ? x.dir : 'mix', kind: ok(x.kind), conf: num(x.conf) || 1, r: K.jikoku1(x).map(r => [r[0], r[1]]), m: dashi(x.src, 80), y: dashi(x.why, 160), s: kazu(x) })),
           ...(uc && { uc }),
           p: P.map(p => {
             const re = p.match && new RegExp(p.match), ht = p.shop && HT.find(q => q.shop === p.shop), hr = ht ? ok(ht[key]) : '';
