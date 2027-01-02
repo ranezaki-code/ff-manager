@@ -163,7 +163,8 @@ const start=(o,old=false)=>ev(`hajime(${J(mk(o))},${old})`);
   await on('a',`state.amWorks.find(w=>w.id==='face').off=1;state.amWorks=state.amWorks.filter(w=>w.id!=='face');1`);check('作業が登録から無くなると、予約も出ない（エラーにならない）',await list('a')==='');
   // --- 今いる人が1人 ---
   await start({amNx:{on:1,pre:{off:1}},amHere:{h1:{n:B,at:new Date(NOW-10*MIN).toISOString(),d:'a'}}});
-  check('今いる人が1人なら、名前を聞かずに予約する',await row('a','stock')==='ok'&&await tap('a','.yyk-btn')==='ok'&&await tags('a')==='stock:'+B);
+  check('今いる人が1人でも、予約はだれかを聞く（先の時間の人の分も入れるため）',await row('a','stock')==='ok'&&await tap('a','.yyk-btn')==='ok'&&await tags('a')===''&&await on('a',`/だれが 予約しますか/.test(document.querySelector('#am-sheet').textContent)`)&&await tap('a','#am-sheet .nx-pk',A)==='ok'&&await tags('a')==='stock:'+A,await tags('a'));
+  check('始める窓：「予約する」は名前の下',await on('a',`amNxStartAsk('face');(()=>{const s=document.querySelector('#am-sheet'),p=s.querySelector('.nx-pks'),b=s.querySelector('.yyk-btn');return !!b&&b.getBoundingClientRect().top>=p.getBoundingClientRect().bottom})()`));
 
   // --- 前の版とのまざり（b＝4abc806） ---
   await start({},true);await yoyaku('a','stock',A);await yoyaku('a','temp',A);await ev('sorou()');

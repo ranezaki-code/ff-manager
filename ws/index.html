@@ -5723,7 +5723,7 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 .yyk-has{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:6px 6px 6px 12px;border:1px dashed #7C93B5;border-radius:12px;color:#1B2A41;font-size:16px;flex:none}
 .yyk-has>span{flex:1 1 180px;min-width:0}
 :is(#nx-wrap,#am-sheet) .yyk-has>span small{display:block;font-size:12px;color:#5B6B82}
-#am-sheet .nx-sh>:is(.yyk-btn,.yyk-has){margin:0 0 12px}
+#am-sheet .nx-sh>.yyk-has{margin:0 0 12px}#am-sheet .nx-sh>.yyk-btn{margin:14px 0 0}
 #am-sheet .yyk-when{display:block;font-size:15px;font-weight:500;color:#43536B}
 .yyk-who{display:flex;align-items:center;gap:10px;margin:12px 0 14px;font-size:17px}
 .yyk-who small{display:block;font-size:14px;color:#43536B}
@@ -19175,6 +19175,7 @@ function yykMark(L,rows){ if(!L.length) return; const m=new Map(L.map(v=>[v.x.id
 function yykItem(id,now){ return amNxShown(amNxListAll(now),now).find(x=>x.id===id)||null; }
 function yykOf(id,now){ return yykLive(now).find(v=>v.x.id===id)||null; }
 function yykTime(v,now){ return Number.isFinite(v.at)?amNxScheduleAt(v.at,now):''; }
+/* 予約は いつも名前を聞く：始める方とちがい、先の時間の人（まだ来ていない人）の分も入れるので、今いる人が1人でも決めつけない */
 /* 作業を押した所の「予約する」／予約がある時は 名前と「予約を外す」 */
 function yykBtn(x,v,now){
   if(v) return `<div class="yyk-has"><span><b>${escapeHtml(v.by)}</b>さんが予約しています<small>Reserved / बुक गरिएको</small></span><button type="button" class="nxb yyk-off" data-k="${escapeHtml(v.k)}" onclick="yykDel(this.dataset.k)">予約を外す<small>Remove / हटाउने</small></button></div>`;
@@ -19185,7 +19186,6 @@ function yykAsk(id){
   if(yykWait()) return;
   const now=Date.now(), L=yykLive(now), x=yykItem(id,now); if(!yykCan(x,now)){ amCloseSheet(); renderMapView(); return amSnack('この回は もう予約できません',false); }
   const num={}; L.forEach(v=>{ num[v.by]=(num[v.by]||0)+1; });
-  const solo=amNxSolo(now); if(solo&&am539Allowed(x.w,solo)&&(num[solo]||0)<YYK_MAX) return yykPut(id,solo);
   const names=[...new Set(staffList().concat(am539Restricted(x.w)?am539AllowedIds(x.w).map(n=>n.replace(/^name:/,'')):[]))]; _amfHold=amFT()+AM_HOLD_MS;
   _amSheet('<div class="nx-sh"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="nx-sh-t">'+escapeHtml(x.name||'')+'</div><div class="nx-sh-q">だれが 予約しますか？'+amNxTr('Who reserves?','कसले बुक गर्ने?')+'<small class="yyk-when">'+escapeHtml(amNxScheduleText(x,now))+'</small></div><div class="nx-pks">'+names.map(n=>{
     const ok=am539Allowed(x.w,n), c=num[n]||0, full=c>=YYK_MAX, sub=!ok?'🔒 権限なし':full?'予約は '+YYK_MAX+'つまで':c?'予約 '+c+'つ':'';
@@ -20106,9 +20106,10 @@ function amNxTap(id){
 function amNxStartAsk(id){
   const now=Date.now(), x=amNxQueue(now).find(x=>x.id===id); if(!x||x.lock) return;
   const names=[...new Set(staffList().concat(am539Restricted(x.w)?am539AllowedIds(x.w).map(n=>n.replace(/^name:/,'')):[]))], hold=amNxHoldMap(now); _amfHold=amFT()+AM_HOLD_MS;
-  _amSheet('<div class="nx-sh"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="nx-sh-t">'+escapeHtml(x.name||'')+'</div><div class="nx-sh-q">だれが やりますか？'+amNxTr('Who starts?','कसले सुरु गर्ने?')+'</div>'+yykBtn(x,yykOf(id,now),now)+'<div class="nx-pks">'+names.map(n=>{
+  const yv=yykOf(id,now);
+  _amSheet('<div class="nx-sh"><button class="am-x" onclick="amCloseSheet()" aria-label="閉じる">×</button><div class="nx-sh-t">'+escapeHtml(x.name||'')+'</div><div class="nx-sh-q">だれが やりますか？'+amNxTr('Who starts?','कसले सुरु गर्ने?')+'</div>'+(yv?yykBtn(x,yv,now):'')+'<div class="nx-pks">'+names.map(n=>{
     const ok=am539Allowed(x.w,n), h=hold[n]||0, full=h>=AM_NX_HOLD, sub=[!ok?'🔒 権限なし':h?'いま '+h+'つ':'',ok&&am539Practice(x.w,n)?'🔰 練習中で 始めます':''].filter(Boolean).join(' ');
-    return '<button type="button" class="nx-pk'+(full?' full':'')+'" '+(ok&&!full?'':'disabled ')+'data-w="'+escapeHtml(id)+'" data-n="'+escapeHtml(n)+'" onclick="amNxStartBy(this)"><span class="nx-pk-n">'+escapeHtml(n)+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</button>'; }).join('')+'</div></div>','card','nxstart');
+    return '<button type="button" class="nx-pk'+(full?' full':'')+'" '+(ok&&!full?'':'disabled ')+'data-w="'+escapeHtml(id)+'" data-n="'+escapeHtml(n)+'" onclick="amNxStartBy(this)"><span class="nx-pk-n">'+escapeHtml(n)+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</button>'; }).join('')+'</div>'+(yv?'':yykBtn(x,null,now))+'</div>','card','nxstart');
 }
 function amNxStartBy(b){ if(amFT()<(_amfHold||0)) return; amNxGo(b.dataset.w,b.dataset.n); _amNx.hold=amFT()+700; }   // 行が動くので、続けて次の作業を押さない
 if(typeof document!=='undefined'&&document.addEventListener) document.addEventListener('pointerdown',e=>{
