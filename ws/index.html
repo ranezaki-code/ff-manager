@@ -5696,8 +5696,8 @@ body :is(.am-x,.rg-x,.modal-close,.close-btn,button[aria-label="閉じる"]){min
 #nx-wrap .nxa-col :is(.nxa-rn .nm>span,.nxa-it .nm){text-wrap:balance}
 #nx-wrap .nxa-stk.cap{box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain}
 /* 5.98：作業の予約。取りかかり中（ぬりつぶしの札）とまちがえないよう、白地に細い点線 */
-.nxa .nxa-it .nm small.yyk-tag{display:table;opacity:1;margin:3px 0 0;padding:0 8px;border:1px dashed #7C93B5;border-radius:999px;background:#fff;color:#43536B;font-size:13px;font-weight:700;line-height:1.5;white-space:nowrap}
-.nxa .yyk-tag bdi{font-size:12px;font-weight:400;color:#7586a0;margin-left:4px}
+.nxa .nxa-it .nm small.yyk-tag{display:block;box-sizing:border-box;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;opacity:1;margin:3px 0 0;padding:0 8px;border:1px dashed #7C93B5;border-radius:999px;background:#fff;color:#43536B;font-size:13px;font-weight:700;line-height:1.5;white-space:nowrap}
+.nxa .yyk-tag bdi{font-size:12px;font-weight:400;color:#7586a0;margin-left:4px}@media(max-width:620px){.nxa .yyk-tag bdi{display:none}}
 #nx-wrap .yyk-list{display:flex;flex-direction:column;gap:2px;flex:none}
 #nx-wrap .yyk-list>.nxa-sec{padding:0}
 #nx-wrap .yyk-p{display:flex;align-items:flex-start;gap:8px}
@@ -19199,7 +19199,8 @@ function yykPut(id,name){
   if(!name||!am539Allowed(x.w,name)) return no('🔒 権限が ありません。店長に 聞いてください');
   if(L.filter(v=>v.by===name).length>=YYK_MAX) return no(name+'さんの予約は もう '+YYK_MAX+'つあります');
   if(yykMap()!==state.amYoyaku) state.amYoyaku={};
-  const m=state.amYoyaku; Object.keys(m).forEach(k=>{ if(!(Date.parse(m[k]&&m[k].t)>now-2*864e5)) delete m[k]; });
+  // 古い予約の片づけ：今ある予約のうち いちばん新しい物から2日より前だけ（この端末の時計が進んでいても、きょうの予約を消さない）
+  const m=state.amYoyaku, tt=k=>Date.parse(m[k]&&m[k].t)||0, mx=Math.min(now,Math.max(0,...Object.keys(m).map(tt))); Object.keys(m).forEach(k=>{ if(!(tt(k)>mx-2*864e5)) delete m[k]; });
   let k; do{ k='y'+now.toString(36)+Math.random().toString(36).slice(2,6); }while(k in m);
   m[k]={w:id, r:yykR(x,now), t:new Date(now).toISOString(), by:name, d:amDevId()};
   _amNx.sel=''; amSave(true); amCloseSheet(); renderMapView(); _amNx.hold=amFT()+700;
@@ -20835,7 +20836,7 @@ function amNxGo(id,name,take='',preDone=false){
   amSave(true); amCloseSheet(); renderMapView();
   if(fromCard&&(amVals(a).length||amRecheckMin(a))){ amOpenArea(id); }   // 5.26（テス TQ3 B）：数字の ある 作業は 同じ カードに 戻る（えらんだ 数字・DF は そのまま →「✓ 終わった」）
   _amUndo={run:{k}, start:true}; const g=it.af?0:amGoalOf(a);
-  amSnack(`▶ ${name?name+' で':'名前なしで'} 始めました：${it.af?it.name:(a.name||'')}${g?`（目標 ${g}分）`:''}${yk&&yk.by!==name?`・${yk.by}さんの予約は 外れました`:''}`, true);
+  amSnack(`${yk&&yk.by!==name?`${yk.by}さんの予約は 外れました・`:''}▶ ${name?name+' で':'名前なしで'} 始めました：${it.af?it.name:(a.name||'')}${g?`（目標 ${g}分）`:''}`, true);
   if(counterNotice) amNxCtrAsk(id,name,counterNotice,take);
 }
 /* 名前の 押しまちがい：取りかかり中の 帯の 丸 → 選び直す／取り消す */

@@ -151,7 +151,7 @@ const start=(o,old=false)=>ev(`hajime(${J(mk(o))},${old})`);
   await start();await now(T('03T23:30'));await on('a',`state.amWorks=state.amWorks.concat([{id:'yoru',name:'夜の点検',kind:'点検',zone:'red',sch:[0,0,0,0],items:[],how:'time',times:['23:00'],win:{'23:00':'05:00'}}]);amSave();yykPut('yoru','${A}');1`);
   check('夜の作業を予約できる（日をまたいでも残る）',/yoru/.test(await tags('a'))&&(await now(T('04T02:59')),/yoru/.test(await tags('a'))));
   await now(T('04T03:00'));check('朝3時で外れる（2台とも）',(await ev('sorou()'),await tags('a')===''&&await tags('b')===''));
-  await now(T('06T13:00'));await yoyaku('a','stock',A);check('2日より前の印は、次に予約した時に片付く',await on('a','Object.keys(state.amYoyaku).length')===1);
+  await now(T('06T13:00'));await yoyaku('a','stock',A);check('時計が先の端末で予約しても、いちばん新しい予約は消さない',await on('a','Object.keys(state.amYoyaku).length')===2);await yoyaku('a','week',A);check('2日より前の印は、その次に予約した時に片付く',await on('a','Object.keys(state.amYoyaku).length')===2);
 
   // --- くり返し・時間帯・厨房・1つの時刻 ---
   await start();
