@@ -24,7 +24,7 @@ put('kiban.js',`(function () {
   const urusai = 'この行は取り出さない'; document.title = urusai;
   function hours(d) { const r = jikan().rows.filter(x => x.dow === dow(d.date)), t = r.reduce((p, q) => p + q.kyaku, 0);
     const sh = d.jk ? d.jk.sh : r.map(x => x.kyaku / t), ki = waru(sh.map(q => q * d.kyaku), d.kyaku), bi = waru(r.map(x => x.kyaku / t * d.base.kyaku), d.base.kyaku), ss = waru(sh.map(q => q * d.sales), d.sales), bb = waru(r.map(x => x.kyaku / t * d.base.sales), d.base.sales);
-    return r.map((x, i) => ({ h: x.h, ki: ki[i], bi: bi[i], si: ss[i], bs: bb[i], k: sh[i] * d.kyaku })); }
+    return r.map((x, i) => ({ h: x.h, ki: ki[i], bi: bi[i], si: ss[i], bs: bb[i], k: sh[i] * d.kyaku, b: x.kyaku / t * d.base.kyaku, sh: sh[i] })); }
   const add = (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10);
   const goalOf = d => { const G = K.MK.weekGoal(A, sid, K.MK.weekOf(d), m => ctxOf(sid, m).tg).days.find(q => q.date === d); return G.t0; };
   const JK = {};
@@ -51,13 +51,13 @@ kei('mokuhyo_awase.js',"(function(g){g.MOKUHYO_AWASE={hitotsu:(MK,HO,IMA,s,m)=>{
 kei('data/mokuhyo.js',"window.KEIEI_MOKUHYO = {};");kei('data/mokuhyo_hozon.js','window.KEIEI_MOKUHYO_HOZON = '+JSON.stringify({...hozon('niimura','2030-01',31e6,1),...hozon('omachi','2030-01',31e6,1)})+';');
 const NIN=Array.from({length:24},(_,h)=>h>=7&&h<21?2:1);let office={on:true,rev:3,ima:{},n:0};
 const officeRes=u=>{office.n++;if(!office.on)throw Error('ECONNREFUSED');const [s,,m]=u.split('/');return res(200,{result:'ok',data:m?{tsuki:(office.ima[s]||{})[m]||null}:{rev:s==='niimura'?office.rev:0,savedAt:s==='niimura'?'x':null,saitei:s==='niimura'?{ninzu:NIN,jikyu:1234,shinya:1.25}:null}});};
-const yosoku=(week,k,x)=>({week,stores:Object.fromEntries(['niimura','omachi'].map((s,n)=>[s,{days:Array.from({length:7},(_,i)=>({date:add(week,i),sales:987654,salesLo:900123,salesHi:1050321,tanka:987654,kyaku:k+n*100+i,base:{sales:876543,kyaku:400},adj:[],pop:80,mm:null}))}])),...x});
+const yosoku=(week,k,x)=>({week,stores:Object.fromEntries(['niimura','omachi'].map((s,n)=>[s,{days:Array.from({length:7},(_,i)=>({date:add(week,i),sales:987654,salesLo:900123,salesHi:1050321,tanka:987654,kyaku:k+n*100+i,base:{sales:876543,kyaku:400,from:[7,14,21,28].map(q=>add(week,i-q))},adj:[{name:'客単価のならし',kyaku:0,sales:5,note:'客単価 987654円'},{id:'toukei',name:'統計（見本）',kyaku:-6,sales:1,n:4,note:'見本高原の観光客：400→300人/日（1,000人/日で+20.0人）＝ -2.0人。気温：4.0→2.4℃（10℃で+25.0人）＝ -4.0人。統計は去年の同じ月の数。'},{id:'toku',name:'年末の倍率',kyaku:k+n*100+i-394,sales:1,n:18,note:'前の18日の実績から、客単価を 1.076倍、客数を 1.1倍にした。'}],pop:80,mm:null}))}])),...x});
 const gaibu=week=>({week,updated:'x',nin:{x:987654},
   hoursTable:{niimura:[{shop:'見本マート',...Object.fromEntries(Array.from({length:7},(_,i)=>[md(add(week,i)),i===2?'休み':'9〜21時']))}],omachi:[]},
   trafficTable:{rows:[{store:'niimura',road:'見本街道',day24:9000,byHour:{12:500,14:600,17:900}}]},dia:{niimura:[['14:20','見本列車 着',null],['18:00','見本列車 発',[add(week,2)]]],omachi:[]},
   stores:Object.fromEntries(['niimura','omachi'].map(s=>[s,{days:Array.from({length:7},(_,i)=>({date:add(week,i),one:'見本の1日。昼から雪',
     weather:{sky:'くもり',pop:80,sun:['7:00','16:44'],byTime:[{sky:'くもり',pop:20,rainMm:0,snowCm:0},{sky:'晴れ',pop:10,rainMm:0,snowCm:0},{sky:'雪',pop:80,rainMm:2,snowCm:5},{sky:'雨',pop:60,rainMm:3,snowCm:0}]},
-    factors:[{name:'見本神社の催し',dir:'up',kind:'行事',conf:3,time:'10時〜16時',why:'SECRET-WHY',people:987654},{name:'見本マートの大売り出し',dir:'down',kind:'競合',conf:2,time:'9時〜21時'},{name:EVIL,dir:'mix',kind:'行事',conf:1,time:'終日'},{name:'売上の目標まで あと少し',dir:'up',kind:'行事',conf:3,time:'終日'},...['見本の客が計画より多い','日商','予算','人員','シフト','パート代','原価','ＡＩＣＯ','aico','ｍｈ'].map(w=>({name:'言葉の試験 '+w,dir:'up',kind:'行事',conf:1,time:'終日'})),{name:'夜の見本中継',dir:'mix',kind:'テレビ',conf:1,time:'19時〜23時'}]}))}]))});
+    factors:[{name:'見本神社の催し',dir:'up',kind:'行事',conf:3,time:'10時〜16時',why:'見本の人出がある',people:20761,src:'見本市 催しの案内'},{name:'見本マートの大売り出し',dir:'down',kind:'競合',conf:2,time:'9時〜21時'},{name:EVIL,dir:'mix',kind:'行事',conf:1,time:'終日'},{name:'売上の目標まで あと少し',dir:'up',kind:'行事',conf:3,time:'終日'},...['見本の客が計画より多い','日商','予算','人員','シフト','パート代','原価','ＡＩＣＯ','aico','ｍｈ'].map(w=>({name:'言葉の試験 '+w,dir:'up',kind:'行事',conf:1,time:'終日'})),{name:'夜の見本中継',dir:'mix',kind:'テレビ',conf:1,time:'19時〜23時',why:'売上の目標 SECRET',src:'お店づくり冊子 SECRET'}]}))}]))});
 for(const s of ['niimura','omachi'])put('地図/'+s+'.json',{w:1200,h:720,credit:'地図：作り物',lines:{river:'M0 600L500 500L1200 650',main:'M0 300L600 360L1200 200',rail:'M700 0L620 720',hw:'',sub:'M300 0L350 720'},labels:[['見本川',150,560,'river'],['見本街道',250,320,'main']],
   places:[{id:'self',name:'うちの店',km:0,x:600,y:360,match:null},{id:'jinja',name:'見本神社',km:1.8,far:true,x:700,y:60,match:'神社'},{id:'mart',name:'見本マート',shop:'見本マート',km:.4,x:250,y:480,px:380,py:430,match:'マート'},{id:'eki',name:'見本駅',km:.3,x:950,y:430,px:640,py:400,match:'駅'},{id:'gakko',name:'見本高校',km:.9,x:200,y:130,match:'高校'}]});
 put('予測/'+W0+'.json',yosoku(W0,300));put('外部/'+W0+'.json',gaibu(W0));put('予測/'+W1+'.json',yosoku(W1,440));put('外部/'+W1+'.json',gaibu(W1));put('予測/'+W2+'.json',yosoku(W2,420));put('外部/'+W2+'.json',gaibu(W2));put('予測/'+W3+'.json',yosoku(W3,410));
@@ -138,7 +138,11 @@ const kinds=()=>sent.map(s=>s.id.slice(64)).join();
   check('送る中身は暗号だけ・記録に数が出ない',!sent.some(s=>/見本|人|客/.test(s.d))&&!/987654|1234|4\d\d/.test(logs.join()),logs);
   // --- 束の中身 ---
   const B=yo.taba(kiban,W1,yo.yomu(kiban)),S=JSON.stringify(B),names=new Set();JSON.stringify(B,(k,v)=>{if(k&&isNaN(k))names.add(k);return v;});
-  check('売上・客単価・目標などの数（987654）と、わけ・人数が入っていない',!/987654|876543|900123|1050321|1500000|1234|SECRET/.test(S)&&!yo.NG.test(S)&&!/言葉の試験/.test(S)&&!/sales|tanka|adj|people|why|src/.test([...names].join()),[...names]);
+  check('売上・客単価・目標などの数（987654）と、出さない言葉のある理由・元が入っていない',!/987654|876543|900123|1050321|1500000|1234|SECRET/.test(S)&&!yo.NG.test(S)&&!/言葉の試験/.test(S)&&!/sales|tanka|adj|people|why|src|note/.test([...names].join()),[...names]);
+  const ud=B.stores.niimura.days[2].uc,F2=B.stores.niimura.days[2].f;
+  check('客数の計算の元：ふだん＋足し引き＝予測。時間ごとも同じ。統計は1つずつ・元の名前つき。客単価の文は出さない',B.stores.omachi.days.concat(B.stores.niimura.days).every(d=>d.uc&&d.uc.b+d.uc.L.reduce((a,q)=>a+q.v,0)===d.k&&d.H.every((h,i)=>d.uc.L.reduce((a,q)=>a+q.h[i],0)===h[0]-h[1]))&&JSON.stringify(ud.L.map(q=>[q.n,q.v]))===JSON.stringify([['見本高原の観光客',-2],['気温',-4],['年末',48],['時間ごとの割合の直し',0]])&&/長野県/.test(ud.L[0].m)&&/気象庁/.test(ud.L[1].m)&&/客数を 1.1倍/.test(ud.L[2].c)&&!/客単価|1\.076/.test(JSON.stringify(ud))&&ud.f.length===4,ud);
+  check('調べた事：情報の元と理由が付く。冊子・売上の言葉がある時は、その欄だけ空',F2[0].m==='見本市 催しの案内'&&F2[0].y==='見本の人出がある'&&F2[0].s==='20,761人'&&F2.find(x=>x.name==='夜の見本中継').m===''&&F2.find(x=>x.name==='夜の見本中継').y==='',F2);
+  {const Y=yosoku(W1,440);Y.stores.omachi.days[1].adj[2].kyaku++;put('予測/'+W1+'.json',Y);const m=[],b=yo.taba(kiban,W1,yo.yomu(kiban),t=>m.push(t));put('予測/'+W1+'.json',yosoku(W1,440));check('足しても合わない日は、計算の元だけ抜いて、予測は今までどおり送る',!b.stores.omachi.days[1].uc&&!!b.stores.omachi.days[0].uc&&b.stores.omachi.days[1].k===541&&/計算の元だけ抜いて/.test(m.join())&&!/541/.test(m.join()),m);}
   check('入れてよい項目のほかが混ざると止まる',[['sales',b=>{b.stores.omachi.days[0].sales=1}],['MH',b=>{b.mh=1}]].every(([,f])=>{const b=JSON.parse(S);f(b);try{yo.tashikame(b,yo.KATA);return false;}catch(e){return /入れてはいけない項目/.test(e.message);}}));
   check('出さない言葉のある要因だけ抜く',B.stores.niimura.days[0].f.length===4&&logs.some(l=>/抜きました/.test(l)),[B.stores.niimura.days[0].f,logs]);
   // --- 店長だけの束（売上と MH） ---

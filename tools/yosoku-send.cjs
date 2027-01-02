@@ -8,6 +8,7 @@
 // ・元のファイルは読むだけ。画面・記録には、週と大きさだけを出す（中身の数字は出さない）。
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), vm = require('node:vm'), cp = require('node:child_process');
 const { createHash } = require('node:crypto');
+const { uchiwake } = require('./yosoku-moto.cjs');
 
 const SID = ['niimura', 'omachi'], DAY = 864e5, NOKOSU = 8;   // 終わった週は、8週ぶん選べるように残す
 const NG = /売上|日販|日商|荒利|粗利|利益|原価|客単価|人件費|パート代|人員|人時|時給|シフト|MH|AICO|目標|予算|計画との差|計画より|廃棄|発注/;
@@ -32,7 +33,8 @@ const KATA = {
       date: 's', one: 's', k: 'n',                                                // 日・ひとこと・1日の客数
       H: [['n']],                                                                // 24時間の［予測の客数, ふだんの客数］
       sky: 's', by: [{ sky: 's', pop: 'n', rain: 'n', snow: 'n' }], sun: ['n'],  // 天気（6時間ごと）・日の出と日の入り
-      f: [{ name: 's', dir: 's', kind: 's', conf: 'n', r: [['n']] }],            // 起きる事と、その時間
+      uc: { f: ['s'], b: 'n', L: [{ n: 's', v: 'n', m: 's', c: 's', h: ['n'] }] },   // 客数の計算の元：ふだんの日・足し引き（名前・人数・情報の元・計算・時間ごと）
+      f: [{ name: 's', dir: 's', kind: 's', conf: 'n', r: [['n']], m: 's', y: 's', s: 's' }],   // 起きる事と、その時間・情報の元・理由・分かっている人数
       p: [{ f: ['n'], hr: 's', ak: ['n'] }],                                     // 場所ごとの、起きる事・開いている時間
       dia: [['x']],                                                              // 列車・バス
       kei: { top: [KE1()], down: [{ u: ['s'], w: 's', t: ['n'] }], hoka: [KE1()] }   // 売れやすい傾向（言葉だけ。個数・割合は無い）
@@ -108,6 +110,7 @@ function taba(dir, week, src, memo = () => {}) {
   const Y = rd(path.join(dir, '予測', week + '.json')), G = rd(path.join(dir, '外部', week + '.json')), J = fs.existsSync(jf) ? rd(jf) : null;
   if (Y.week !== week || G.week !== week || (J && J.week !== week)) throw new Error('名前と中身の週がちがう');
   let cut = 0; const KEI = keiko(dir, week, memo);
+  const SOTO = /冊子|お店づくり|社外秘|本部|計画基盤|ミル|ソロ|[a-z]+_data|\.(json|csv)/i, dashi = (t, n) => typeof t === 'string' && !ng(t) && !SOTO.test(t) ? t.slice(0, n) : '';   // 情報の元と理由：出せない所は空にする（その件だけ）
   const ok = t => { if (typeof t !== 'string') return ''; if (ng(t)) { cut++; return ''; } return t; };
   const out = { week, stores: {} };
   for (const s of SID) {
@@ -133,11 +136,13 @@ function taba(dir, week, src, memo = () => {}) {
         const H = K.hours(d), g = K.gai(d.date), w = g.weather || {}, key = md(d.date), sum = q => H.reduce((a, x) => a + x[q], 0);
         if (!H || H.length !== 24 || H.some((x, i) => x.h !== i || !(x.ki >= 0) || !(x.bi >= 0)) || sum('ki') !== d.kyaku || sum('bi') !== d.base.kyaku) throw new Error('時間別の客数が、1日の客数と合わない');
         const F = g.factors.filter(x => ok(x.name));
+        let uc = null; try { uc = uchiwake(d, H, w, ng); if (ng(JSON.stringify(uc))) throw new Error('計算の元：出さない言葉'); } catch (e) { uc = null; memo(`× 予測 ${week}週 ${s} ${key}：計算の元だけ抜いて送ります（${kakusu(e)}）`); }
         return {
           date: d.date, one: ok(g.one), k: num(d.kyaku), H: H.map(x => [x.ki, x.bi]),
           sky: ok(w.sky), by: (w.byTime || []).map(x => ({ sky: ok(x.sky), pop: num(x.pop), rain: num(x.rainMm), snow: num(x.snowCm) })),
           sun: (w.sun || ['7:00', '16:44']).map(t => K.tjM(t)),
-          f: F.map(x => ({ name: x.name, dir: ['up', 'down'].includes(x.dir) ? x.dir : 'mix', kind: ok(x.kind), conf: num(x.conf) || 1, r: K.jikoku1(x).map(r => [r[0], r[1]]) })),
+          f: F.map(x => ({ name: x.name, dir: ['up', 'down'].includes(x.dir) ? x.dir : 'mix', kind: ok(x.kind), conf: num(x.conf) || 1, r: K.jikoku1(x).map(r => [r[0], r[1]]), m: dashi(x.src, 80), y: dashi(x.why, 160), s: num(x.people) === null ? '' : dashi(x.people.toLocaleString('ja-JP') + '人', 20) })),
+          ...(uc && { uc }),
           p: P.map(p => {
             const re = p.match && new RegExp(p.match), ht = p.shop && HT.find(q => q.shop === p.shop), hr = ht ? ok(ht[key]) : '';
             return { f: re ? F.flatMap((x, i) => re.test(x.name) ? [i] : []) : [], hr, ak: K.aki(hr) };
@@ -182,7 +187,7 @@ function tsukuru(dir, now, log) {
 function shirushi(dir, now) {
   const files = [path.join(dir, 'kiban.js'), ...['data/keiei_data.js', ...MISE.KEIEI].map(f => path.join(dir, '..', f)), ...SID.map(s => path.join(dir, '地図', s + '.json')),
     ...weeksOf(dir, now).flatMap(w => ['予測', '外部', '時間', '傾向'].map(d => path.join(dir, d, w + '.json')))];
-  return sha(fs.readFileSync(__filename)) + sha(fs.readFileSync(require.resolve('./yosoku-mise.cjs'))) + files.map(f => { const s = fs.statSync(f, { throwIfNoEntry: false }); return '|' + (s ? s.size + ':' + Math.round(s.mtimeMs) : '-'); }).join('');
+  return sha(fs.readFileSync(__filename)) + sha(fs.readFileSync(require.resolve('./yosoku-mise.cjs'))) + sha(fs.readFileSync(require.resolve('./yosoku-moto.cjs'))) + files.map(f => { const s = fs.statSync(f, { throwIfNoEntry: false }); return '|' + (s ? s.size + ':' + Math.round(s.mtimeMs) : '-'); }).join('');
 }
 
 // 計算は別のプロセスでして、終わらない時は止める（mill-send が終わらないと、次の回の FF の送りが動かないため）

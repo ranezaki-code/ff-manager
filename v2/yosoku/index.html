@@ -117,6 +117,11 @@ h1{font-size:21px;line-height:1.35;margin:4px 0 8px}h1 small{font-size:16px;marg
 @media(max-width:620px){.en{font-size:11px}.dsel .en{display:block;margin:0;font-size:10px;line-height:1.1}.pin:not(.me) .en{display:none}.pin.me .en{font-size:9px}}
 /* スマホの日のボタンは幅が足りないので、計画との差は下の表だけに出す */
 @media(max-width:620px){.dsel button u+u{display:none}}
+/* 客数の「＋◯人」の計算の元（2027-01-02 れんさん「どのリサーチの情報から何人と導き出されてるのか」） */
+.u1{margin-top:8px;border-left:3px solid var(--line);padding-left:10px}.u1 div{display:grid;grid-template-columns:54px minmax(0,1fr);gap:0 6px;font-size:14.5px;line-height:1.4;padding:2px 0}.u1 b{text-align:right;font-variant-numeric:tabular-nums}.u1 button{min-height:44px;color:var(--blue);font-weight:700;font-size:14.5px;text-decoration:underline;text-underline-offset:3px}
+.uc{margin-top:16px;border-top:2px solid var(--line);padding-top:10px;scroll-margin-top:12px}.uc h2{font-size:18px}.uc ul{list-style:none;margin:6px 0 10px}.uc .r{display:grid;grid-template-columns:86px minmax(0,1.5fr) minmax(0,1fr);gap:0 16px;padding:9px 6px;border-bottom:1px solid #e1e9f2;align-items:baseline}.uc .r>strong{font-size:22px;line-height:1.25;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.uc .r>strong i{font-style:normal;font-size:13px;margin-left:1px}.uc .r b{display:block;font-size:16.5px;line-height:1.4}.uc .r p{font-size:14px;line-height:1.5;color:var(--sub)}.uc .r .m{font-size:14.5px;line-height:1.5;color:var(--ink)}.uc .r .m i{font-style:normal;font-size:12px;font-weight:700;color:var(--blue);border:1px solid #a9c9ea;border-radius:4px;padding:0 5px;margin-right:6px}.uc .r.s{background:var(--wash)}.uc .r.g{background:var(--wash);border-bottom:0;border-top:2px solid var(--blue)}.uc .r.g>strong{color:var(--blue)}
+.uc .no{font-size:15.5px;line-height:1.6;margin:0 0 8px}.uc #y-nuc .r{grid-template-columns:30px minmax(0,1.5fr) minmax(0,1fr)}.uc #y-nuc .r>strong{text-align:center}.uc #y-nuc .kin{color:var(--blue)}.uc #y-nuc .kout,.uc #y-nuc .knon{color:var(--red)}
+@media(max-width:620px){.uc .r{grid-template-columns:64px minmax(0,1fr);gap:0 10px;padding:9px 2px}.uc .r>strong{font-size:19px}.uc .r .m{grid-column:2;margin-top:3px}.uc #y-nuc .r{grid-template-columns:24px minmax(0,1fr)}}
 /* 優先タスク：地図の上に1段。地図はその分だけ低くする（--h） */
 .ys{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:2px 20px;align-items:center;border:1.5px solid var(--blue);border-radius:10px;padding:8px 14px;margin:0 0 10px}.ys[hidden]{display:none}body.ys-on{--h:447px}
 .ys h2{font-size:17px;line-height:1.3;color:var(--blue)}.ys p{font-size:15px;line-height:1.4}.ys p.o{font-size:13px;color:var(--sub)}.ys p.o .en{display:inline;margin-left:6px}
@@ -269,7 +274,7 @@ function draw(keep){
   app.innerHTML='<div class="bar"><div class="wk" role="group" aria-label="週を選ぶ">'+wkBtns()+'</div><div class="st" role="status">'+status()+'</div>'+goBtn('今すぐ更新')+'</div>'
     +'<div class="dsel" role="group" aria-label="日を選ぶ">'+B.days.map(q=>{ const k=q.by.map(z=>z.sky), sky=k.find(z=>/雪/.test(z))||k.find(z=>/雨/.test(z))||k[1]||q.sky; return '<button type="button" data-d="'+esc(q.date)+'" aria-pressed="'+(q===d)+'">'+sora(sky)+'<span><b>'+md(q.date)+'</b>'+dow(q.date)+en(dowE(q.date),1)+(q.date===T?'<em>今日</em>':'')+'<strong>'+yen(q.k)+'<i>人</i></strong>'+uri1(U.find(z=>z.date===q.date))+'</span></button>'; }).join('')+'</div>'
     +'<h1>'+md(d.date)+'（'+dow(d.date)+'）の人の流れ'+(d.one?'<small>'+esc(d.one)+'</small>':'')+en('Customer flow on '+dowE(d.date)+' '+md(d.date))+'</h1>'
-    +'<section class="ys" id="y-ys" hidden></section><section class="day1"><div>'+chizu(B,d)+'</div><div class="side" id="y-side"></div></section>'+kei(d)+(mode?'<section class="hyo" id="y-hyo"></section>':'');
+    +'<section class="ys" id="y-ys" hidden></section><section class="day1"><div>'+chizu(B,d)+'</div><div class="side" id="y-side"></div></section>'+moto(d)+kei(d)+(mode?'<section class="hyo" id="y-hyo"></section>':'');
   X={B,d,m:U.find(z=>z.date===d.date)||null}; document.body.classList.toggle('kei-on',!!$('y-kei')); yusen(); hyo(); move(); window.scrollTo(0,y);
 }
 // 優先タスク（2026-12-30 れんさん「優先タスクっていう名前がいいかも」）：選ぶのはワークスケジュール（amYusen）。ここは今日の画面に名前と理由を出すだけ。押す所は作らない
@@ -291,6 +296,24 @@ function kei(d){
     +(dn?'<div class="ku"><span class="sg">↓ 売れにくい'+en('Slower',1)+'</span>'+dn.u.map(u=>'<b>'+seP(u)+'<span>'+esc(u)+en(seE(u))+'</span></b>').join('')+'<span>'+ji(dn)+'。'+esc(dn.w)+'</span></div>':'')
     +(ho.length?'<button class="go" type="button" data-hk="1" aria-expanded="'+op+'" aria-controls="y-hoka">'+hokaT(op)+'</button><ul id="y-hoka"'+(op?'':' hidden')+'>'+ho.map(one).join('')+'</ul>':'')
     +'<p class="chu">この店のまわりの天気・行事・ほかの店の休みなどから選んでいます。売れ方は世の中の調査や解説が元で、この店の実績ではまだ確かめていません。個数は在庫といつもの売れ方で決めてください。'+en('Chosen from the weather, events and closed shops around this store. Not yet checked with this store\'s sales.')+'</p></section>';
+}
+// ---------- 客数の計算の元：ふだんの客数に、何の情報で何人足し引きしたか（PC の計算の記録をそのまま出す。ここで新しい人数は作らない） ----------
+const sn1=v=>(v<0?'−':v>0?'+':'±')+Math.abs(N(v)), okU=d=>{ const c=d.uc; return c&&Array.isArray(c.L)&&ari(c.b)&&c.L.every(q=>q&&ari(q.v)&&Array.isArray(q.h)&&q.h.length===24&&q.h.every(ari))&&c.b+c.L.reduce((a,q)=>a+q.v,0)===d.k?c:null; };
+function moto1(h,df){   // 右の欄：この時間の ＋◯人 の内訳
+  const c=okU(X.d); if(!c)return ''; const L=c.L.filter(q=>q.h[h]).sort((a,z)=>Math.abs(z.h[h])-Math.abs(a.h[h])); if(c.L.reduce((a,q)=>a+q.h[h],0)!==df)return '';
+  return '<div class="u1">'+L.map(q=>'<div><b class="'+cl(q.h[h])+'">'+sn1(q.h[h])+'人</b><span>'+esc(q.n)+'</span></div>').join('')+'<button type="button" data-mt="1">どの情報から出たかを見る</button></div>';
+}
+let nuc='';   // 「人数を出していない事」を開いている日
+const nucT=(op,n)=>op?'閉じる'+en('Close'):'その '+n+'件と、情報の元を見る'+en('See the '+n+' items and sources');
+function moto(d){
+  const c=okU(d); if(!c)return ''; const w=dow(d.date), df=d.k-c.b, L=c.L.slice().sort((a,z)=>Math.abs(z.v)-Math.abs(a.v)), op=nuc===d.date;
+  const row=(k,v,n,p,m)=>'<li class="r '+k+'"><strong>'+v+'</strong><div><b>'+esc(n)+'</b>'+(p?'<p>'+esc(p)+'</p>':'')+'</div><div class="m">'+(m?'<i>情報の元</i>'+esc(m):'')+'</div></li>';
+  return '<section class="uc" id="y-uc"><h2>この日の客数は、どの情報から何人と出たか'+en('Where the numbers come from',1)+'</h2><ul>'
+    +row('s',yen(c.b)+'<i>人</i>','ふだんの'+w+'曜','直近'+c.f.length+'回（'+c.f.map(String).join('・')+'）の平均','この店のレジの客数')
+    +L.map(q=>row('','<span class="'+cl(q.v)+'">'+sn1(q.v)+'</span><i>人</i>',q.n,q.c,q.m)).join('')
+    +row('g',yen(d.k)+'<i>人</i>',md(d.date)+'（'+w+'）の予測','ふだんの'+w+'曜より '+sn1(df)+'人','')+'</ul>'
+    +(d.f.length?'<p class="no"><b>下の '+d.f.length+'件は調べてありますが、1件ずつの人数は出していません。</b>「これで何人増えた」と言える店の記録が、まだ足りないためです。上の人数にも、1件ずつは足していません。矢印は、増えそうか減りそうかの見立てです。'+en('These were researched, but there is not enough store data yet to say how many customers each one brings.')+'</p>'
+      +'<button class="go" type="button" data-nu="1" aria-expanded="'+op+'" aria-controls="y-nuc">'+nucT(op,d.f.length)+'</button><ul id="y-nuc"'+(op?'':' hidden')+'>'+d.f.map(x=>'<li class="r"><strong class="'+DR(x)+'">'+YA(x)+'</strong><div><b>'+esc(x.name)+'</b>'+(x.y?'<p>'+esc(x.y)+'</p>':'')+'</div><div class="m">'+(x.m?'<i>情報の元</i>'+esc(x.m):'')+(x.s?'<p>元に出ている人数：'+esc(x.s)+'（来店の人数ではありません）</p>':'')+'</div></li>').join('')+'</ul>':'')+'</section>';
 }
 const hokaT=op=>op?'ほかの傾向を閉じる'+en('Close'):'ほかの傾向を見る'+en('More trends');
 function hokaOsu(b){ const op=hoka!==X.d.date; hoka=op?X.d.date:''; b.setAttribute('aria-expanded',op); b.innerHTML=hokaT(op); $('y-hoka').hidden=!op; }
@@ -354,7 +377,7 @@ function move(){
     return '<div class="pin'+(p.id==='eki'?' eki':'')+(o==='x'?' off':'')+(ac[i].length||hr||ds?'':' q')+(p.far?' far':'')+'" style="left:clamp(var(--cx),'+p.x/B.map.w*100+'%,calc(100% - var(--cx)));top:clamp(var(--cy),'+p.y/B.map.h*100+'%,calc(100% - var(--cy)))"><b>'+esc(p.name)+'</b>'+(st?'<em'+(o==='x'?'':' class="o"')+'>'+st+'</em>':'')+(p.far?'<small>'+N(p.km)+'km</small>':'')+ac[i].slice(0,ds?1:2).map(x=>'<span class="'+DR(x)+'">'+esc(x.name)+'</span>').join('')+ds+'</div>'; }).join('')
     +'<div class="pin me" style="left:'+me.x/B.map.w*100+'%;top:'+me.y/B.map.h*100+'%"><b>うちの店'+en('Our store')+'</b><strong>'+N(q[0])+'人</strong></div>';
   const df=q[0]-q[1], ru=d.H.slice(0,h).reduce((a,z)=>a+z[0],0), w=dow(d.date), hb=Math.floor(h/6)*6;
-  $('y-side').innerHTML='<div class="n1"><small>'+h+'時台の客数（予測）'+en('Customers '+h+':00–'+(h+1)+':00 (forecast)')+'</small><strong>'+N(q[0])+'<i>人</i></strong><em class="'+(df<0?'n':df>0?'p':'')+'">'+(df?'ふだんの'+w+'曜より '+(df>0?'+':'−')+Math.abs(df)+'人':'ふだんの'+w+'曜と同じ')+en(df?Math.abs(df)+(df>0?' more':' fewer')+' than a usual '+dowE(d.date):'Same as a usual '+dowE(d.date))+'</em><small>'+h+'時までの合計 '+yen(ru)+'人／1日 '+yen(d.k)+'人'+en(yen(ru)+' before '+h+':00 / '+yen(d.k)+' all day')+'</small></div>'+uriSide(h)
+  $('y-side').innerHTML='<div class="n1"><small>'+h+'時台の客数（予測）'+en('Customers '+h+':00–'+(h+1)+':00 (forecast)')+'</small><strong>'+N(q[0])+'<i>人</i></strong><em class="'+(df<0?'n':df>0?'p':'')+'">'+(df?'ふだんの'+w+'曜より '+(df>0?'+':'−')+Math.abs(df)+'人':'ふだんの'+w+'曜と同じ')+en(df?Math.abs(df)+(df>0?' more':' fewer')+' than a usual '+dowE(d.date):'Same as a usual '+dowE(d.date))+'</em>'+moto1(h,df)+'<small>'+h+'時までの合計 '+yen(ru)+'人／1日 '+yen(d.k)+'人'+en(yen(ru)+' before '+h+':00 / '+yen(d.k)+' all day')+'</small></div>'+uriSide(h)
     +'<div class="n2">'+sora(b.sky)+'<p><b>'+esc(b.sky||'予報なし')+en(soraE(b.sky),1)+'</b><small>'+(b.pop==null?'':'降る確率 '+N(b.pop)+'%')+(sn>=1?'　雪 '+sn+'cm':mm>0?'　雨 '+mm+'mm':'')+'（'+hb+'〜'+(hb+6)+'時）'+en(b.pop==null?'':N(b.pop)+'% chance of rain or snow')+'</small></p></div>'
     +(n?'<p class="n4">'+esc(B.road.name)+' <b>'+yen(n)+'台</b>／1時間'+en('Cars per hour',1)+'</p>':'')
     +'<h2>いま起きている事'+en('Happening now',1)+'</h2>'+(now.length?'<ul>'+now.slice().sort((a,z)=>(z.conf||1)-(a.conf||1)).map(x=>'<li class="'+DR(x)+'"><i>'+YA(x)+'</i>'+esc(x.name)+en(dekiE(x))+'</li>').join('')+'</ul>':'<p class="n4">この時刻に、調べた出来事はありません。'+en('Nothing special at this time.')+'</p>')
@@ -369,6 +392,8 @@ function play(){
 }
 app.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return; const t=b.dataset;
   if(t.pl)return play();
+  if(t.mt){ const e=$('y-uc'); if(e)e.scrollIntoView({behavior:calm.matches?'auto':'smooth'}); return; }
+  if(t.nu){ const op=nuc!==X.d.date; nuc=op?X.d.date:''; b.setAttribute('aria-expanded',op); b.innerHTML=nucT(op,X.d.f.length); $('y-nuc').hidden=!op; return; }
   if(t.go)return update(true);
   if(t.hk)return hokaOsu(b);
   if(t.d){ hoka=''; day=t.d; chosen=true; ima(); return draw(); }
