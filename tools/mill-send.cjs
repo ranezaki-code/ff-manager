@@ -141,5 +141,5 @@ async function main(args, { fetch = globalThis.fetch, home = path.join(os.homedi
   return Object.keys(bad).length || y ? 1 : 0;
 }
 
-module.exports = { main, newest, slim, seal, codeOf, boxOf };
+module.exports = { main, newest, slim, seal, codeOf, boxOf, cloud };
 if (require.main === module) main(process.argv.slice(2)).then(c => { process.exitCode = c; }, e => { console.error('× ' + e.message); process.exitCode = 2; });

@@ -102,6 +102,7 @@ input,select{min-height:44px;padding:8px 10px;border:1.5px solid var(--line);bor
 .chg{background:#fff4cc;border-radius:8px;padding:6px 8px;margin-top:6px;text-align:center;line-height:1.35;font-size:14px}.chg b{display:block;font-size:17px}.chg button{width:100%;margin-top:4px;min-height:48px;border-color:var(--blue);color:var(--blue)}
 .wl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;padding:7px 6px 7px 14px;border-top:1.5px solid var(--line)}.wl:first-child{border:0}.wl .nm{font-size:15px}.wl .nm b{font:700 18px/1 var(--num);margin-left:8px;white-space:nowrap}.wl .sub{line-height:1.4}.wl .text{font-size:14px;color:var(--sub);white-space:nowrap}.wl .pick{color:var(--blue);font-weight:700;padding:4px 8px;font-size:15px;border-color:var(--blue)}.wl.past{background:#f7f9fc}.wl.over{background:var(--redbg)}.wl .dd{min-width:48px;color:var(--blue);padding:4px 0;margin-block:-6px;text-align:left}
 .bulk{width:100%;min-height:58px;font-size:19px;margin-bottom:12px}
+.tdk{box-shadow:0 0 0 2px var(--blue)}.tdk h3{font-size:19px;line-height:1.4}.tdk .tdl{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 0 12px}.tdk .tdl span{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.35}.tdk .tdl img{width:44px;height:44px;object-fit:contain;background:var(--pale);border-radius:6px;flex:none}.tdk .tdb{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.tdk .tdb .main{min-height:60px;padding-inline:24px;font-size:20px;flex:1 1 280px}.tdk .tdb .ato{min-height:60px;min-width:110px}
 .hs{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.hs .card{margin:0;display:flex;flex-direction:column}
 .empty{color:var(--sub);padding:16px;border:1.5px dashed var(--line);border-radius:14px}.empty button{margin-top:10px}
 table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 0 0 1.5px var(--line)}
@@ -176,6 +177,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
 <header class="top"><div class="in"><h1>在庫</h1><div class="tabs" role="tablist" id="top"></div><div class="seg" id="lang" role="group" aria-label="言葉"></div></div></header>
 <main class="work" id="app"><div class="in">
 <div class="say"><div><div class="h2l"><h2 id="state">読み込み中…</h2><div class="nt" id="nt"></div></div><span class="tr" id="stt"></span></div><input id="q" class="find" type="search" placeholder="品名か発注コードで探す" aria-label="品名か発注コードで探す" hidden></div>
+<section id="tdk" class="card pad tdk" hidden></section>
 <div id="who" class="chips" role="group" aria-label="発注担当で切り替える" hidden></div>
 <div class="lay flat" id="lay"><nav class="rail" id="rail" aria-label="分類" hidden></nav><div id="body"></div></div>
 </div></main>
@@ -321,7 +323,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
     if (!flat) rail(t, L);
     const keepX = [...body.querySelectorAll('.chips')].map(e => e.scrollLeft); near1 = t === 'open' ? inSight() : 0; clearTimeout(rt); rest = [];
     body.innerHTML = { open: vOpen, order: vOrder, cost: vCost, loan: vLoan, book: vBook, list: vList, pick: vPick, count: vStep, line: vStep }[t](L); body.querySelectorAll('.chips').forEach((e, n) => { e.scrollLeft = keepX[n] || 0; });
-    if ($('#wv')) wlive(); look(); if (rest.length) rt = setTimeout(fill, 30); if (!$('#toast').hidden) dodge();
+    tdDraw(); if ($('#wv')) wlive(); look(); if (rest.length) rt = setTimeout(fill, 30); if (!$('#toast').hidden) dodge();
   }
   // 「開けたら押す」は、見える所の札から先に描き、残りは下に少しずつ足す（何百品あっても、すぐ押せる）。下に足すだけなので、押す所は動かない
   let rest = [], rt = 0, near1 = 0; const FIRST = 40;
@@ -337,6 +339,48 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
     const n = V.filter(needs).length, A = V.flatMap(i => st(i).wait), on = A.filter(o => o.due === M.addDay(today(), 1)).length, now = V.flatMap(i => st(i).today).length, un = A.filter(o => !o.due).length, od = t === 'order' ? waits(V).filter(w => over(w.o) > M.LATE).length : 0;
     const nt = [od ? `<b class="r">予定の日を何日も過ぎた荷物が ${od}件あります</b>` : '', now ? `今日 ${now}品が届く日です` : '', on ? `明日 ${on}品届きます` : '', un ? `届く日が空の発注が ${un}品あります` : ''].filter(Boolean).join('　'), p = t === 'order' && w ? esc(w) + '：' : '';
     return !L.length ? ['使う品がまだありません', 'No items yet ／ सामान छैन'] : n ? [`${p}発注する物が${n}品あります`, `${n} to order ／ अर्डर गर्ने ${n} वटा`, nt] : [`${p}今、発注する物はありません`, 'Nothing to order now ／ अहिले अर्डर छैन', nt];
+  }
+  // ---------- PC から届いた「台帳に足す品」（2027-01-02 れんさん「せめてボタンワンタップで追加されるようにして」） ----------
+  // 道具＝tools/daicho-send.cjs。「予測」と同じ受け箱・同じ暗号。足すのは、台帳に無い品だけ（今ある品・写真・記録・使う品の選び方は変えない）。
+  // ① 台帳に無い品がある：「◯品を足して、この店で使う」　② もう台帳にあり、この店で使うかをまだ決めていない：「この店でも使う／使わない」。どちらも済んだら出ない
+  let TD = null, tdHide = 0, tdBusy = 0, tdMsg = '';
+  const b64u = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), sha2 = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const IMG = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+  async function todoku() {
+    try {
+      const be = store.be; if (!be || !crypto.subtle || document.hidden) return; const mb = await be.get(store.space + '~x~millbox'); if (!mb) return;
+      const k = JSON.parse(mb.d), code = [...(await sha2(k.pub)).slice(0, 16)].map(b => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[b & 31]).join(''), id = [...await sha2('ff-millbox::' + code)].map(b => b.toString(16).padStart(2, '0')).join('');
+      const pc = await be.get(id + '~dpc'); if (!pc) return; const p = JSON.parse(pc.d); if (TD && TD.t === p.t) return;
+      let v = await store.kv.get('db:tdk').catch(() => null);
+      if (!v || v.t !== p.t) {
+        const g = await be.get(id + '~d~add'); if (!g) return; const e = JSON.parse(g.d), pk = await crypto.subtle.importKey('pkcs8', b64u(k.priv), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['decrypt']);
+        const aes = await crypto.subtle.importKey('raw', await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, pk, b64u(e.k)), 'AES-GCM', false, ['decrypt']);
+        const o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64u(e.iv), additionalData: new TextEncoder().encode(code + '|d|add') }, aes, b64u(e.c))));
+        if (!o || o.week !== 'd|add' || !o.j || !/^[\w-]{1,40}$/.test(o.j.v || '') || !Array.isArray(o.j.items) || !o.j.items.length || o.j.items.length > 60 || o.j.items.some(c => !/^[\w-]{1,20}$/.test(c.id || '') || !c.name || !(c.cat in M.CATS))) return;
+        v = { t: p.t, v: o.j.v, items: o.j.items, photos: Object.fromEntries(Object.entries(o.j.photos || {}).filter(([, d]) => IMG.test(d))) }; if (o.t !== p.t) return;   // 入れかえの途中：次に見る時に受け取る
+        store.kv.set('db:tdk', v).catch(() => {});
+      }
+      TD = v; tdHide = 0; tdMsg = ''; tdDraw();
+    } catch (e) { console.warn('届いた品', e && e.message); }   // 受け取れなくても、ふだんの画面はそのまま
+  }
+  const tdNew = () => TD && BOOK ? TD.items.filter(c => !C[c.id]) : [], tdUse = () => TD && BOOK ? TD.items.filter(c => C[c.id] && cfgOf(c.id).use === undefined) : [];
+  function tdDraw() {
+    const e = $('#tdk'), N = tdNew(), U = N.length ? [] : tdUse(), L = N.length ? N : U, h = tdHide || !L.length || !conf.synced ? '' : `<h3>${N.length ? `台帳に足す品が ${N.length}品 届いています` : `新しく台帳に入った ${U.length}品を、この店でも使いますか`}${N.length ? tr('New items have arrived', 'नयाँ सामान आएको छ') : tr('Use these new items in this store?', 'यी नयाँ सामान यो पसलमा पनि प्रयोग गर्ने?')}</h3>
+      <div class="tdl">${L.slice(0, 12).map(c => `<span>${TD.photos[c.id] ? `<img alt="" src="${TD.photos[c.id]}">` : ''}${esc(c.name)}</span>`).join('')}${L.length > 12 ? `<span>ほか${L.length - 12}品</span>` : ''}</div>${tdMsg ? `<p role="status" class="${tdBusy ? '' : 'warn r'}" style="margin-bottom:10px">${esc(tdMsg)}</p>` : ''}
+      <div class="tdb"><button type="button" class="main" data-a="tdadd"${tdBusy ? ' disabled' : ''}>${N.length ? `${N.length}品を足して、この店で使う` : 'この店で使う'}</button>${N.length ? `<button type="button" class="ato" data-a="tdato"${tdBusy ? ' disabled' : ''}>あとで</button>` : '<button type="button" class="ato" data-a="tdno">使わない</button>'}</div>`;
+    if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } e.hidden = !h;
+  }
+  async function tdAdd() {
+    if (tdBusy) return; const N = tdNew(), ids = (N.length ? N : tdUse()).map(c => c.id); if (!ids.length) return tdDraw(); tdBusy = 1; tdMsg = '足しています…（この画面を閉じないでください）'; tdDraw();
+    try {
+      if (N.length) {
+        const m = await store.be.get(store.space + '~x~daicho'), old = await M.readBook(store); if (!m || !old || JSON.parse(m.d).n !== old.length) throw new Error('今の台帳を読めません');   // 古い台帳を元に書いて、ほかの端末が足した品を消さないように
+        const has = new Set(old.map(c => c.id)), add = N.filter(c => !has.has(c.id));
+        if (add.length) await M.writeBook(store, { v: TD.v + '-' + Date.now().toString(36), items: add, photos: Object.fromEntries(add.filter(c => TD.photos[c.id]).map(c => [c.id, TD.photos[c.id]])) });
+        await book(); if (!BOOK || ids.some(i => !C[i])) throw new Error('台帳に入っていません');
+      }
+      tdBusy = 0; tdMsg = ''; saveAll(ids, { use: true }); draw(); toast(`${ids.length}品を${N.length ? '足しました。' : ''}この店で使えます<br>「開けたら押す」に出ています`);
+    } catch (e) { console.warn('届いた品', e && e.message); tdBusy = 0; tdMsg = '足せませんでした。ネットを確かめて、もう一度押してください。今ある品と記録は変わっていません。'; if (!BOOK) await book(); draw(); }
   }
   const bookIn = '<p id="bookmsg" role="status"></p>';   // ファイルの欄（#bookfile）は、描き直しで入れかわらないように、描く所の外に置く（選んでいる間に描き直すと、選んでも何も起きなかった）
   const noBook = () => bookErr ? `<div class="empty"><h3>台帳を読み込めませんでした</h3><p>${esc(bookErr)}</p><button type="button" data-a="retry">もう一度 読む</button></div>`
@@ -694,6 +738,9 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
     if (D.f !== undefined) { ui.f = D.f; ui.shown = 60; keepUi(); draw(); return; }
     switch (D.a) {
       case 'close': b.closest('dialog').close(); break;
+      case 'tdadd': tdAdd(); break;
+      case 'tdato': tdHide = 1; tdDraw(); break;
+      case 'tdno': { const L = tdUse().map(c => c.id); saveAll(L, { use: false }); draw(); toast(`${L.length}品を、この店では使わない事にしました<br>使う時は「台帳」で選べます`); break; }
       case 'info': info(i); break;
       case 'count': count(i); break;
       case 'log': ui.log = ui.log ? 0 : 1; logI = ''; keepUi(); draw(); scrollTo(0, 0); break;
@@ -802,7 +849,7 @@ dialog{width:min(94vw,520px);max-height:90vh;max-height:90dvh;overflow:auto;bord
   await book(); await load();
   if (!conf.synced) { plain('<p class="empty">ネットにつながっていないため、まだ読み込めていません。つながると、自動で出ます。</p>'); const off = conf.onChange(async () => { if (!conf.synced) return; off(); if (!BOOK) await book(); await load(); live = true; draw(); }); keep(off); }
   else { live = true; draw(); }
-  window.__shomoReady = true;
+  window.__shomoReady = true; if (!conf.synced) { const off = conf.onChange(() => { if (conf.synced) { off(); todoku(); } }); keep(off); } else todoku(); document.addEventListener('visibilitychange', () => { if (!document.hidden) todoku(); }); setInterval(todoku, 6e5);
 })().catch(e => { console.error(e); document.querySelector('#body').innerHTML = '<p class="empty">読み込めませんでした。開き直してください。</p>'; });
 </script>
 </body>
