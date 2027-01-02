@@ -116,6 +116,9 @@ body.has-bottombar #content{padding-bottom:calc(76px + env(safe-area-inset-botto
 .hr-grid{display:flex;flex-wrap:wrap;gap:4px}
 .hr-cell{width:58px;text-align:center}
 .hr-h{font-size:10px;color:#64748b}
+.hr-ext{margin-top:8px;padding:8px 10px;background:#eff6ff;border:1px dashed #60a5fa;border-radius:8px}
+.hr-ext-t{font-size:12px;color:#1e40af;line-height:1.6;margin-bottom:4px}
+.hr-ext-t b{display:inline-block;background:#2563eb;color:#fff;border-radius:6px;padding:0 8px;margin-right:8px}
 .hr-cell input{width:100%;text-align:center;font-size:13px;padding:5px 2px}
 @media (max-width:640px){
   .ji-grid{grid-template-columns:1fr 1fr 1fr}
@@ -663,7 +666,7 @@ html.embedded-in-hub .card:has(button[onclick="resetSetup()"]){display:none!impo
           <div class="overflow-auto"><div id="cust-grid"></div></div>
         </div>
         <div class="card">
-          <div class="section-title" style="margin-bottom:4px">時間帯別購入率（任意） <span style="font-size:11px;font-weight:400;color:var(--gray)">本部データの「時間帯別購入率」をカテゴリごと・1日分ずつ入れると、時間帯ごとの作成数の配分が正確になります（月1回・代表的な日だけでOK。入れた日を貯めて平均します）</span></div>
+          <div class="section-title" style="margin-bottom:4px">時間帯別購入率（任意） <span style="font-size:11px;font-weight:400;color:var(--gray)">本部データの「時間帯別購入率」をカテゴリごと・1日分ずつ入れると、時間帯ごとの作成数の配分と、完売した後に追加で作る数の計算が正確になります（月1回・代表的な日だけでOK。入れた日を貯めて平均します）</span></div>
           <div id="hour-rate-area"></div>
         </div>
       </div>
@@ -1482,22 +1485,22 @@ const I18N = {
     'so2.errNoCust':'この時間帯の客数が 0 です（①実績入力の「曜日別・時間帯別客数」を確認してください）',
     'so2.errNoRate':'これまでの売れ方が 0 のため計算できません',
     'so2.errNoCost':'原価が入っていないため計算できません（②商品設定を確認してください）',
-    'so2.rMake':'追加分が並ぶ {0} から、次の作成分が並ぶ {1} までの客数は約{2}人。これまでの売れ方（今日の完売を入れて {3}人に1個）から、売れそうな数は約{4}個。売れ残りの損（1個 {5}）と売り逃しの損（1個 {6}）を比べて、損がいちばん小さいのは{7}個です。',
-    'so2.rMakeE':'追加分が並ぶ {0} から、売る時間の終わり {1} までの客数は約{2}人。これまでの売れ方（今日の完売を入れて {3}人に1個）から、売れそうな数は約{4}個。売れ残りの損（1個 {5}）と売り逃しの損（1個 {6}）を比べて、損がいちばん小さいのは{7}個です。',
+    'so2.rMake':'追加分が並ぶ {0} から、次の作成分が並ぶ {1} までの客数は約{2}人{8}。これまでの売れ方（今日の完売を入れて {3}人に1個）から、売れそうな数は約{4}個。売れ残りの損（1個 {5}）と売り逃しの損（1個 {6}）を比べて、損がいちばん小さいのは{7}個です。',
+    'so2.rMakeE':'追加分が並ぶ {0} から、売る時間の終わり {1} までの客数は約{2}人{8}。これまでの売れ方（今日の完売を入れて {3}人に1個）から、売れそうな数は約{4}個。売れ残りの損（1個 {5}）と売り逃しの損（1個 {6}）を比べて、損がいちばん小さいのは{7}個です。',
     'so2.rStreak':'この曜日・時間帯は直近4週のうち{0}週 完売しているので、その分も計算に入れています。',
     'so2.rTimePast':'次の作成分が {0} に並ぶ時間帯です（今 {1}）。追加しても売る時間がありません。',
     'so2.rTimePastE':'この作成分を売る時間（{0} まで）を過ぎています（今 {1}）。追加しても売る時間がありません。',
     'so2.rTimeSoon':'{0}分後（{1}）に次の作成分が並びます。追加分が並ぶのは {2}分後（{3}）なので、追加しても売る時間がありません。',
     'so2.rTimeSoonE':'この作成分を売る時間は、あと{0}分（{1} まで）です。追加分が並ぶのは {2}分後（{3}）なので、追加しても売る時間がありません。',
-    'so2.rHead':'追加分が並ぶ {0} から、次の作成分が並ぶ {1} までの客数は約{2}人。売れそうな数は約{3}個（{4}人に1個）で、',
-    'so2.rHeadE':'追加分が並ぶ {0} から、売る時間の終わり {1} までの客数は約{2}人。売れそうな数は約{3}個（{4}人に1個）で、',
+    'so2.rHead':'追加分が並ぶ {0} から、次の作成分が並ぶ {1} までの客数は約{2}人{5}。売れそうな数は約{3}個（{4}人に1個）で、',
+    'so2.rHeadE':'追加分が並ぶ {0} から、売る時間の終わり {1} までの客数は約{2}人{5}。売れそうな数は約{3}個（{4}人に1個）で、',
     'so2.rFewTail':'1個でも売れる見込みは約{0}%。1個作ると売れ残る見込みのほうが大きいためです。',
     'so2.rLossTail':'1個でも売れる見込みは約{0}%です。1個売れ残ると {1}の損、1個売り逃すと {2}の損。{3}作った時の損の見込みは平均 {4}、作らない時は平均 {5}なので、作らないほうが損が小さくなります。',
     'so2.unit1':'1個',
     'so2.unitB':'{0}個（まとめて作る数）',
     'so2.d1':'{0}回目の完売。今日ここまでに売場に出した数：<b>{1}個</b>',
     'so2.d1b':'（最初 {0}＋追加 {1}）',
-    'so2.d2':'並べた {0} 〜 押した {1} の客数：約{2}人',
+    'so2.d2':'並べた {0} 〜 押した {1} の客数：約{2}人{3}',
     'so2.d2b':'└ 前の完売で棚が空だった {0}分（約{1}人）は除く（除く前は約{2}人。買いたくても買えなかった客のため）',
     'so2.d3':'これまでの見込み：{0}人に1個（{1}。重み＝客{2}人ぶん）',
     'so2.d3a':'直近{0}週の定価販売数から',
@@ -1505,12 +1508,14 @@ const I18N = {
     'so2.d4':'見込みどおりなら、今ごろ完売している確率：{0}%',
     'so2.d5':'今日の完売{0}を入れた後：<b>{1}人に1個</b>',
     'so2.d5a':'と直近4週の記録（完売{0}週・余り{1}週）',
-    'so2.d6':'追加分が並ぶ {0} 〜 {1} の客数：約{2}人 → 売れそうな数 約{3}個',
+    'so2.d6':'追加分が並ぶ {0} 〜 {1} の客数：約{2}人{4} → 売れそうな数 約{3}個',
     'so2.d7':'売り逃し1個の損 {0}／売れ残り1個の損 {1}',
     'so2.d7a':'（売れ残りが値引きで売れる見込み {0}%）',
     'so2.d8':'ばらつきの大きさ：{0}',
     'so2.d8a':'（週のデータが足りないので 1）',
     'so2.d8b':'　まとめて作る数：{0}個',
+    'so2.cw':'（時間帯別購入率で直すと約{0}人ぶん）',
+    'so2.d12':'時間帯別購入率：直近{0}日の平均で、客数を1時間ごとに直して計算（入れていない時間はそのまま）。並べてから押すまで {1}人 → {2}人ぶん／追加分を売る間 {3}人 → {4}人ぶん',
     // 「残り◯個」と「残り◯で追加」の目安（2026-10-09）
     'so2.remTitle':'残り◯個（少なくなった）',
     'so2.remDesc':'残っている数を選ぶと、完売を待たずに、今から追加を作り始めるかを出します',
@@ -1526,14 +1531,14 @@ const I18N = {
     'so2.pendBtn':'✓ 作った +{0}（並べた）→ 続ける',
     'so2.noneWait':'今はまだ作りません',
     'so2.whyWait':'今は作らない理由',
-    'so2.rRemMake':'残り{0}個は、追加分が並ぶ {1} までに約{2}個 売れる見込みです（それまでに売り切れる確率 {3}%）。{1}〜{4} の客数は約{5}人で、売れそうな数は約{6}個（{7}人に1個）。今 {8}個 作り始めると損の見込みは平均 {9}、今は作らずに5分ごとに見直す（残りが減ったらもう一度押す・売り切れたら「完売した」で作る）と平均 {10} なので、今作り始めるほうが損が小さいためです。',
+    'so2.rRemMake':'残り{0}個は、追加分が並ぶ {1} までに約{2}個 売れる見込みです（それまでに売り切れる確率 {3}%）。{1}〜{4} の客数は約{5}人{11}で、売れそうな数は約{6}個（{7}人に1個）。今 {8}個 作り始めると損の見込みは平均 {9}、今は作らずに5分ごとに見直す（残りが減ったらもう一度押す・売り切れたら「完売した」で作る）と平均 {10} なので、今作り始めるほうが損が小さいためです。',
     'so2.rRemWait':'今 {0}個 作り始めると損の見込みは平均 {1}、今は作らずに5分ごとに見直す（残りが減ったらもう一度押す・売り切れたら「完売した」で作る）と平均 {2} で、待つほうが損が小さいためです（残り{3}個が、追加分が並ぶ {4} までに売り切れる確率は {5}%）。残りがもっと減ったら、もう一度押してください。売り切れたら「完売した」を押してください。',
     'so2.rRemNone':'残り{0}個と合わせると、{1}〜{2} に売れそうな数（約{3}個・{4}人に1個）に足りる見込みです。{5}作った時の損の見込みは平均 {6}、今は作らずに見直す（売り切れたら「完売した」で作る）時は平均 {7} なので、作らないほうが損が小さいためです。売り切れたら「完売した」を押してください。',
     'so2.d1r':'残り{0}個：今日ここまでに売場に出した数 <b>{1}個</b>、売れた数 <b>{2}個</b>',
     'so2.d4r':'見込みどおりなら、ここまでに売れる数は約{0}個（実際は {1}個）',
     'so2.d5c':'と直近4週の記録（完売{0}週・残り◯個{1}週・余り{2}週）',
     'so2.d5r':'今日の売れ方（残り◯個）{0}を入れた後：<b>{1}人に1個</b>',
-    'so2.d9r':'今〜追加分が並ぶ {0} の客数：約{1}人 → 残り{2}個のうち売れそうな数 約{3}個（その前に売り切れる確率 {4}%）',
+    'so2.d9r':'今〜追加分が並ぶ {0} の客数：約{1}人{5} → 残り{2}個のうち売れそうな数 約{3}個（その前に売り切れる確率 {4}%）',
     'so2.d10r':'損の見込み（平均）：今 {0}個 作り始める {1}／このあと売り切れても作らない {2}',
     'so2.d10w':'／今は作らずに5分ごとに見直す（売り切れたら「完売した」）{0}',
     'so2.d11r':'└ 前に「残り◯個」を押した記録 {0}回も、区切りとして入れています',
@@ -2110,22 +2115,22 @@ const I18N = {
     'so2.errNoCust':'Customer count for this slot is 0 (check the customer table in tab ①)',
     'so2.errNoRate':'No past sales to calculate from',
     'so2.errNoCost':'Cost is not set, so it cannot be calculated (check tab ② Products)',
-    'so2.rMake':'About {2} customers are expected from {0} (extra batch on the shelf) to {1} (next batch on the shelf). At the pace so far (1 sold per {3} customers, including the sell-out today), about {4} more will sell. Comparing the loss from a leftover ({5} each) with the loss from a missed sale ({6} each), making {7} gives the smallest loss.',
-    'so2.rMakeE':'About {2} customers are expected from {0} (extra batch on the shelf) to {1} (end of its selling time). At the pace so far (1 sold per {3} customers, including the sell-out today), about {4} more will sell. Comparing the loss from a leftover ({5} each) with the loss from a missed sale ({6} each), making {7} gives the smallest loss.',
+    'so2.rMake':'About {2} customers{8} are expected from {0} (extra batch on the shelf) to {1} (next batch on the shelf). At the pace so far (1 sold per {3} customers, including the sell-out today), about {4} more will sell. Comparing the loss from a leftover ({5} each) with the loss from a missed sale ({6} each), making {7} gives the smallest loss.',
+    'so2.rMakeE':'About {2} customers{8} are expected from {0} (extra batch on the shelf) to {1} (end of its selling time). At the pace so far (1 sold per {3} customers, including the sell-out today), about {4} more will sell. Comparing the loss from a leftover ({5} each) with the loss from a missed sale ({6} each), making {7} gives the smallest loss.',
     'so2.rStreak':' This day and time slot sold out in {0} of the last 4 weeks, and that is included.',
     'so2.rTimePast':'The next batch is due on the shelf at {0} (now {1}). There is no time left to sell an extra batch.',
     'so2.rTimePastE':'The selling time for this batch ended at {0} (now {1}). There is no time left to sell an extra batch.',
     'so2.rTimeSoon':'The next batch goes on the shelf in {0} min ({1}). The extra batch would be ready in {2} min ({3}), so there is no time left to sell it.',
     'so2.rTimeSoonE':'The selling time for this batch ends in {0} min ({1}). The extra batch would be ready in {2} min ({3}), so there is no time left to sell it.',
-    'so2.rHead':'About {2} customers are expected from {0} to {1}. About {3} more will sell (1 per {4} customers). ',
-    'so2.rHeadE':'About {2} customers are expected from {0} to {1}. About {3} more will sell (1 per {4} customers). ',
+    'so2.rHead':'About {2} customers{5} are expected from {0} to {1}. About {3} more will sell (1 per {4} customers). ',
+    'so2.rHeadE':'About {2} customers{5} are expected from {0} to {1}. About {3} more will sell (1 per {4} customers). ',
     'so2.rFewTail':'The chance of selling even 1 is about {0}%, so 1 extra is more likely to be left over than sold.',
     'so2.rLossTail':'The chance of selling at least 1 is about {0}%. A leftover loses {1} each; a missed sale loses {2} each. Making {3} loses {4} on average and making none loses {5}, so not making is the smaller loss.',
     'so2.unit1':'1',
     'so2.unitB':'{0} (one batch)',
     'so2.d1':'Sold-out #{0}. Put on the shelf so far today: <b>{1}</b>',
     'so2.d1b':' (first {0} + extra {1})',
-    'so2.d2':'Customers from {0} (on shelf) to {1} (tapped): about {2}',
+    'so2.d2':'Customers from {0} (on shelf) to {1} (tapped): about {2}{3}',
     'so2.d2b':'└ excludes {0} min (about {1} customers) when the shelf was empty after the previous sell-out (about {2} before excluding)',
     'so2.d3':'Expected so far: 1 per {0} customers ({1}; weight = {2} customers)',
     'so2.d3a':'from full-price sales of the last {0} week(s)',
@@ -2133,12 +2138,14 @@ const I18N = {
     'so2.d4':'Chance of being sold out by now if sales were as expected: {0}%',
     'so2.d5':'After adding the sell-out today{0}: <b>1 per {1} customers</b>',
     'so2.d5a':' and the last 4 weeks (sold out {0} wk, leftover {1} wk)',
-    'so2.d6':'Customers from {0} to {1}: about {2} → about {3} more will sell',
+    'so2.d6':'Customers from {0} to {1}: about {2}{4} → about {3} more will sell',
     'so2.d7':'Loss per missed sale {0} / per leftover {1}',
     'so2.d7a':' (chance a leftover sells at a discount: {0}%)',
     'so2.d8':'Variability: {0}',
     'so2.d8a':' (not enough weeks of data, so 1)',
     'so2.d8b':'  Batch size: {0}',
+    'so2.cw':' (counts as about {0} after adjusting for hourly purchase rates)',
+    'so2.d12':'Hourly purchase rates: customers are adjusted hour by hour with the average of the last {0} day(s) (hours without a rate are unchanged). On the shelf until tapped: {1} → {2}; while the extra batch sells: {3} → {4}',
     'so2.remTitle':'A few left',
     'so2.remDesc':'Pick how many are left to see whether to start making more now, without waiting for a sell-out',
     'so2.remDescR':'Guide: tap when <b>{0}</b> or fewer are left (making time {1} min, sales as expected)',
@@ -2153,14 +2160,14 @@ const I18N = {
     'so2.pendBtn':'✓ Made +{0} (on the shelf) → continue',
     'so2.noneWait':'Do not make more yet',
     'so2.whyWait':'Why not yet',
-    'so2.rRemMake':'Of the {0} left, about {2} are expected to sell by {1}, when the extra batch is on the shelf (chance of selling out before then: {3}%). About {5} customers are expected from {1} to {4}, so about {6} more will sell (1 per {7} customers). Starting {8} now loses {9} on average; not making now and checking again every 5 minutes (tap again when fewer are left, use "Sold out" when gone) loses {10}, so starting now is the smaller loss.',
+    'so2.rRemMake':'Of the {0} left, about {2} are expected to sell by {1}, when the extra batch is on the shelf (chance of selling out before then: {3}%). About {5} customers{11} are expected from {1} to {4}, so about {6} more will sell (1 per {7} customers). Starting {8} now loses {9} on average; not making now and checking again every 5 minutes (tap again when fewer are left, use "Sold out" when gone) loses {10}, so starting now is the smaller loss.',
     'so2.rRemWait':'Starting {0} now loses {1} on average; not making now and checking again every 5 minutes (tap again when fewer are left, use "Sold out" when gone) loses {2}, so waiting is the smaller loss (chance that the {3} left sell out before {4}: {5}%). When fewer are left, tap again. If they sell out, tap "Sold out".',
     'so2.rRemNone':'With the {0} left, there should be enough for the sales expected from {1} to {2} (about {3}, 1 per {4} customers). Making {5} loses {6} on average; not making now and checking again (using "Sold out" if they sell out) loses {7}, so not making is the smaller loss. If they sell out, tap "Sold out".',
     'so2.d1r':'{0} left: put on the shelf so far today <b>{1}</b>, sold <b>{2}</b>',
     'so2.d4r':'If sales were as expected, about {0} would have sold by now (actual: {1})',
     'so2.d5c':' and the last 4 weeks (sold out {0} wk, a few left {1} wk, leftover {2} wk)',
     'so2.d5r':'After adding today\'s sales so far (a few left){0}: <b>1 per {1} customers</b>',
-    'so2.d9r':'Customers from now to {0} (extra on the shelf): about {1} → of the {2} left, about {3} will sell (chance of selling out before then {4}%)',
+    'so2.d9r':'Customers from now to {0} (extra on the shelf): about {1}{5} → of the {2} left, about {3} will sell (chance of selling out before then {4}%)',
     'so2.d10r':'Expected loss: start {0} now {1} / never make more even after a sell-out {2}',
     'so2.d10w':' / not now, check again every 5 min (then "Sold out") {0}',
     'so2.d11r':'└ Earlier "A few left" records ({0}) are also used as checkpoints',
@@ -2703,22 +2710,22 @@ const I18N = {
     'so2.errNoCust':'यो स्लटको ग्राहक संख्या ० छ (① को ग्राहक डाटा जाँच्नुहोस्)',
     'so2.errNoRate':'पहिलेको बिक्री ० भएकाले गणना सम्भव छैन',
     'so2.errNoCost':'लागत मूल्य नभएकाले गणना सम्भव छैन (② उत्पादन सेटिङ जाँच्नुहोस्)',
-    'so2.rMake':'थप ब्याच शेल्फमा राखिने {0} देखि अर्को ब्याच राखिने {1} सम्म करिब {2} जना ग्राहक आउने अनुमान छ। अहिलेसम्मको बिक्री अनुसार ({3} जनामा १ वटा, आजको बिक्री समाप्त सहित) करिब {4} वटा बिक्ने देखिन्छ। बाँकी रहँदाको घाटा (१ वटा {5}) र बेच्न नपाउँदाको घाटा (१ वटा {6}) तुलना गर्दा, {7} वटा बनाउँदा घाटा सबैभन्दा कम हुन्छ।',
-    'so2.rMakeE':'थप ब्याच शेल्फमा राखिने {0} देखि बेच्ने समय सकिने {1} सम्म करिब {2} जना ग्राहक आउने अनुमान छ। अहिलेसम्मको बिक्री अनुसार ({3} जनामा १ वटा, आजको बिक्री समाप्त सहित) करिब {4} वटा बिक्ने देखिन्छ। बाँकी रहँदाको घाटा (१ वटा {5}) र बेच्न नपाउँदाको घाटा (१ वटा {6}) तुलना गर्दा, {7} वटा बनाउँदा घाटा सबैभन्दा कम हुन्छ।',
+    'so2.rMake':'थप ब्याच शेल्फमा राखिने {0} देखि अर्को ब्याच राखिने {1} सम्म करिब {2} जना{8} ग्राहक आउने अनुमान छ। अहिलेसम्मको बिक्री अनुसार ({3} जनामा १ वटा, आजको बिक्री समाप्त सहित) करिब {4} वटा बिक्ने देखिन्छ। बाँकी रहँदाको घाटा (१ वटा {5}) र बेच्न नपाउँदाको घाटा (१ वटा {6}) तुलना गर्दा, {7} वटा बनाउँदा घाटा सबैभन्दा कम हुन्छ।',
+    'so2.rMakeE':'थप ब्याच शेल्फमा राखिने {0} देखि बेच्ने समय सकिने {1} सम्म करिब {2} जना{8} ग्राहक आउने अनुमान छ। अहिलेसम्मको बिक्री अनुसार ({3} जनामा १ वटा, आजको बिक्री समाप्त सहित) करिब {4} वटा बिक्ने देखिन्छ। बाँकी रहँदाको घाटा (१ वटा {5}) र बेच्न नपाउँदाको घाटा (१ वटा {6}) तुलना गर्दा, {7} वटा बनाउँदा घाटा सबैभन्दा कम हुन्छ।',
     'so2.rStreak':' यो बार र समयमा पछिल्लो ४ हप्तामध्ये {0} हप्ता बिक्री समाप्त भएकाले त्यो पनि गणनामा राखिएको छ।',
     'so2.rTimePast':'अर्को ब्याच {0} मा शेल्फमा राखिने समय भइसक्यो (अहिले {1})। थप बनाए पनि बेच्ने समय छैन।',
     'so2.rTimePastE':'यो ब्याच बेच्ने समय {0} मा सकियो (अहिले {1})। थप बनाए पनि बेच्ने समय छैन।',
     'so2.rTimeSoon':'{0} मिनेटपछि ({1}) अर्को ब्याच शेल्फमा राखिन्छ। थप ब्याच {2} मिनेटपछि ({3}) मात्र तयार हुने भएकाले बेच्ने समय छैन।',
     'so2.rTimeSoonE':'यो ब्याच बेच्ने समय {0} मिनेटपछि ({1}) सकिन्छ। थप ब्याच {2} मिनेटपछि ({3}) मात्र तयार हुने भएकाले बेच्ने समय छैन।',
-    'so2.rHead':'{0} देखि {1} सम्म करिब {2} जना ग्राहक आउने अनुमान छ। करिब {3} वटा बिक्ने देखिन्छ ({4} जनामा १ वटा)। ',
-    'so2.rHeadE':'{0} देखि {1} सम्म करिब {2} जना ग्राहक आउने अनुमान छ। करिब {3} वटा बिक्ने देखिन्छ ({4} जनामा १ वटा)। ',
+    'so2.rHead':'{0} देखि {1} सम्म करिब {2} जना{5} ग्राहक आउने अनुमान छ। करिब {3} वटा बिक्ने देखिन्छ ({4} जनामा १ वटा)। ',
+    'so2.rHeadE':'{0} देखि {1} सम्म करिब {2} जना{5} ग्राहक आउने अनुमान छ। करिब {3} वटा बिक्ने देखिन्छ ({4} जनामा १ वटा)। ',
     'so2.rFewTail':'१ वटा पनि बिक्ने सम्भावना करिब {0}% मात्र छ, त्यसैले १ वटा बनाउँदा बाँकी रहने सम्भावना बढी छ।',
     'so2.rLossTail':'१ वटा भए पनि बिक्ने सम्भावना करिब {0}% छ। १ वटा बाँकी रहँदा {1} घाटा, १ वटा बेच्न नपाउँदा {2} घाटा। {3} बनाउँदा औसत {4} घाटा, नबनाउँदा औसत {5} घाटा — त्यसैले नबनाउँदा घाटा कम हुन्छ।',
     'so2.unit1':'१ वटा',
     'so2.unitB':'{0} वटा (एक ब्याच)',
     'so2.d1':'{0} औं पटक बिक्री समाप्त। आज अहिलेसम्म शेल्फमा राखेको: <b>{1} वटा</b>',
     'so2.d1b':' (सुरुमा {0} + थप {1})',
-    'so2.d2':'राखेको {0} देखि थिचेको {1} सम्मका ग्राहक: करिब {2} जना',
+    'so2.d2':'राखेको {0} देखि थिचेको {1} सम्मका ग्राहक: करिब {2} जना{3}',
     'so2.d2b':'└ अघिल्लो बिक्री समाप्तपछि शेल्फ खाली भएको {0} मिनेट (करिब {1} जना) हटाइएको (हटाउनुअघि करिब {2} जना)',
     'so2.d3':'अहिलेसम्मको अनुमान: {0} जनामा १ वटा ({1}; तौल = {2} जना)',
     'so2.d3a':'पछिल्लो {0} हप्ताको पूर्ण मूल्य बिक्रीबाट',
@@ -2726,12 +2733,14 @@ const I18N = {
     'so2.d4':'अनुमान अनुसार भए अहिलेसम्म बिक्री समाप्त हुने सम्भावना: {0}%',
     'so2.d5':'आजको बिक्री समाप्त{0} राखेपछि: <b>{1} जनामा १ वटा</b>',
     'so2.d5a':' र पछिल्लो ४ हप्ताको रेकर्ड (समाप्त {0} हप्ता, बाँकी {1} हप्ता)',
-    'so2.d6':'{0} देखि {1} सम्मका ग्राहक: करिब {2} जना → करिब {3} वटा बिक्ने',
+    'so2.d6':'{0} देखि {1} सम्मका ग्राहक: करिब {2} जना{4} → करिब {3} वटा बिक्ने',
     'so2.d7':'बेच्न नपाउँदा १ वटाको घाटा {0} / बाँकी रहँदा १ वटाको घाटा {1}',
     'so2.d7a':' (बाँकी रहेको छुटमा बिक्ने सम्भावना {0}%)',
     'so2.d8':'उतारचढाव: {0}',
     'so2.d8a':' (हप्ताको डाटा कम भएकाले 1)',
     'so2.d8b':'  एक ब्याचको संख्या: {0}',
+    'so2.cw':' (समय अनुसारको खरिद दरले मिलाउँदा करिब {0} जना बराबर)',
+    'so2.d12':'समय अनुसारको खरिद दर: पछिल्लो {0} दिनको औसतले हरेक घण्टाको ग्राहक संख्या मिलाइएको (दर नभएको घण्टा जस्ताको तस्तै)। राखेदेखि थिचेसम्म {1} → {2} जना बराबर / थप ब्याच बेच्ने समय {3} → {4} जना बराबर',
     'so2.remTitle':'केही मात्र बाँकी',
     'so2.remDesc':'बाँकी संख्या छान्नुहोस् — बिक्री समाप्त हुन नपर्खी, अहिले थप बनाउन सुरु गर्ने कि देखिन्छ',
     'so2.remDescR':'अनुमान: <b>{0} वटा</b> वा कम बाँकी हुँदा थिच्नुहोस् (बनाउने समय {1} मिनेट, अनुमान अनुसार बिक्री हुँदा)',
@@ -2746,14 +2755,14 @@ const I18N = {
     'so2.pendBtn':'✓ बनाएँ +{0} (राखेँ) → अगाडि',
     'so2.noneWait':'अहिले थप नबनाउनुहोस्',
     'so2.whyWait':'अहिले नबनाउनुको कारण',
-    'so2.rRemMake':'बाँकी {0} वटामध्ये थप ब्याच राखिने {1} सम्म करिब {2} वटा बिक्ने अनुमान छ (त्यसअघि सकिने सम्भावना {3}%)। {1} देखि {4} सम्म करिब {5} जना ग्राहक, करिब {6} वटा बिक्ने ({7} जनामा १ वटा)। अहिले {8} वटा बनाउन सुरु गर्दा औसत {9} घाटा, अहिले नबनाई हरेक ५ मिनेटमा फेरि हेर्दा (कम बाँकी हुँदा फेरि थिच्ने, सकिएपछि "बिक्री समाप्त भयो") औसत {10} घाटा, त्यसैले अहिले सुरु गर्दा घाटा कम।',
+    'so2.rRemMake':'बाँकी {0} वटामध्ये थप ब्याच राखिने {1} सम्म करिब {2} वटा बिक्ने अनुमान छ (त्यसअघि सकिने सम्भावना {3}%)। {1} देखि {4} सम्म करिब {5} जना{11} ग्राहक, करिब {6} वटा बिक्ने ({7} जनामा १ वटा)। अहिले {8} वटा बनाउन सुरु गर्दा औसत {9} घाटा, अहिले नबनाई हरेक ५ मिनेटमा फेरि हेर्दा (कम बाँकी हुँदा फेरि थिच्ने, सकिएपछि "बिक्री समाप्त भयो") औसत {10} घाटा, त्यसैले अहिले सुरु गर्दा घाटा कम।',
     'so2.rRemWait':'अहिले {0} वटा बनाउन सुरु गर्दा औसत {1} घाटा, अहिले नबनाई हरेक ५ मिनेटमा फेरि हेर्दा (कम बाँकी हुँदा फेरि थिच्ने, सकिएपछि "बिक्री समाप्त भयो") औसत {2} घाटा, त्यसैले पर्खँदा घाटा कम (बाँकी {3} वटा {4} अघि सकिने सम्भावना {5}%)। अझ कम बाँकी हुँदा फेरि थिच्नुहोस्। सकिएमा "बिक्री समाप्त भयो" थिच्नुहोस्।',
     'so2.rRemNone':'बाँकी {0} वटाले {1} देखि {2} सम्म बिक्ने अनुमान (करिब {3} वटा, {4} जनामा १ वटा) पुग्छ। {5} बनाउँदा औसत {6} घाटा, अहिले नबनाई फेरि हेर्दा (सकिएमा "बिक्री समाप्त भयो" बाट बनाउने) औसत {7} घाटा, त्यसैले नबनाउँदा घाटा कम। सकिएमा "बिक्री समाप्त भयो" थिच्नुहोस्।',
     'so2.d1r':'बाँकी {0} वटा: आज अहिलेसम्म शेल्फमा राखेको <b>{1} वटा</b>, बिक्री <b>{2} वटा</b>',
     'so2.d4r':'अनुमान अनुसार भए अहिलेसम्म करिब {0} वटा बिक्थ्यो (वास्तविक {1} वटा)',
     'so2.d5c':' र पछिल्लो ४ हप्ताको रेकर्ड (समाप्त {0} हप्ता, केही बाँकी {1} हप्ता, बाँकी रहेको {2} हप्ता)',
     'so2.d5r':'आजको बिक्री (केही मात्र बाँकी){0} राखेपछि: <b>{1} जनामा १ वटा</b>',
-    'so2.d9r':'अहिलेदेखि थप राखिने {0} सम्मका ग्राहक: करिब {1} जना → बाँकी {2} वटामध्ये करिब {3} वटा बिक्ने (त्यसअघि सकिने सम्भावना {4}%)',
+    'so2.d9r':'अहिलेदेखि थप राखिने {0} सम्मका ग्राहक: करिब {1} जना{5} → बाँकी {2} वटामध्ये करिब {3} वटा बिक्ने (त्यसअघि सकिने सम्भावना {4}%)',
     'so2.d10r':'अनुमानित घाटा (औसत): अहिले {0} वटा सुरु {1} / सकिए पनि नबनाउँदा {2}',
     'so2.d10w':' / अहिले नबनाई हरेक ५ मिनेटमा हेर्दा (सकिएपछि "बिक्री समाप्त भयो") {0}',
     'so2.d11r':'└ पहिलेको "केही मात्र बाँकी" रेकर्ड {0} पटक पनि बिन्दुको रूपमा गणनामा छ',
@@ -6448,30 +6457,55 @@ function getSoldOutTotal(pid,dayIdx,slotH){
 
 // ============================================================
 // 時間帯別購入率（本部データ・任意入力）
-//   S.hourRate = { [主カテゴリ]: { 'YYYY-MM-DD': [24個の購入率%（未入力は null）] } }
+//   S.hourRate = { [主カテゴリ]: { 'YYYY-MM-DD': [24個の購入率%（未入力は null）。続けて24個＝追加だけに使う時間（2027-01-02。無い日もある）] } }
 //   入れた日を貯めて直近8件を平均し、作成時間帯ごとの係数（その時間帯の購入率 ÷ カテゴリ全体の購入率）にする。
 //   係数は時間帯配分にだけ効く（週の目標は変えない）。データが無いカテゴリは係数1＝客数比のまま。
+//   2027-01-02 店長「それは夜だけに限らずだよね？」：完売・残り◯個の「追加作成」の計算では、1時間ごとの購入率をそのまま使う（_soHourW）。
+//     そのために、作る時間の外（夜など）の購入率も入れられる（_catExtHours）。その数は追加の計算だけに使い、上の係数・最初に作る数には入れない：
+//     同じ日の配列の 24〜47番目（24＋時）に分けて置く（0〜23番目は今までどおり）。作成時刻の設定を後で変えても、変える前の設定で数える枠・新商品カテゴリでも、混ざらない。
+//     前の版は 0〜23番目しか読まない。夜だけ入れた日は、直近8日の数にも入れない（古い昼の記録を押し出さない）。
 // ============================================================
-function getHourRateAvg(cat){
-  const m=(S.hourRate||{})[mainCatOf(cat)]; if(!m)return null;
-  const dates=Object.keys(m).sort().slice(-8); if(!dates.length)return null;
-  const sum=Array(24).fill(0),n=Array(24).fill(0);
-  dates.forEach(d=>(m[d]||[]).forEach((v,h)=>{ if(v!=null&&v!==''&&isFinite(+v)){sum[h]+=+v;n[h]++;} }));
-  if(!n.some(x=>x))return null;
+function _hrOk(v){ return v!=null&&v!==''&&isFinite(+v); }
+// 直近8日の日付。off＝0：今までの欄（0〜23番目）に数がある日／off＝24：追加だけに使う欄（24〜47番目）に数がある日
+function _hrDates(main,off){
+  const m=(S.hourRate||{})[main]; if(!m)return [];
+  return Object.keys(m).sort().filter(d=>(m[d]||[]).some((v,i)=>_hrOk(v)&&(i>=24)===(off>0))).slice(-8);
+}
+function _hrAvg(main,off){
+  const dates=_hrDates(main,off); if(!dates.length)return null;
+  const m=S.hourRate[main], sum=Array(24).fill(0),n=Array(24).fill(0);
+  dates.forEach(d=>m[d].slice(off,off+24).forEach((v,h)=>{ if(_hrOk(v)){sum[h]+=+v;n[h]++;} }));
   return sum.map((s,h)=>n[h]?s/n[h]:null);
 }
+function getHourRateAvg(cat){ return _hrAvg(mainCatOf(cat),0); }
 function _hourCustWeek(h){ const hh=((h%24)+24)%24; let s=0; for(let d=0;d<7;d++)s+=custEff(d)[hh]||0; return s; }
 function getSlotCoef(cat,slotH){
   const avg=getHourRateAvg(cat); if(!avg)return 1;
-  const cfg=S.catCfg[cat]; if(!cfg)return 1;
-  const wavg=(hs,he)=>{ let num=0,den=0; for(let h=hs;h<he;h++){ const r=avg[((h%24)+24)%24]; if(r==null)continue; const c=_hourCustWeek(h); num+=r*c; den+=c; } return den?num/den:null; };
-  const rg=getCatSlotRange(cat,slotH); if(!rg)return 1;
-  const slotR=wavg(rg[0],rg[1]); if(slotR==null)return 1;
-  let num=0,den=0;
-  cfg.slots.forEach(h=>{ const r=getCatSlotRange(cat,h); if(!r)return; const sr=wavg(r[0],r[1]); if(sr==null)return; let c=0; for(let x=r[0];x<r[1];x++)c+=_hourCustWeek(x); num+=sr*c; den+=c; });
-  const allR=den?num/den:0; if(!allR)return 1;
+  const {slotR,allR}=_slotRates(cat,slotH,avg); if(slotR==null||!allR)return 1;
   return slotR/allR;
 }
+// slotR＝その作成時間帯の範囲の購入率の平均（客数の重み。1つも無ければ null）、allR＝カテゴリ全体の平均
+function _slotRates(cat,slotH,avg){
+  const cfg=S.catCfg[cat]; if(!cfg)return{slotR:null,allR:0};
+  const wavg=(hs,he)=>{ let num=0,den=0; for(let h=hs;h<he;h++){ const r=avg[((h%24)+24)%24]; if(r==null)continue; const c=_hourCustWeek(h); num+=r*c; den+=c; } return den?num/den:null; };
+  const rg=getCatSlotRange(cat,slotH), slotR=rg?wavg(rg[0],rg[1]):null;
+  let num=0,den=0;
+  cfg.slots.forEach(h=>{ const r=getCatSlotRange(cat,h); if(!r)return; const sr=wavg(r[0],r[1]); if(sr==null)return; let c=0; for(let x=r[0];x<r[1];x++)c+=_hourCustWeek(x); num+=sr*c; den+=c; });
+  return{slotR,allR:den?num/den:0};
+}
+// 追加作成の計算で、1時間の客数に掛ける重み（24個）：w_h＝その時間の購入率 ÷ その作成時間帯の購入率の平均 slotR（2027-01-02）
+//   これまでの売れ方 m0（客1人あたり）は、係数 slotR÷allR を掛けた「その時間帯の平均の客」の数なので、平均の何倍買う客かを1時間ごとに掛けると、
+//   客数×w_h×m0 ＝ その時間に売れる見込みになる（二重に掛けない。m0・最初に作る数・発注・予算は変えない）。
+//   購入率が無い時間は 1（今までどおり）。その時間帯に購入率が1つも無い時（係数は 1）は、m0 がカテゴリ全体の平均なので allR で割る。
+//   購入率を入れていないカテゴリ・昼が空で夜だけのカテゴリ（比べる元が無い）・全部の時間が同じ率の時は null＝前の版と同じ計算を通る。
+function _soHourW(cat,slotH){
+  const main=mainCatOf(cat), avg=_hrAvg(main,0); if(!avg)return null;
+  const {slotR,allR}=_slotRates(cat,slotH,avg), base=slotR==null?allR:slotR; if(!(base>0))return null;
+  const ext=_hrAvg(main,24), cv=new Set(_catCoverHours(main));   // 入力欄に出ている物だけを使う（作る時間は上の段、ほかは下の段）
+  const w=avg.map((v,h)=>{ const x=cv.has(h)?v:(ext?ext[h]:null); return x==null?1:Math.max(0,Math.round(x/base*1e9)/1e9); });
+  return w.every(x=>x===1)?null:w;
+}
+function _soRateDays(cat){ const main=mainCatOf(cat); return new Set([..._hrDates(main,0),..._hrDates(main,24)]).size; }   // 計算に使った購入率の日数（画面の説明用）
 // 係数込みの週の総客数（時間帯配分の分母。係数が全部1なら getCatWeekTotal と同じ）
 function getCatWeekTotalWeighted(cat){
   const cfg=S.catCfg[cat]; if(!cfg)return 0; let s=0;
@@ -6802,10 +6836,22 @@ let _hrCat=null,_hrDate=null;
 function _todayStr(){const n=new Date();return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;}
 // そのカテゴリが売っている時間（作成時間帯のカバー範囲の和）
 function _catCoverHours(cat){ const cfg=S.catCfg[cat]; if(!cfg)return []; const set=new Set(); cfg.slots.forEach(h=>{const r=getCatSlotRange(cat,h); if(!r)return; for(let x=r[0];x<r[1];x++)set.add(((x%24)+24)%24);}); return [...set].sort((a,b)=>a-b); }
+// 作る時間の外で、追加分が売場にあることがある時間（_soSellLim と同じ：その日の最後の作成分は、次の日の最初の作成分が並ぶ時刻まで）。朝からの順
+function _catExtHours(cat){
+  const cfg=S.catCfg[cat]; if(!cfg||!cfg.slots.length)return [];
+  const cv=new Set(_catCoverHours(cat)), first=Math.min(...cfg.slots), last=Math.max(...cfg.slots), set=new Set();
+  cfg.slots.forEach(h=>{ const r=getCatSlotRange(cat,h); if(!r)return; const e=h===last?first+24+PREP_HOURS:r[1]+PREP_HOURS; for(let x=h+PREP_HOURS;x<e;x++)if(!cv.has(x%24))set.add(x%24); });
+  return [...set].sort((a,b)=>(a-first+24)%24-(b-first+24)%24);
+}
+// 追加作成の計算に使っているか（入力欄の下の1行）
+function _hrAddText(cat){
+  if(getHourRateAvg(cat))return `追加作成の計算：入れた時間の客数を、購入率で1時間ごとに直して数えます（直近${_soRateDays(cat)}日の平均。空の時間は今までどおり）`;
+  return _hrDates(cat,24).length?'⚠ 下の段（追加作成だけに使う時間）だけでは、比べる元が無いので使えません。上の段も1つ以上入れてください':'';
+}
 function _hrCoefText(cat){
-  const cfg=S.catCfg[cat]; const m=(S.hourRate||{})[cat]||{}; const n=Object.keys(m).length;
+  const cfg=S.catCfg[cat]; const n=_hrDates(cat,0).length;
   if(!cfg||!getHourRateAvg(cat))return 'データが無いので、客数の比だけで配分しています（係数はすべて ×1.00）';
-  return `配分に使っている係数（直近${Math.min(8,n)}日の平均）：`+cfg.slots.map(h=>`${h}時 ×${getSlotCoef(cat,h).toFixed(2)}`).join('　');
+  return `配分に使っている係数（直近${n}日の平均）：`+cfg.slots.map(h=>`${h}時 ×${getSlotCoef(cat,h).toFixed(2)}`).join('　');
 }
 function _hrDatesHtml(cat){
   const dates=Object.keys((S.hourRate||{})[cat]||{}).sort();
@@ -6818,25 +6864,31 @@ function renderHourRate(){
   if(!_hrCat||!cats.includes(_hrCat))_hrCat=cats[0];
   if(!_hrDate)_hrDate=_todayStr();
   const cur=(((S.hourRate||{})[_hrCat])||{})[_hrDate]||[];
-  const hours=_catCoverHours(_hrCat);
+  const hours=_catCoverHours(_hrCat), ext=_catExtHours(_hrCat);
+  const cell=(h,i,o=0)=>`<div class="hr-cell"><div class="hr-h">${h}時</div><input type="text" inputmode="decimal" id="hr-${i}" value="${cur[h+o]!=null?cur[h+o]:''}" placeholder="%" onfocus="this.select()" onkeydown="hrKeyNav(event,${i})" onchange="setHourRate(${h+o},this.value)"></div>`;
   el.innerHTML=`
     <div class="cc-sec" style="margin-bottom:8px">
       ${cats.map(c=>`<button type="button" class="cc-mini ${c===_hrCat?'on':''}" onclick="hrSetCat('${c}')">${tCat(c)}</button>`).join('')}
       <span class="cc-sub" style="margin-left:6px">日付</span><input type="date" value="${_hrDate}" style="width:auto;padding:4px 6px;font-size:12px" onchange="hrSetDate(this.value)">
     </div>
-    <div class="cc-sub" style="margin-bottom:4px">${tCat(_hrCat)}が売っている時間だけ表示。本部画面の購入率（%）をそのまま入力。Enter／→で次の時間へ</div>
-    <div class="hr-grid">${hours.map((h,i)=>`<div class="hr-cell"><div class="hr-h">${h}時</div><input type="text" inputmode="decimal" id="hr-${i}" value="${cur[h]!=null?cur[h]:''}" placeholder="%" onfocus="this.select()" onkeydown="hrKeyNav(event,${i})" onchange="setHourRate(${h},this.value)"></div>`).join('')}</div>
+    <div class="cc-sub" style="margin-bottom:4px">${tCat(_hrCat)}を作る時間。最初に作る数の配分と、追加作成の計算に使います。本部画面の購入率（%）をそのまま入力。Enter／→で次の時間へ</div>
+    <div class="hr-grid">${hours.map((h,i)=>cell(h,i)).join('')}</div>
+    ${ext.length?`<div class="hr-ext"><div class="hr-ext-t"><b>追加作成だけに使う時間</b>完売した後に追加で作る数の計算だけに使います。最初に作る数は変わりません（空のままでもOK）</div>
+      <div class="hr-grid">${ext.map((h,i)=>cell(h,hours.length+i,24)).join('')}</div></div>`:''}
     <div class="cc-sec" style="margin-top:8px"><span class="cc-sub">保存済みの日：</span><span id="hr-dates">${_hrDatesHtml(_hrCat)}</span></div>
-    <div id="hr-coef" style="margin-top:8px;font-size:12px;color:${getHourRateAvg(_hrCat)?'#1d4ed8':'#94a3b8'}">${_hrCoefText(_hrCat)}</div>`;
+    <div id="hr-coef" style="margin-top:8px;font-size:12px;color:${getHourRateAvg(_hrCat)?'#1d4ed8':'#94a3b8'}">${_hrCoefText(_hrCat)}</div>
+    <div id="hr-add" style="margin-top:4px;font-size:12px;color:${getHourRateAvg(_hrCat)?'#1d4ed8':'#b45309'}">${_hrAddText(_hrCat)}</div>`;
 }
 function hrSetCat(c){ _hrCat=c; renderHourRate(); }
 function hrSetDate(d){ if(!d)return; _hrDate=d; renderHourRate(); }
+// h＝配列の番号（0〜23：今までの欄／24〜47：追加だけに使う欄の 24＋時）
 function setHourRate(h,raw){
   const s=toHalf(String(raw||'')).replace('%','').trim();
   if(!S.hourRate)S.hourRate={};
   if(!S.hourRate[_hrCat])S.hourRate[_hrCat]={};
   if(!Array.isArray(S.hourRate[_hrCat][_hrDate]))S.hourRate[_hrCat][_hrDate]=Array(24).fill(null);
-  const v=s===''?null:parseFloat(s);
+  const v=s===''?null:parseFloat(s), row=S.hourRate[_hrCat][_hrDate];
+  while(row.length<=h)row.push(null);   // 穴を作らない（保存先が空の欄を受け取らないため）
   S.hourRate[_hrCat][_hrDate][h]=(v==null||isNaN(v))?null:v;
   if(S.hourRate[_hrCat][_hrDate].every(x=>x==null))delete S.hourRate[_hrCat][_hrDate];
   if(!Object.keys(S.hourRate[_hrCat]).length)delete S.hourRate[_hrCat];
@@ -6844,6 +6896,7 @@ function setHourRate(h,raw){
   // 入力欄は作り直さず（Enterで次へ進むフォーカスを保つ）、日付一覧と係数の表示だけ更新
   const dl=document.getElementById('hr-dates'); if(dl)dl.innerHTML=_hrDatesHtml(_hrCat);
   const co=document.getElementById('hr-coef'); if(co){ co.textContent=_hrCoefText(_hrCat); co.style.color=getHourRateAvg(_hrCat)?'#1d4ed8':'#94a3b8'; }
+  const ad=document.getElementById('hr-add'); if(ad){ ad.textContent=_hrAddText(_hrCat); ad.style.color=getHourRateAvg(_hrCat)?'#1d4ed8':'#b45309'; }
   if(currentTab===3)renderProdDayContent(currentProdDay);
 }
 function hrDeleteDate(d){
@@ -11617,8 +11670,8 @@ function getSoldOutEvents(pid,dayIdx,slotH){
   const k=`${dayIdx}_${slotH}_${pid}`;
   return (S.soldOuts||{})[k]||[];
 }
-// 客数表から [hs, he) の客数合計を返す（小数時刻対応・翌日ラップ対応）
-function getCustHoursRange(dayIdx,hs,he){
+// 客数表から [hs, he) の客数合計を返す（小数時刻対応・翌日ラップ対応）。W（省略可・24個）＝1時間ごとの重み（_soHourW）。渡した時は「購入率で直した客数」
+function getCustHoursRange(dayIdx,hs,he,W){
   if(he<=hs)return 0;
   let total=0;
   let h=hs;
@@ -11629,7 +11682,7 @@ function getCustHoursRange(dayIdx,hs,he){
     const frac=segEnd-h;
     const di=wholeH<24?dayIdx:(dayIdx+1)%7;
     const hh=wholeH<24?wholeH:wholeH-24;
-    total+=(custEff(di)[hh]||0)*frac;
+    total+=W?(custEff(di)[hh]||0)*W[hh]*frac:(custEff(di)[hh]||0)*frac;
     h=segEnd;
   }
   return total;
@@ -12209,18 +12262,24 @@ function calcSoldOutSuggestion(pid,dayIdx,slotH,nowH,leadMin,shelfAt,remain){
     const a=Math.max(displayStart,e.noticedAt), z=Math.min(nowH,(e.added||0)>0?shelfOf(i):zeroEnd(i)); if(z>a)gaps.push([a,z]); });
   gaps.sort((u,v)=>u[0]-v[0]);
   const merged=[]; gaps.forEach(g=>{ const l=merged[merged.length-1]; if(l&&g[0]<=l[1])l[1]=Math.max(l[1],g[1]); else merged.push(g.slice()); });
-  const n1Raw=getCustHoursRange(dayIdx,displayStart,nowH);
-  const emptyCust=merged.reduce((s,g)=>s+getCustHoursRange(dayIdx,g[0],g[1]),0);
+  // 客数は2通り（2027-01-02）：N＝本当の人数（画面・記録用）、Nw＝購入率で直した客数（計算用。_soHourW が無い時は N と同じ）
+  let W=_soHourW(p.category,slotH);
+  const N=(a,z)=>getCustHoursRange(dayIdx,a,z), Nw=(a,z)=>getCustHoursRange(dayIdx,a,z,W);
+  const n1Of=(f,T)=>Math.max(0,f(displayStart,T)-merged.reduce((s,g)=>s+f(g[0],Math.min(g[1],T)),0));
+  if(W&&!(n1Of(Nw,nowH)>1e-6&&Nw(displayStart,slotEnd)>1e-6))W=null;   // 率が 0% の時間だけで売り切れた（0人に売れた事になる）時は、率を使わない
+  const n1Raw=N(displayStart,nowH);
+  const emptyCust=merged.reduce((s,g)=>s+N(g[0],g[1]),0);
   const emptyMin=Math.round(merged.reduce((s,g)=>s+(g[1]-g[0]),0)*60);
   const n1=Math.max(0,n1Raw-emptyCust);
-  const n2_1=readyAt1<sellEnd?getCustHoursRange(dayIdx,readyAt1,sellEnd):0;
-  const Ncell=getCustHoursRange(dayIdx,displayStart,slotEnd);
+  const n1w=W?n1Of(Nw,nowH):n1;
+  const n2_1=readyAt1<sellEnd?Nw(readyAt1,sellEnd):0;
+  const Ncell=N(displayStart,slotEnd);
   if(!(n1>0)||!(Ncell>0))return{error:t('so2.errNoCust')};
-  const M=_soModel(p,dayIdx,slotH,base,Ncell);
+  const M=_soModel(p,dayIdx,slotH,base,Ncell,W,W?Nw(displayStart,slotEnd):Ncell);
   if(M.error)return{error:M.error};
   const {m0,m0Src,weeks,phi,b,past,pastSo,pastLo,pastRem,cu,co,h,coNote,B}=M;
   // 同じマスで前に「残り◯個」を押した記録＝今日の観測の区切り（その時までの客数・売れた数）。2026-10-09
-  const n1At=T=>Math.max(0,getCustHoursRange(dayIdx,displayStart,T)-merged.reduce((s,g)=>s+getCustHoursRange(dayIdx,g[0],Math.min(g[1],T)),0));
+  const n1At=T=>n1Of(Nw,T);
   const chk0=events.filter(e=>e&&e.v===2&&e.remain>0&&typeof e.noticedAt==='number'&&e.noticedAt<nowH).map(e=>({n1:n1At(e.noticedAt),sold:(e.made||0)-e.remain,at:e.noticedAt,remain:e.remain})).sort((u,v)=>u.at-v.at);   // 時刻の順（2台で同時に記録すると、並びが時刻の順でないことがある。2026-10-09）
   //   同じ時刻（noticedAt は 3.6秒単位）の記録が2つ以上ある時は、残りの少ない方（売れた数が多い＝新しい情報）を1つだけ使う。
   //   残りの違う2つを両方入れると「0人の間に◯個売れた」になって事後が0になり、「作らない・0円」と出ていた（2026-10-09 おたすけの検算）
@@ -12229,25 +12288,28 @@ function calcSoldOutSuggestion(pid,dayIdx,slotH,nowH,leadMin,shelfAt,remain){
   if(rem>Q-soldBefore)return{error:_soT('so2.errRemainMax',Q-soldBefore)};
   const t0=(typeof performance!=='undefined')?performance.now():0;
   let core, nA=0;
-  if(rem===0&&!chk.length&&!(LT.cap<Infinity)) core=soCalcCore({Q,n1,n2:n2_1,m0,b,phi,past,cu,co,B});   // 完売（残り0）＝今までの計算そのまま
+  if(rem===0&&!chk.length&&!(LT.cap<Infinity)) core=soCalcCore({Q,n1:n1w,n2:n2_1,m0,b,phi,past,cu,co,B});   // 完売（残り0）＝今までの計算そのまま
   else {
-    nA=readyAt1<sellEnd?getCustHoursRange(dayIdx,nowH,readyAt1):getCustHoursRange(dayIdx,nowH,sellEnd);
-    core=soCalcCore2({Q,n1,n2:n2_1,m0,b,phi,past,cu,co,B,r:rem,chk,nA,wait:()=>soWaitGrid(dayIdx,nowH,sellEnd,LT)});
+    nA=readyAt1<sellEnd?Nw(nowH,readyAt1):Nw(nowH,sellEnd);
+    core=soCalcCore2({Q,n1:n1w,n2:n2_1,m0,b,phi,past,cu,co,B,r:rem,chk,nA,wait:()=>soWaitGrid(dayIdx,nowH,sellEnd,LT,W)});
   }
   if(core.error)return{error:t('so2.errOrder')};   // 記録の並びが合わない（後の記録の残りの方が多い）。2026-10-09
   const cyc=core.cyc||1, leadUsed=cyc>1?LT.lt(nowH,cyc):lead1;   // 出した数を作る回数での作る時間
-  const readyAt=nowH+leadUsed/60, n2=cyc>1?(core.nB||0):n2_1;
+  const readyAt=nowH+leadUsed/60, n2w=cyc>1?(core.nB||0):n2_1, nAw=core.nA!=null?core.nA:nA;
+  const n2=W?(readyAt<sellEnd?N(readyAt,sellEnd):0):n2w, nAraw=W?N(nowH,Math.max(nowH,Math.min(readyAt,sellEnd))):nAw;   // 画面・記録は本当の人数
   const ms=(typeof performance!=='undefined')?performance.now()-t0:0;
-  const r={p,pid,dayIdx,slotH,nowH,leadMin:LM?Math.round(leadUsed):leadMin,leadSrc:LM?'auto':'pick',leadInfo:LM?soLeadParts(LM,dayIdx,nowH,cyc):null,cyc,readyAt,displayStart,displayPlan,shelfIn,shelfPlan,doneUsed,slotEnd,sellEnd,endNext,base,prevAdded,Q,n1,n1Raw,emptyCust,emptyMin,n2,Ncell,m0,m0Src,weeks,phi,phiDf:M.phiDf,b,
+  const r={p,pid,dayIdx,slotH,nowH,leadMin:LM?Math.round(leadUsed):leadMin,leadSrc:LM?'auto':'pick',leadInfo:LM?soLeadParts(LM,dayIdx,nowH,cyc):null,cyc,readyAt,displayStart,displayPlan,shelfIn,shelfPlan,doneUsed,slotEnd,sellEnd,endNext,base,prevAdded,Q,n1,n1Raw,emptyCust,emptyMin,n2,Ncell,rate:W?{days:_soRateDays(p.category),w:W}:null,n1w,n2w,nAw,m0,m0Src,weeks,phi,phiDf:M.phiDf,b,
     past,pastSo,pastLo,pastRem,cu,co,h,coNote,B,ms,eventCount:events.length+1,
-    remain:rem,chk,nA:core.nA!=null?core.nA:nA,kind:core.kind||(core.y>0?'make':'none'),yNow:core.yNow,lossNow:core.lossNow,lossWait:core.lossWait,yWait:core.yWait,lostA:core.lostA,pOutA:core.pOutA,soldA:core.soldA,sMean:core.sMean,
+    remain:rem,chk,nA:nAraw,kind:core.kind||(core.y>0?'make':'none'),yNow:core.yNow,lossNow:core.lossNow,lossWait:core.lossWait,yWait:core.yWait,lostA:core.lostA,pOutA:core.pOutA,soldA:core.soldA,sMean:core.sMean,
     suggest:core.y,postMean:core.postMean,priorSO:core.priorSO,predMean:core.predMean,pSell1:core.pSell1,loss0:core.loss0,lossB:core.lossB,lossY:core.lossY};
   r.reason=soReason(r);
   return r;
 }
 // 追加作成の計算に入れる数のうち、その日の事実に関係しない物（これまでの見込み・ばらつき・直近4週の記録・損・まとめ単位）。
 //   「完売した」「残り◯個」の計算と、マスの「残り◯で追加」の目安が同じ物を使う（2026-10-09 に calcSoldOutSuggestion から切り出した。中身は同じ）
-function _soModel(p,dayIdx,slotH,base,Ncell){
+//   W・NcellW＝購入率の重みと、直した客数（無ければ Ncell）。見込みの重み b と直近4週の記録の客数に使う。m0 の分母は本当の人数 Ncell のまま（kCoef がもう入っている。二重に掛けない）
+function _soModel(p,dayIdx,slotH,base,Ncell,W,NcellW){
+  if(!W)NcellW=Ncell;
   const pid=p.id, main=mainCatOf(p.category);
   // これまでの見込み（客1人あたり個数）：計画と同じ出し方（ゆとり・学習は足さない）
   const teika=getRecentAvgTeika(pid,4), wtK=getCatWeekTotalWeighted(p.category);
@@ -12259,7 +12321,7 @@ function _soModel(p,dayIdx,slotH,base,Ncell){
   else { m0=base/Ncell; m0Src='plan'; weeks=1; }
   if(!(m0>0))return{error:t('so2.errNoRate')};
   const disp=soDispersion(p.category), phi=disp.phi;
-  const b=weeks*Ncell/phi;
+  const b=weeks*NcellW/phi;
   // 直近4週の同じマスの記録（完売・余り・残り◯個）
   //   その週の最初の記録が「残り R0 個」（remain>0。2026-10-09）なら：余りの記録なし → n1 人の間にちょうど Q−R0 個 売れた（eq）／余りあり → 需要は Q−R0 以上 Q＋追加 未満（between）
   //   古い記録・完売の記録（remain なし）は今までと同じ
@@ -12274,9 +12336,9 @@ function _soModel(p,dayIdx,slotH,base,Ncell){
       const Aj=has?so.reduce((s,e)=>s+(e.added||0),0):0;
       const R0=has?Math.max(0,Math.round(+so[0].remain||0)):0;
       const isSo=has&&so.some(e=>!(e&&e.remain>0));                     // その週に完売（残り0）の記録があるか（画面の説明用）
-      if(has&&lf){ if(Aj>0||R0>0){past.push(R0>0?{type:'between',Q:Qj,A:Aj,N:Ncell,R0}:{type:'between',Q:Qj,A:Aj,N:Ncell}); if(isSo)pastSo++; else pastRem++; pastLo++;} }
-      else if(has){ if(R0>0)past.push({type:'eq',Q:Qj,R0,N:(so[0].n1>0?so[0].n1:Ncell)}); else past.push({type:'so',Q:Qj,N:(so[0].n1>0?so[0].n1:Ncell)}); if(isSo)pastSo++; else pastRem++; }
-      else { past.push({type:'lo',Q:Qj,N:Ncell}); pastLo++; }
+      if(has&&lf){ if(Aj>0||R0>0){past.push(R0>0?{type:'between',Q:Qj,A:Aj,N:NcellW,R0}:{type:'between',Q:Qj,A:Aj,N:NcellW}); if(isSo)pastSo++; else pastRem++; pastLo++;} }
+      else if(has){ if(R0>0)past.push({type:'eq',Q:Qj,R0,N:(so[0].n1>0?_soPastN1(so[0],w,dayIdx,slotH,W,NcellW/Ncell):NcellW)}); else past.push({type:'so',Q:Qj,N:(so[0].n1>0?_soPastN1(so[0],w,dayIdx,slotH,W,NcellW/Ncell):NcellW)}); if(isSo)pastSo++; else pastRem++; }
+      else { past.push({type:'lo',Q:Qj,N:NcellW}); pastLo++; }
     });
   }
   // 損（2026-10-05 店長の決定「B」：値引きで売れた分も損に数える。全商品に同じ式）
@@ -12293,32 +12355,45 @@ function _soModel(p,dayIdx,slotH,base,Ncell){
   const B=getBatchUnit(p);
   return{m0,m0Src,weeks,phi,phiDf:disp.df,b,past,pastSo,pastLo,pastRem,cu,co,h,coNote,B};
 }
+// 直近4週の記録の n1（並べてから完売までの客数。本当の人数）を、購入率で直した客数にする（2027-01-02）
+//   記録に n1w（押した時に直した客数）があればそれ。無い古い記録は、記録にある時刻（並んだ時刻〜押した時刻）とその週の客数から「直した÷直す前」の割合を今の購入率で出して掛ける。
+//     そのまま使うと、率の高い時間に売り切れた記録は少なすぎる人数（よく売れると見すぎ）、低い時間は逆になる。この時間帯ぜんぶの割合を掛けても、どの時間に売れたかの分が残る。
+//     時刻は古い記録にもあるので、残る偏りは「その週と今の購入率のちがい」だけ。時刻の無い記録は、この時間帯ぜんぶの割合 cellK で代える。
+function _soPastN1(e,wk,dayIdx,slotH,W,cellK){
+  if(!W)return e.n1;
+  if(e.n1w>0)return e.n1w;
+  const a=typeof e.shelfAt==='number'?e.shelfAt:slotH+PREP_HOURS, z=e.noticedAt;
+  const k=row=>{ let s=0,sw=0; for(let x=a;x<z;){ const wh=Math.floor(x), q=Math.min(z,wh+1), c=((row(wh<24?dayIdx:(dayIdx+1)%7)||[])[wh%24]||0)*(q-x); s+=c; sw+=c*W[wh%24]; x=q; } return s>0?sw/s:0; };
+  const r=(typeof z==='number'&&isFinite(z)&&z>a&&z<a+48)?(k(_soCustTbl(wk))||k(custEff)):0;
+  return e.n1*(r>0?r:(cellK>0?cellK:1));
+}
 // ③の目盛り：今 t0 から 5分ごとに、販売の終わり E まで。c＝今からの客数、g＝時刻、lead＝その時刻から作り始めて並ぶまでの客数（E まで）、n2＝追加分が並んでから E までの客数
 //   lead・n2 は 1回で作る時。at(j,c)＝時点 j（0＝今）に c 回に分けて作り始めた時の {nA:並ぶまでの客数, nB:並んでから E までの客数}
 //   leadMin＝分（クルーが選んだ数。回数で変わらない）か {lt:(時刻,回数)→分, cap:1回に作れる数}（2026-10-09 D）
-function soWaitGrid(dayIdx,t0,E,leadMin){
+//   W＝購入率の重み（省略可）。客数は全部「直した客数」になる。混み具合（LT.lt）は本当の人数のまま
+function soWaitGrid(dayIdx,t0,E,leadMin,W){
   const LT=(typeof leadMin==='number')?{lt:()=>leadMin,cap:Infinity}:leadMin;
   const c=[0], g=[t0], lead=[], n2=[];
   for(let j=1;j<=2000;j++){
     const gj=Math.min(t0+j*SO_WAIT_STEP,E), L=LT.lt(gj,1)/60;
-    g.push(gj); c.push(getCustHoursRange(dayIdx,t0,gj)); lead.push(getCustHoursRange(dayIdx,gj,Math.min(gj+L,E))); n2.push(gj+L<E?getCustHoursRange(dayIdx,gj+L,E):0);
+    g.push(gj); c.push(getCustHoursRange(dayIdx,t0,gj,W)); lead.push(getCustHoursRange(dayIdx,gj,Math.min(gj+L,E),W)); n2.push(gj+L<E?getCustHoursRange(dayIdx,gj+L,E,W):0);
     if(gj>=E)break;
   }
   const memo=new Map();
   const at=(j,cy)=>{ if(cy===1&&j>=1)return{nA:lead[j-1],nB:n2[j-1]};
     const key=j*100+cy; let v=memo.get(key); if(v)return v;
     const gj=g[j], L=LT.lt(gj,cy)/60;
-    v={nA:getCustHoursRange(dayIdx,gj,Math.min(gj+L,E)),nB:gj+L<E?getCustHoursRange(dayIdx,gj+L,E):0}; memo.set(key,v); return v; };
+    v={nA:getCustHoursRange(dayIdx,gj,Math.min(gj+L,E),W),nB:gj+L<E?getCustHoursRange(dayIdx,gj+L,E,W):0}; memo.set(key,v); return v; };
   return{c,g,lead,n2,cap:(LT.cap>0)?LT.cap:Infinity,at};
 }
 // 客数が hs から数えて T 人になる時刻（tMax までに届かなければ null）。getCustHoursRange の逆
-function _soTimeAtCust(dayIdx,hs,T,tMax){
+function _soTimeAtCust(dayIdx,hs,T,tMax,W){
   if(!(T>0))return hs;
   let h=hs, acc=0;
   for(let g=0;g<200&&h<tMax;g++){
     const wholeH=Math.floor(h), segEnd=Math.min(tMax,wholeH+1);
     const di=wholeH<24?dayIdx:(dayIdx+1)%7, hh=wholeH<24?wholeH:wholeH-24;
-    const rate=custEff(di)[hh]||0, seg=rate*(segEnd-h);
+    const rate=W?(custEff(di)[hh]||0)*W[hh]:custEff(di)[hh]||0, seg=rate*(segEnd-h);
     if(rate>0&&acc+seg>=T)return h+(T-acc)/rate;
     acc+=seg; h=segEnd;
   }
@@ -12459,19 +12534,20 @@ function _soRpInputs(pid,dayIdx,slotH){
   const Q=getProdCnt(pid,dayIdx,slotH)+getInvestExtra(pid,dayIdx,slotH);
   if(!(Q>=2))return null;
   const Ncell=getCustHoursRange(dayIdx,ds,slotEnd); if(!(Ncell>0))return null;
-  const M=_soModel(p,dayIdx,slotH,Q,Ncell); if(M.error)return null;
+  let W=_soHourW(p.category,slotH), NcellW=W?getCustHoursRange(dayIdx,ds,slotEnd,W):Ncell; if(!(NcellW>1e-6)){ W=null; NcellW=Ncell; }
+  const M=_soModel(p,dayIdx,slotH,Q,Ncell,W,NcellW); if(M.error)return null;
   const lim=_soSellLim(p,slotH,dayIdx,slotEnd).lim;
-  return{Q,ds,slotEnd,...(lim>slotEnd?{lim}:{}),ah:cfg.ah||calcMax,LM,m0:M.m0,b:M.b,phi:M.phi,past:M.past,cu:M.cu,co:M.co,B:M.B,
+  return{Q,ds,slotEnd,...(lim>slotEnd?{lim}:{}),...(W?{w:W}:{}),ah:cfg.ah||calcMax,LM,m0:M.m0,b:M.b,phi:M.phi,past:M.past,cu:M.cu,co:M.co,B:M.B,
     cust:[custEff(dayIdx).slice(),custEff((dayIdx+1)%7).slice()]};
 }
 function _soRpLT(dayIdx,I){ return{lt:(g,c)=>soLeadMin(I.LM,dayIdx,g,c),cap:I.LM.cap>0?I.LM.cap:Infinity}; }
 function soReorderRow(dayIdx,I,LT,lb,r){
-  const t=_soTimeAtCust(dayIdx,I.ds,(I.Q-r)/lb,I.lim||I.slotEnd);
+  const t=_soTimeAtCust(dayIdx,I.ds,(I.Q-r)/lb,I.lim||I.slotEnd,I.w);
   if(t==null)return{r,kind:'unreached'};
   const L1=LT.lt(t,1), readyAt=t+L1/60, sellEnd=Math.min(I.lim||I.slotEnd,readyAt+I.ah);
   if(!(readyAt<sellEnd))return{r,t,L:L1,kind:'late'};
-  const n1=getCustHoursRange(dayIdx,I.ds,t), nA=getCustHoursRange(dayIdx,t,readyAt), n2=getCustHoursRange(dayIdx,readyAt,sellEnd);
-  const res=soCalcCore2({Q:I.Q,n1,r,chk:[],nA,n2,m0:I.m0,b:I.b,phi:I.phi,past:I.past,cu:I.cu,co:I.co,B:I.B,decideOnly:true,wait:()=>soWaitGrid(dayIdx,t,sellEnd,LT)});
+  const n1=getCustHoursRange(dayIdx,I.ds,t,I.w), nA=getCustHoursRange(dayIdx,t,readyAt,I.w), n2=getCustHoursRange(dayIdx,readyAt,sellEnd,I.w);
+  const res=soCalcCore2({Q:I.Q,n1,r,chk:[],nA,n2,m0:I.m0,b:I.b,phi:I.phi,past:I.past,cu:I.cu,co:I.co,B:I.B,decideOnly:true,wait:()=>soWaitGrid(dayIdx,t,sellEnd,LT,I.w)});
   return{r,t,L:L1,kind:res.kind,y:res.y,yNow:res.yNow,lossNow:res.lossNow,lossWait:res.lossWait,states:res.dpStates};
 }
 function _soRpFinish(out){
@@ -12600,16 +12676,18 @@ function soRpWhenReady(pid,dayIdx,slotH,cb){
     cb(rp); };
   step();
 }
+// 客数の後ろに足す「購入率で直すと◯人ぶん」（直した時だけ。客数は本当の人数のまま出すので、「◯人に1個」と売れそうな数が合うように）
+function _soCw(r,raw,w){ return (r.rate&&Math.round(raw)!==Math.round(w))?_soT('so2.cw',Math.round(w)):''; }
 // 数の下に出す「理由」。実際に効いた要因を、計算の途中の数字つきで出す
 function soReason(r){
   const yen=_soYen;
   const per=r.postMean>0?Math.round(1/r.postMean):0;
   const streak=r.pastSo>0?_soT('so2.rStreak',r.pastSo):'';
   if(r.suggest>0&&r.remain>0){   // 「残り◯個」：今作り始める（2026-10-09）
-    return{type:'make',text:_soT('so2.rRemMake',r.remain,_soFmtHM(r.readyAt),(r.soldA||0).toFixed(1),Math.round((r.pOutA||0)*100),_soFmtHM(r.sellEnd),Math.round(r.n2),r.predMean.toFixed(1),per,r.suggest,yen(r.lossNow),yen(r.lossWait))+streak};
+    return{type:'make',text:_soT('so2.rRemMake',r.remain,_soFmtHM(r.readyAt),(r.soldA||0).toFixed(1),Math.round((r.pOutA||0)*100),_soFmtHM(r.sellEnd),Math.round(r.n2),r.predMean.toFixed(1),per,r.suggest,yen(r.lossNow),yen(r.lossWait),_soCw(r,r.n2,r.n2w))+streak};
   }
   if(r.suggest>0){
-    return{type:'make',text:_soT(r.endNext?'so2.rMake':'so2.rMakeE',_soFmtHM(r.readyAt),_soFmtHM(r.sellEnd),Math.round(r.n2),per,r.predMean.toFixed(1),yen(r.co),yen(r.cu),r.suggest)+streak};
+    return{type:'make',text:_soT(r.endNext?'so2.rMake':'so2.rMakeE',_soFmtHM(r.readyAt),_soFmtHM(r.sellEnd),Math.round(r.n2),per,r.predMean.toFixed(1),yen(r.co),yen(r.cu),r.suggest,_soCw(r,r.n2,r.n2w))+streak};
   }
   if(!(r.n2>0)){
     if(r.nowH>=r.sellEnd)return{type:'time',text:_soT(r.endNext?'so2.rTimePast':'so2.rTimePastE',_soFmtHM(r.sellEnd),_soFmtHM(r.nowH))};
@@ -12622,7 +12700,7 @@ function soReason(r){
     // 作らない時の損は、③の動的計画の値（今は作らずに見直す・売り切れたら「完売した」で作る）。2026-10-09 C：前は「完売しても作らない」時の loss0 を出していた
     return{type:'loss',text:_soT('so2.rRemNone',r.remain,_soFmtHM(r.readyAt),_soFmtHM(r.sellEnd),r.predMean.toFixed(1),per,unit,yen(r.lossB),yen(typeof r.lossWait==='number'?r.lossWait:r.loss0))+streak};
   }
-  const head=_soT(r.endNext?'so2.rHead':'so2.rHeadE',_soFmtHM(r.readyAt),_soFmtHM(r.sellEnd),Math.round(r.n2),r.predMean.toFixed(1),per);
+  const head=_soT(r.endNext?'so2.rHead':'so2.rHeadE',_soFmtHM(r.readyAt),_soFmtHM(r.sellEnd),Math.round(r.n2),r.predMean.toFixed(1),per,_soCw(r,r.n2,r.n2w));
   const pct=Math.round(r.pSell1*100);
   if(r.pSell1<0.5&&r.B<=1){
     return{type:'few',text:head+_soT('so2.rFewTail',pct)};
@@ -12804,7 +12882,7 @@ function pickSoldOutLead(min){
   const rm=r.remain>0;   // 「残り◯個」の時の計算の中身（2026-10-09）
   const detail=`
     <div>${rm?_soT('so2.d1r',r.remain,r.Q,r.Q-r.remain):_soT('so2.d1',r.eventCount,r.Q)}${r.prevAdded?_soT('so2.d1b',r.base,r.prevAdded):''}</div>
-    <div>${_soT('so2.d2',_soFmtHM(r.displayStart),_soFmtHM(r.nowH),r.n1.toFixed(0))}</div>
+    <div>${_soT('so2.d2',_soFmtHM(r.displayStart),_soFmtHM(r.nowH),r.n1.toFixed(0),_soCw(r,r.n1,r.n1w))}</div>
     ${r.shelfIn!=null?`<div>${_soT('so2.d2c',_soFmtHM(r.shelfIn),_soFmtHM(r.shelfPlan))}</div>`:''}
     ${r.doneUsed?`<div>${_soT('so2.d2d',_soFmtHM(r.doneUsed.at),_soFmtHM(r.doneUsed.plan))}</div>`:''}
     ${r.emptyMin>0?`<div>${_soT('so2.d2b',r.emptyMin,Math.round(r.emptyCust),Math.round(r.n1Raw))}</div>`:''}
@@ -12812,9 +12890,10 @@ function pickSoldOutLead(min){
     ${rm?`<div>${_soT('so2.d4r',(r.m0*r.n1).toFixed(1),r.Q-r.remain)}</div>`:(typeof r.priorSO==='number'?`<div>${_soT('so2.d4',(r.priorSO*100).toFixed(1))}</div>`:'')}
     ${r.chk&&r.chk.length?`<div>${_soT('so2.d11r',r.chk.length)}</div>`:''}
     <div>${_soT(rm?'so2.d5r':'so2.d5',r.past.length?(r.pastRem>0?_soT('so2.d5c',r.pastSo,r.pastRem,r.pastLo):_soT('so2.d5a',r.pastSo,r.pastLo)):'',per1)}</div>
-    ${rm&&r.n2>0?`<div>${_soT('so2.d9r',_soFmtHM(r.readyAt),(r.nA||0).toFixed(0),r.remain,(r.soldA||0).toFixed(1),Math.round((r.pOutA||0)*100))}</div>`:''}
-    <div>${_soT('so2.d6',_soFmtHM(r.readyAt),_soFmtHM(r.sellEnd),r.n2.toFixed(0),r.predMean.toFixed(1))}</div>
-    ${rm&&r.n2>0&&typeof r.lossNow==='number'?`<div>${_soT('so2.d10r',Math.max(r.yNow||0,r.B),_soYen(r.yNow>0?r.lossNow:r.lossB),_soYen(r.loss0))}${typeof r.lossWait==='number'?_soT('so2.d10w',_soYen(r.lossWait)):''}</div>`:''}
+    ${rm&&r.n2w>0?`<div>${_soT('so2.d9r',_soFmtHM(r.readyAt),(r.nA||0).toFixed(0),r.remain,(r.soldA||0).toFixed(1),Math.round((r.pOutA||0)*100),_soCw(r,r.nA||0,r.nAw||0))}</div>`:''}
+    <div>${_soT('so2.d6',_soFmtHM(r.readyAt),_soFmtHM(r.sellEnd),r.n2.toFixed(0),r.predMean.toFixed(1),_soCw(r,r.n2,r.n2w))}</div>
+    ${r.rate?`<div id="soldOutRateLine">${_soT('so2.d12',r.rate.days,Math.round(r.n1),Math.round(r.n1w),Math.round(r.n2),Math.round(r.n2w))}</div>`:''}
+    ${rm&&r.n2w>0&&typeof r.lossNow==='number'?`<div>${_soT('so2.d10r',Math.max(r.yNow||0,r.B),_soYen(r.yNow>0?r.lossNow:r.lossB),_soYen(r.loss0))}${typeof r.lossWait==='number'?_soT('so2.d10w',_soYen(r.lossWait)):''}</div>`:''}
     <div>${_soT('so2.d7',_soYen(r.cu),_soYen(r.co))}${r.h>0?_soT('so2.d7a',Math.round(r.h*100)):''}</div>
     <div>${_soT('so2.d8',r.phi.toFixed(2))}${r.phiDf>0?'':t('so2.d8a')}${r.B>1?_soT('so2.d8b',r.B):''}</div>`;
   ph2.innerHTML=`
@@ -12860,6 +12939,7 @@ function acceptSoldOut(){
   // readyAt・soldAt・added は今までと同じ意味（以前の版でも読める）。それより後ろは答え合わせ用に足した項目
   S.soldOuts[k].push({readyAt:rd(r.readyAt,3),soldAt:rd(r.readyAt,3),added:suggest,
     v:2,noticedAt:rd(r.nowH,3),lead:r.leadMin,...(r.leadSrc==='auto'?{leadSrc:'auto'}:{}),made:r.Q,base:r.base,n1:rd(r.n1,1),n2:rd(r.n2,1),ncell:rd(r.Ncell,1),
+    ...(r.rate?{n1w:rd(r.n1w,1),n2w:rd(r.n2w,1)}:{}),   // 購入率で直した客数（直した時だけ。n1・n2 は今までどおり本当の人数。前の版は読まない）
     m0:rd(r.m0,5),post:rd(r.postMean,5),pred:rd(r.predMean,2),phi:rd(r.phi,2),wk:r.weeks,cu:Math.round(r.cu),co:Math.round(r.co),why:r.reason.type,
     ...(r.shelfIn!=null?{shelfAt:rd(r.shelfIn,3)}:{}),   // 「いつ並べた？」の答え（予定より早く並べて売り切れた時だけ）＝この完売で売り切れた分が実際に並んだ時刻
     ...(r.remain>0?{remain:r.remain}:{})});   // 「残り◯個」で押した時の残りの数（2026-10-09。完売の記録には付けない＝古い記録と同じ形）。done は書かない（2026-10-10）
