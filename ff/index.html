@@ -118,6 +118,8 @@ body.has-bottombar #content{padding-bottom:calc(76px + env(safe-area-inset-botto
 .hr-h{font-size:10px;color:#64748b}
 .hr-ext{margin-top:8px;padding:8px 10px;background:#eff6ff;border:1px dashed #60a5fa;border-radius:8px}
 .hr-ext-t{font-size:12px;color:#1e40af;line-height:1.6;margin-bottom:4px}
+#hour-rate-area .hr-cell input.hr-big{background:#fde047;border-color:#ca8a04;color:#713f12;font-weight:700}
+.hr-warn{margin-top:6px;padding:6px 10px;background:#fef9c3;border:1px solid #facc15;border-radius:6px;font-size:12px;font-weight:600;color:#713f12;line-height:1.5}
 .hr-ext-t b{display:inline-block;background:#2563eb;color:#fff;border-radius:6px;padding:0 8px;margin-right:8px}
 .hr-cell input{width:100%;text-align:center;font-size:13px;padding:5px 2px}
 @media (max-width:640px){
@@ -1511,6 +1513,8 @@ const I18N = {
     'so2.d8a':'（週のデータが足りないので 1）',
     'so2.d8b':'　まとめて作る数：{0}個',
     'so2.cw':'（時間帯別購入率で直すと約{0}人ぶん）',
+    'hr.big':'{0}：大きい数です。点の打ち忘れはありませんか',
+    'hr.bad':'0〜100 の数を入れてください。元の数に戻しました',
     'so2.d12':'時間帯別購入率：直近{0}日の平均で、客数を1時間ごとに直して計算（入れていない時間はそのまま）。並べてから押すまで {1}人 → {2}人ぶん／追加分を売る間 {3}人 → {4}人ぶん',
     // 「残り◯個」と「残り◯で追加」の目安（2026-10-09）
     'so2.remTitle':'残り◯個（少なくなった）',
@@ -2141,6 +2145,8 @@ const I18N = {
     'so2.d8a':' (not enough weeks of data, so 1)',
     'so2.d8b':'  Batch size: {0}',
     'so2.cw':' (counts as about {0} after adjusting for hourly purchase rates)',
+    'hr.big':'{0}: this number is large. Did you forget the decimal point?',
+    'hr.bad':'Enter a number from 0 to 100. The previous value was restored',
     'so2.d12':'Hourly purchase rates: customers are adjusted hour by hour with the average of the last {0} day(s) (hours without a rate are unchanged). On the shelf until tapped: {1} → {2}; while the extra batch sells: {3} → {4}',
     'so2.remTitle':'A few left',
     'so2.remDesc':'Pick how many are left to see whether to start making more now, without waiting for a sell-out',
@@ -2736,6 +2742,8 @@ const I18N = {
     'so2.d8a':' (हप्ताको डाटा कम भएकाले 1)',
     'so2.d8b':'  एक ब्याचको संख्या: {0}',
     'so2.cw':' (समय अनुसारको खरिद दरले मिलाउँदा करिब {0} जना बराबर)',
+    'hr.big':'{0}: यो संख्या ठूलो छ। दशमलव बिन्दु (.) छुट्यो कि?',
+    'hr.bad':'0 देखि 100 सम्मको संख्या हाल्नुहोस्। पहिलेको संख्यामा फर्काइयो',
     'so2.d12':'समय अनुसारको खरिद दर: पछिल्लो {0} दिनको औसतले हरेक घण्टाको ग्राहक संख्या मिलाइएको (दर नभएको घण्टा जस्ताको तस्तै)। राखेदेखि थिचेसम्म {1} → {2} जना बराबर / थप ब्याच बेच्ने समय {3} → {4} जना बराबर',
     'so2.remTitle':'केही मात्र बाँकी',
     'so2.remDesc':'बाँकी संख्या छान्नुहोस् — बिक्री समाप्त हुन नपर्खी, अहिले थप बनाउन सुरु गर्ने कि देखिन्छ',
@@ -3203,7 +3211,8 @@ function _merge3(local,remote,base,depth,path,conflicts){
   if(/\.PM$/.test(path)&&Array.isArray(local||[])&&Array.isArray(remote||[]))return _mergeArrById(local||[],remote||[],Array.isArray(base)?base:[],depth,path,conflicts,_mergeTomb&&_mergeTomb.PM);
   if(ls===bs)return remote;
   if(rs===bs)return local;
-  if(path==='.gaibu')depth=8;   // ③は週の中のマスごとに合わせる（ほかの端末が手で直した分を落とさない。2026-12-29）
+  if(path==='.hourRate')depth=4;   // 追加だけに使う購入率（時→率）は1時間ずつ合わせる。昼の24個の行は今までどおり1日ごと（2027-01-02）
+  if(path==='.gaibu')depth=8;  // ③は週の中のマスごとに合わせる（ほかの端末が手で直した分を落とさない。2026-12-29）
   if(depth>0&&_isPlainObj(local)&&_isPlainObj(remote)){
     // 実績の行がまだ無かった商品：はじめの 0 は「入れた数」ではない。0 を元の数として合わせ、相手が入れた数を 0 で消さない（2026-12-28）
     const b=_isPlainObj(base)?base:(/\.ji\.[^.]+$/.test(path)?{teika:0,nebiki:0,haiki:0}:{}); const out={};
@@ -6450,27 +6459,35 @@ function getSoldOutTotal(pid,dayIdx,slotH){
 
 // ============================================================
 // 時間帯別購入率（本部データ・任意入力）
-//   S.hourRate = { [主カテゴリ]: { 'YYYY-MM-DD': [24個の購入率%（未入力は null）。続けて24個＝追加だけに使う時間（2027-01-02。無い日もある）] } }
+//   S.hourRate = { [主カテゴリ]: { 'YYYY-MM-DD': [24個の購入率%（未入力は null）] } }
 //   入れた日を貯めて直近8件を平均し、作成時間帯ごとの係数（その時間帯の購入率 ÷ カテゴリ全体の購入率）にする。
 //   係数は時間帯配分にだけ効く（週の目標は変えない）。データが無いカテゴリは係数1＝客数比のまま。
 //   2027-01-02 店長「それは夜だけに限らずだよね？」：完売・残り◯個の「追加作成」の計算では、1時間ごとの購入率をそのまま使う（_soHourW）。
 //     そのために、作る時間の外（夜など）の購入率も入れられる（_catExtHours）。その数は追加の計算だけに使い、上の係数・最初に作る数には入れない：
-//     同じ日の配列の 24〜47番目（24＋時）に分けて置く（0〜23番目は今までどおり）。作成時刻の設定を後で変えても、変える前の設定で数える枠・新商品カテゴリでも、混ざらない。
-//     前の版は 0〜23番目しか読まない。夜だけ入れた日は、直近8日の数にも入れない（古い昼の記録を押し出さない）。
+//     別の名前の入れ物 S.hourRate['<主カテゴリ>|追加'] = { 'YYYY-MM-DD': { "18":1.2, "3":0.3 } }（時→率。入れた時間だけ）に置く。昼の24個の行は前の版と全く同じ形のまま。
+//     ・時→率の形なので、2台が別の時間を同時に入れても、1時間ずつ合わさって両方残る（並びだと長さがちがって合わせられない）。
+//     ・S.hourRate の中に置くのは、前の版の端末が「知っている項目」だけを保存し直すため（新しい項目を S の上に足すと、前の版の端末が保存した時に消える）。
+//       カテゴリの名前には無い名前なので、前の版は読まずにそのまま往復する。控え・復元・週や店の切りかえも昼の率と一緒に動く。
+//     ・昼の行に混ざらないので、作成時刻の設定を後で変えても・新商品カテゴリでも・夜だけの日を何日足しても、最初に作る数は変わらない（前の版の端末でも）。
 // ============================================================
+function _hrXKey(main){ return main+'|追加'; }
 function _hrOk(v){ return v!=null&&v!==''&&isFinite(+v); }
-// 直近8日の日付。off＝0：今までの欄（0〜23番目）に数がある日／off＝24：追加だけに使う欄（24〜47番目）に数がある日
-function _hrDates(main,off){
-  const m=(S.hourRate||{})[main]; if(!m)return [];
-  return Object.keys(m).sort().filter(d=>(m[d]||[]).some((v,i)=>_hrOk(v)&&(i>=24)===(off>0))).slice(-8);
+// 昼の率：直近8日の日付／追加だけに使う率：直近8日の日付と平均（24個）
+function _hrDates(main){ return Object.keys((S.hourRate||{})[main]||{}).sort().slice(-8); }
+function _hrXDates(main){ const m=(S.hourRate||{})[_hrXKey(main)]||{}; return Object.keys(m).filter(d=>Object.values(m[d]||{}).some(_hrOk)).sort().slice(-8); }
+function _hrXAvg(main){
+  const dates=_hrXDates(main); if(!dates.length)return null;
+  const m=S.hourRate[_hrXKey(main)];
+  return Array.from({length:24},(_,h)=>{ const a=dates.map(d=>m[d][h]).filter(_hrOk); return a.length?a.reduce((s,v)=>s+ +v,0)/a.length:null; });
 }
-function _hrAvg(main,off){
-  const dates=_hrDates(main,off); if(!dates.length)return null;
-  const m=S.hourRate[main], sum=Array(24).fill(0),n=Array(24).fill(0);
-  dates.forEach(d=>m[d].slice(off,off+24).forEach((v,h)=>{ if(_hrOk(v)){sum[h]+=+v;n[h]++;} }));
+function getHourRateAvg(cat){
+  const m=(S.hourRate||{})[mainCatOf(cat)]; if(!m)return null;
+  const dates=Object.keys(m).sort().slice(-8); if(!dates.length)return null;
+  const sum=Array(24).fill(0),n=Array(24).fill(0);
+  dates.forEach(d=>(m[d]||[]).forEach((v,h)=>{ if(v!=null&&v!==''&&isFinite(+v)){sum[h]+=+v;n[h]++;} }));
+  if(!n.some(x=>x))return null;
   return sum.map((s,h)=>n[h]?s/n[h]:null);
 }
-function getHourRateAvg(cat){ return _hrAvg(mainCatOf(cat),0); }
 function _hourCustWeek(h){ const hh=((h%24)+24)%24; let s=0; for(let d=0;d<7;d++)s+=custEff(d)[hh]||0; return s; }
 function getSlotCoef(cat,slotH){
   const avg=getHourRateAvg(cat); if(!avg)return 1;
@@ -6492,13 +6509,13 @@ function _slotRates(cat,slotH,avg){
 //   購入率が無い時間は 1（今までどおり）。その時間帯に購入率が1つも無い時（係数は 1）は、m0 がカテゴリ全体の平均なので allR で割る。
 //   購入率を入れていないカテゴリ・昼が空で夜だけのカテゴリ（比べる元が無い）・全部の時間が同じ率の時は null＝前の版と同じ計算を通る。
 function _soHourW(cat,slotH){
-  const main=mainCatOf(cat), avg=_hrAvg(main,0); if(!avg)return null;
+  const main=mainCatOf(cat), avg=getHourRateAvg(main); if(!avg)return null;
   const {slotR,allR}=_slotRates(cat,slotH,avg), base=slotR==null?allR:slotR; if(!(base>0))return null;
-  const ext=_hrAvg(main,24), cv=new Set(_catCoverHours(main));   // 入力欄に出ている物だけを使う（作る時間は上の段、ほかは下の段）
+  const ext=_hrXAvg(main), cv=new Set(_catCoverHours(main));   // 入力欄に出ている物だけを使う（作る時間は上の段、ほかは下の段）
   const w=avg.map((v,h)=>{ const x=cv.has(h)?v:(ext?ext[h]:null); return x==null?1:Math.max(0,Math.round(x/base*1e9)/1e9); });
   return w.every(x=>x===1)?null:w;
 }
-function _soRateDays(cat){ const main=mainCatOf(cat); return new Set([..._hrDates(main,0),..._hrDates(main,24)]).size; }   // 計算に使った購入率の日数（画面の説明用）
+function _soRateDays(cat){ const main=mainCatOf(cat); return new Set([..._hrDates(main),..._hrXDates(main)]).size; }   // 計算に使った購入率の日数（画面の説明用）
 // 係数込みの週の総客数（時間帯配分の分母。係数が全部1なら getCatWeekTotal と同じ）
 function getCatWeekTotalWeighted(cat){
   const cfg=S.catCfg[cat]; if(!cfg)return 0; let s=0;
@@ -6839,16 +6856,32 @@ function _catExtHours(cat){
 // 追加作成の計算に使っているか（入力欄の下の1行）
 function _hrAddText(cat){
   if(getHourRateAvg(cat))return `追加作成の計算：入れた時間の客数を、購入率で1時間ごとに直して数えます（直近${_soRateDays(cat)}日の平均。空の時間は今までどおり）`;
-  return _hrDates(cat,24).length?'⚠ 下の段（追加作成だけに使う時間）だけでは、比べる元が無いので使えません。上の段も1つ以上入れてください':'';
+  return _hrXDates(cat).length?'⚠ 下の段（追加作成だけに使う時間）だけでは、比べる元が無いので使えません。上の段も1つ以上入れてください':'';
 }
 function _hrCoefText(cat){
-  const cfg=S.catCfg[cat]; const n=_hrDates(cat,0).length;
+  const cfg=S.catCfg[cat]; const n=_hrDates(cat).length;
   if(!cfg||!getHourRateAvg(cat))return 'データが無いので、客数の比だけで配分しています（係数はすべて ×1.00）';
   return `配分に使っている係数（直近${n}日の平均）：`+cfg.slots.map(h=>`${h}時 ×${getSlotCoef(cat,h).toFixed(2)}`).join('　');
 }
 function _hrDatesHtml(cat){
-  const dates=Object.keys((S.hourRate||{})[cat]||{}).sort();
+  const r=S.hourRate||{}, dates=[...new Set([...Object.keys(r[cat]||{}),...Object.keys(r[_hrXKey(cat)]||{})])].sort();
   return dates.length?dates.map(d=>`<span class="cc-chip" style="cursor:pointer" title="この日を開く" onclick="hrSetDate('${d}')">${d.slice(5).replace('-','/')}<span onclick="event.stopPropagation();hrDeleteDate('${d}')" title="削除" style="color:#dc2626;margin-left:4px">✕</span></span>`).join(''):'<span class="cc-sub">まだありません</span>';
+}
+// 入力欄の番号 i（0〜23：作る時間の h時／24〜47：追加だけに使う時間の h＝i−24時）の、いま開いている日の率
+function _hrVal(i){ const r=S.hourRate||{}, o=i<24?(r[_hrCat]||{})[_hrDate]:(r[_hrXKey(_hrCat)]||{})[_hrDate], v=o?o[i%24]:null; return _hrOk(v)?+v:null; }
+// 点の打ち忘れらしい大きい数：同じ日のほかの時間の平均の5倍を超える（その日にほかの時間がまだ無い時は、保存済みの日の平均と比べる）
+function _hrIsBig(i,all){
+  const v=_hrVal(i); if(v==null)return false;
+  const mean=f=>{ const a=all.filter(x=>x!==i).map(f).filter(x=>x!=null); return a.length?a.reduce((s,x)=>s+x,0)/a.length:null; };
+  let m=mean(_hrVal);
+  if(m==null){ const a=getHourRateAvg(_hrCat), b=_hrXAvg(_hrCat); m=mean(x=>{ const t=x<24?a:b; return t?t[x%24]:null; }); }
+  return m>0&&v>m*5+1e-9;
+}
+// 大きい数の欄を黄色にして、その段の下に1行出す（入力欄は作り直さない）
+function _hrMark(){
+  const q=[...document.querySelectorAll('#hour-rate-area input[data-hr]')], all=q.map(e=>+e.dataset.hr), big=new Set(all.filter(i=>_hrIsBig(i,all)));
+  q.forEach(e=>e.classList.toggle('hr-big',big.has(+e.dataset.hr)));
+  [0,1].forEach(k=>{ const w=document.getElementById('hr-warn-'+k); if(!w)return; const h=all.filter(i=>big.has(i)&&(i>=24)===(k===1)).map(i=>tf('mk.hourAt',i%24)); w.textContent=h.length?'⚠ '+tf('hr.big',h.join(LANG==='ja'?'・':', ')):''; w.style.display=h.length?'':'none'; });
 }
 function renderHourRate(){
   const el=document.getElementById('hour-rate-area'); if(!el)return;
@@ -6856,36 +6889,45 @@ function renderHourRate(){
   if(!cats.length){el.innerHTML='<div class="cc-sub">作成時間帯が設定されたカテゴリがありません</div>';return;}
   if(!_hrCat||!cats.includes(_hrCat))_hrCat=cats[0];
   if(!_hrDate)_hrDate=_todayStr();
-  const cur=(((S.hourRate||{})[_hrCat])||{})[_hrDate]||[];
   const hours=_catCoverHours(_hrCat), ext=_catExtHours(_hrCat);
-  const cell=(h,i,o=0)=>`<div class="hr-cell"><div class="hr-h">${h}時</div><input type="text" inputmode="decimal" id="hr-${i}" value="${cur[h+o]!=null?cur[h+o]:''}" placeholder="%" onfocus="this.select()" onkeydown="hrKeyNav(event,${i})" onchange="setHourRate(${h+o},this.value)"></div>`;
+  const cell=(h,i,o=0)=>`<div class="hr-cell"><div class="hr-h">${h}時</div><input type="text" inputmode="decimal" id="hr-${i}" data-hr="${h+o}" value="${_hrVal(h+o)??''}" placeholder="%" onfocus="this.select()" onkeydown="hrKeyNav(event,${i})" onchange="setHourRate(${h+o},this.value)"></div>`;
   el.innerHTML=`
     <div class="cc-sec" style="margin-bottom:8px">
       ${cats.map(c=>`<button type="button" class="cc-mini ${c===_hrCat?'on':''}" onclick="hrSetCat('${c}')">${tCat(c)}</button>`).join('')}
       <span class="cc-sub" style="margin-left:6px">日付</span><input type="date" value="${_hrDate}" style="width:auto;padding:4px 6px;font-size:12px" onchange="hrSetDate(this.value)">
     </div>
     <div class="cc-sub" style="margin-bottom:4px">${tCat(_hrCat)}を作る時間。最初に作る数の配分と、追加作成の計算に使います。本部画面の購入率（%）をそのまま入力。Enter／→で次の時間へ</div>
-    <div class="hr-grid">${hours.map((h,i)=>cell(h,i)).join('')}</div>
+    <div class="hr-grid">${hours.map((h,i)=>cell(h,i)).join('')}</div><div id="hr-warn-0" class="hr-warn" role="status" style="display:none"></div>
     ${ext.length?`<div class="hr-ext"><div class="hr-ext-t"><b>追加作成だけに使う時間</b>完売した後に追加で作る数の計算だけに使います。最初に作る数は変わりません（空のままでもOK）</div>
-      <div class="hr-grid">${ext.map((h,i)=>cell(h,hours.length+i,24)).join('')}</div></div>`:''}
+      <div class="hr-grid">${ext.map((h,i)=>cell(h,hours.length+i,24)).join('')}</div><div id="hr-warn-1" class="hr-warn" role="status" style="display:none"></div></div>`:''}
     <div class="cc-sec" style="margin-top:8px"><span class="cc-sub">保存済みの日：</span><span id="hr-dates">${_hrDatesHtml(_hrCat)}</span></div>
     <div id="hr-coef" style="margin-top:8px;font-size:12px;color:${getHourRateAvg(_hrCat)?'#1d4ed8':'#94a3b8'}">${_hrCoefText(_hrCat)}</div>
     <div id="hr-add" style="margin-top:4px;font-size:12px;color:${getHourRateAvg(_hrCat)?'#1d4ed8':'#b45309'}">${_hrAddText(_hrCat)}</div>`;
+  _hrMark();
 }
 function hrSetCat(c){ _hrCat=c; renderHourRate(); }
 function hrSetDate(d){ if(!d)return; _hrDate=d; renderHourRate(); }
-// h＝配列の番号（0〜23：今までの欄／24〜47：追加だけに使う欄の 24＋時）
-function setHourRate(h,raw){
-  const s=toHalf(String(raw||'')).replace('%','').trim();
+// i＝入力欄の番号（0〜23：今までの欄／24〜47：追加だけに使う欄の 24＋時。入れ物は別）
+function setHourRate(i,raw){
+  const s=toHalf(String(raw??'')).replace(/[%％]/g,'').trim(), v=s===''?null:(/^(\d+\.?\d*|\.\d+)$/.test(s)?parseFloat(s):NaN);
+  if(v!==null&&!(v>=0&&v<=100)){   // 0〜100 の数でない物は受け取らず、欄を元の値に戻す（保存しない）
+    const b=document.querySelector(`#hour-rate-area input[data-hr="${i}"]`); if(b)b.__draftBase=b.value=String(_hrVal(i)??'');
+    showToast(t('hr.bad'),'error'); return;
+  }
   if(!S.hourRate)S.hourRate={};
-  if(!S.hourRate[_hrCat])S.hourRate[_hrCat]={};
-  if(!Array.isArray(S.hourRate[_hrCat][_hrDate]))S.hourRate[_hrCat][_hrDate]=Array(24).fill(null);
-  const v=s===''?null:parseFloat(s), row=S.hourRate[_hrCat][_hrDate];
-  while(row.length<=h)row.push(null);   // 穴を作らない（保存先が空の欄を受け取らないため）
-  S.hourRate[_hrCat][_hrDate][h]=(v==null||isNaN(v))?null:v;
-  if(S.hourRate[_hrCat][_hrDate].every(x=>x==null))delete S.hourRate[_hrCat][_hrDate];
-  if(!Object.keys(S.hourRate[_hrCat]).length)delete S.hourRate[_hrCat];
+  const k=i<24?_hrCat:_hrXKey(_hrCat), m=S.hourRate[k]=S.hourRate[k]||{};
+  if(i<24){
+    if(!Array.isArray(m[_hrDate]))m[_hrDate]=Array(24).fill(null);
+    m[_hrDate][i]=v;
+    if(m[_hrDate].every(x=>x==null))delete m[_hrDate];
+  }else{
+    const o=m[_hrDate]=m[_hrDate]||{};
+    if(v==null)delete o[i-24]; else o[i-24]=v;
+    if(!Object.keys(o).length)delete m[_hrDate];
+  }
+  if(!Object.keys(m).length)delete S.hourRate[k];
   saveS();
+  _hrMark();
   // 入力欄は作り直さず（Enterで次へ進むフォーカスを保つ）、日付一覧と係数の表示だけ更新
   const dl=document.getElementById('hr-dates'); if(dl)dl.innerHTML=_hrDatesHtml(_hrCat);
   const co=document.getElementById('hr-coef'); if(co){ co.textContent=_hrCoefText(_hrCat); co.style.color=getHourRateAvg(_hrCat)?'#1d4ed8':'#94a3b8'; }
@@ -6894,7 +6936,7 @@ function setHourRate(h,raw){
 }
 function hrDeleteDate(d){
   if(!confirm(`${d} の${tCat(_hrCat)}の時間帯別購入率を削除しますか？`))return;
-  const m=(S.hourRate||{})[_hrCat]; if(m){ delete m[d]; if(!Object.keys(m).length)delete S.hourRate[_hrCat]; }
+  [_hrCat,_hrXKey(_hrCat)].forEach(k=>{ const m=(S.hourRate||{})[k]; if(m){ delete m[d]; if(!Object.keys(m).length)delete S.hourRate[k]; } });   // 昼と追加だけの両方から消す
   saveS(); renderHourRate();
 }
 function hrKeyNav(e,i){
